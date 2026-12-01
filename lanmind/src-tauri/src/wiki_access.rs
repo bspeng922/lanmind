@@ -254,6 +254,22 @@ impl Database {
         Ok(pages)
     }
 
+    fn asset_storage_rel(ws: &str, name: &str) -> String {
+        let safe_ws: String = ws
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        format!("assets/{safe_ws}/{name}")
+    }
+
+    fn resolve_stored_asset_path(root: &Path, stored: &str) -> PathBuf {
+        let direct = root.join(stored);
+        if direct.is_file() {
+            return direct;
+        }
+        root.join("scoped").join(stored)
+    }
+
     pub(crate) fn store_wiki_asset(
         &self,
         root: &Path,
@@ -278,16 +294,18 @@ impl Database {
             .map_err(|e| e.to_string())?;
         if let Some((file, owner)) = existing {
             if (owner == user || self.wiki_asset_path(root, name, user, None).is_ok())
-                && std::fs::read(root.join("scoped").join(file))
+                && std::fs::read(Self::resolve_stored_asset_path(root, &file))
                     .is_ok_and(|current| current == bytes)
             {
                 return Ok(format!("assets/{name}"));
             }
             return Err("Attachment name already exists; use a new name".into());
         }
-        std::fs::create_dir_all(root.join("scoped")).map_err(|e| e.to_string())?;
-        let file = uuid::Uuid::new_v4().to_string();
-        let path = root.join("scoped").join(&file);
+        let rel = Self::asset_storage_rel(&ws, name);
+        let path = root.join(&rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
         use std::io::Write;
         let result = (|| {
             let mut dest = std::fs::OpenOptions::new()
@@ -299,7 +317,7 @@ impl Database {
             self.conn
                 .execute(
                     "INSERT INTO wiki_assets VALUES(?,?,?,?)",
-                    params![ws, name, file, user],
+                    params![ws, name, rel, user],
                 )
                 .map_err(|e| e.to_string())?;
             Ok(format!("assets/{name}"))
@@ -332,7 +350,7 @@ impl Database {
         let record: Option<(String,String)> = self.conn.query_row("SELECT file_id,owner_id FROM wiki_assets WHERE workspace_id=active_workspace_id() AND name=?",params![name],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(|e|e.to_string())?;
         match record {
             Some((file, owner)) if referenced || (share.is_none() && owner == user) => {
-                Ok(root.join("scoped").join(file))
+                Ok(Self::resolve_stored_asset_path(root, &file))
             }
             _ => Err("Wiki attachment is unavailable".into()),
         }

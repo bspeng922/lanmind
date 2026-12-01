@@ -6,6 +6,14 @@
     <title>光学文件传输 - 智域协同</title>
     <style>
       :root {
+        --splash-bg: var(--bg-canvas, #f8fafc);
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme="light"]) {
+          --splash-bg: var(--bg-canvas, #030712);
+        }
+      }
+      html[data-theme="dark"] {
         --splash-bg: var(--bg-canvas, #030712);
       }
       html, body, #root {

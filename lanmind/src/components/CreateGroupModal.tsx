@@ -267,10 +267,26 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="lan-chat-submodal bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Pinned Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-edge px-5 py-3.5 bg-canvas/40">

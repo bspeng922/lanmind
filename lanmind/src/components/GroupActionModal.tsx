@@ -1,7 +1,7 @@
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /** Confirmation dialogs for group ownership transfer and deletion from the chat menu. */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, Trash2, X, Check, Copy, AlertTriangle, Users, AlertCircle } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { LanChatGroup, Project, User } from '../types';
@@ -128,6 +128,19 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!canManage) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isTransferring && !isDeleting) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canManage, isTransferring, isDeleting, onClose]);
+
   if (!canManage) return null;
 
   return (
@@ -139,6 +152,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="transfer-group-title"
+          onClick={(e) => e.stopPropagation()}
         >
           <form
             onSubmit={(event) => {
@@ -267,6 +281,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-group-title"
+          onClick={(e) => e.stopPropagation()}
         >
           <form
             onSubmit={(event) => {

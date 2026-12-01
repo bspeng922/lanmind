@@ -7,13 +7,21 @@ import { taskIdFromLink } from '../../utils/taskLinks';
 
 export function navigateReferenceUrl(url: string): void {
   if (!url) return;
+  const trimmed = url.trim();
+  if (/^\/?(?:\.\.?\/)*assets\//i.test(trimmed)) {
+    void import('./wikiAssetHelper').then(({ downloadWikiAsset }) => downloadWikiAsset(trimmed));
+    return;
+  }
+  if (/^(blob:|data:)/i.test(trimmed)) {
+    return;
+  }
   try {
-    if (!/^(https?:|mailto:|tel:|lanmind:|blob:)$/.test(new URL(url, location.href).protocol)) return;
+    if (!/^(https?:|mailto:|tel:|lanmind:)$/.test(new URL(trimmed, location.href).protocol)) return;
   } catch { return; }
   const anchor = document.createElement('a');
-  anchor.href = url;
+  anchor.href = trimmed;
   anchor.style.display = 'none';
-  if (/^https?:\/\//i.test(url) && !wikiIdFromLink(url) && !aiConversationIdFromLink(url) && !taskIdFromLink(url)) {
+  if (/^https?:\/\//i.test(trimmed) && !wikiIdFromLink(trimmed) && !aiConversationIdFromLink(trimmed) && !taskIdFromLink(trimmed)) {
     anchor.target = '_blank';
     anchor.rel = 'noreferrer noopener';
   }

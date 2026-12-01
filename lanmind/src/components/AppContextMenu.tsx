@@ -2,6 +2,7 @@ import { tr, useLocale } from "../i18n";
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 
 export interface AppContextMenuItem {
   id: string;
@@ -30,12 +31,18 @@ export const AppContextMenu: React.FC<AppContextMenuProps> = ({
   onClose,
 }) => {
   useLocale();
+  const { currentTheme } = useTheme();
   const menuRef = useRef<HTMLDivElement>(null);
   const position = useMemo(() => {
     const menuHeight = items.length * MENU_ITEM_HEIGHT + MENU_PADDING * 2;
+    const clampedLeft = Math.max(VIEWPORT_MARGIN, Math.min(x, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN));
+    const clampedTop = Math.max(VIEWPORT_MARGIN, Math.min(y, window.innerHeight - menuHeight - VIEWPORT_MARGIN));
+    const horizontal = x > window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN ? 'right' : 'left';
+    const vertical = y > window.innerHeight - menuHeight - VIEWPORT_MARGIN ? 'bottom' : 'top';
     return {
-      left: Math.max(VIEWPORT_MARGIN, Math.min(x, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN)),
-      top: Math.max(VIEWPORT_MARGIN, Math.min(y, window.innerHeight - menuHeight - VIEWPORT_MARGIN)),
+      left: clampedLeft,
+      top: clampedTop,
+      originClass: `origin-${vertical}-${horizontal}`,
     };
   }, [items.length, x, y]);
 
@@ -68,8 +75,9 @@ export const AppContextMenu: React.FC<AppContextMenuProps> = ({
     <div
       ref={menuRef}
       role="menu"
+      data-theme={currentTheme.id}
       aria-label={tr("common:appContextMenu.applicationMenu")}
-      className="app-context-menu fixed z-[200] p-1.5 origin-top-left"
+      className={`app-context-menu fixed z-[200] p-1.5 ${position.originClass}`}
       style={{ left: position.left, top: position.top, width: MENU_WIDTH, transition: 'none' }}
       onContextMenu={(event) => event.preventDefault()}
     >

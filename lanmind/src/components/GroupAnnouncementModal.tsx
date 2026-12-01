@@ -20,7 +20,7 @@ import { tr, useLocale } from "../i18n";
  *   />
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Megaphone,
   Pin,
@@ -72,6 +72,19 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !group) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, group, isSubmitting, onClose]);
 
   if (!isOpen || !group) return null;
 
@@ -127,7 +140,10 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-subtle/80 bg-surface shadow-popover backdrop-blur-md flex flex-col max-h-[85vh]">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-edge px-5 py-3.5 bg-surface/90">

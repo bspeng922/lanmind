@@ -95,4 +95,7 @@
   .task-list-toolbar > div:last-child > div:first-child { flex: 1 1 10rem; }
   .task-list-toolbar input { width: 100%; }
 }
+@media (pointer: coarse) {
+  .task-card-actions > button, .task-card-actions > div > button { width: 2rem; height: 2rem; }
+}
 @media (prefers-reduced-motion: reduce) { .task-list-card.theme-glow-card { transition: none; } }

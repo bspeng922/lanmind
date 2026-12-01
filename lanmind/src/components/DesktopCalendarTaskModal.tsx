@@ -368,7 +368,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
 
         {/* AI & Heuristic Parsed Preview Card */}
         {parsedPreview && !parsing && (
-          <div className="rounded-xl border border-blue-500/30 bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-canvas/40 p-3 space-y-2 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
+          <div className="rounded-xl border border-info/30 bg-info/10 p-3 space-y-2 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
             <div className="flex items-center justify-between font-semibold text-[11px]">
               <span className="flex items-center gap-1.5 text-sub">
                 <Sparkles className="w-3.5 h-3.5 text-warning" />

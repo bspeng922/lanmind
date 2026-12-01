@@ -52,14 +52,62 @@ export function formatWikiMarkdown(doc: WikiDocument, projectName?: string): str
   return `# ${title}\n\n${metaBlock}${doc.content}`;
 }
 
+function collectMarkdownAssetPaths(markdown: string): string[] {
+  const matches = markdown.match(/assets\/[^\s)"'<>?#]+/g) || [];
+  const unique = new Set<string>();
+  for (const raw of matches) {
+    try {
+      unique.add(decodeURIComponent(raw.replace(/%(?![\da-f]{2})/gi, '%25')));
+    } catch {
+      unique.add(raw);
+    }
+  }
+  return Array.from(unique);
+}
+
 /**
- * Export a single Wiki document as a standalone Markdown file.
+ * Export a single Wiki document. Bundles a ZIP with 'assets/' when attachments are referenced,
+ * or writes a standalone '.md' file when there are no attachments.
  */
 export async function exportWikiDocument(
   doc: WikiDocument,
   projectName?: string
 ): Promise<boolean> {
   const markdownContent = formatWikiMarkdown(doc, projectName);
+  const referencedAssets = collectMarkdownAssetPaths(markdownContent);
+
+  if (referencedAssets.length > 0) {
+    const zip = new ZipArchive();
+    const mdFilename = getWikiMarkdownFilename(doc);
+    zip.addFile(mdFilename, markdownContent, doc.updatedAt ? new Date(doc.updatedAt) : new Date());
+    const allStoredAssets = await getAllWikiAssets();
+    for (const assetPath of referencedAssets) {
+      let blob = allStoredAssets.get(assetPath);
+      if (!blob) blob = (await getWikiAssetBlob(assetPath)) || undefined;
+      if (blob) zip.addFile(assetPath, blob);
+    }
+    const zipBytes = await zip.generateAsync();
+    const zipName = `${sanitizeAssetFileName(doc.title) || '未命名文档'}.zip`;
+    if (isTauri()) {
+      const selected = await save({
+        title: '导出 Wiki 页面及附件目录 (assets/)',
+        defaultPath: zipName,
+        filters: [{ name: 'ZIP 压缩包 (*.zip)', extensions: ['zip'] }],
+      });
+      if (!selected) return false;
+      await writeFile(selected, zipBytes);
+      return true;
+    }
+    const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = zipName;
+    a.click();
+    URL.revokeObjectURL(url);
+    return true;
+  }
+
   const defaultFilename = getWikiMarkdownFilename(doc);
 
   if (isTauri()) {
@@ -195,8 +243,7 @@ export async function exportAllWikiDocuments(
     const baseMarkdown = formatWikiMarkdown(doc, projectName);
 
     // Collect all asset references: (assets/...)
-    const assetMatches = baseMarkdown.match(/assets\/[a-zA-Z0-9_\-.]+/g) || [];
-    assetMatches.forEach((match) => referencedAssets.add(match));
+    collectMarkdownAssetPaths(baseMarkdown).forEach((match) => referencedAssets.add(match));
 
     // Rewrites relative paths so any reader like Obsidian or VSCode resolves properly
     const adjustedContent = adjustAssetPathsForDepth(baseMarkdown, depth);

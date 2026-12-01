@@ -41,6 +41,18 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
             setError(true); });
         return () => { generation.current++; };
     }, [isOpen, doc.id]);
+    useEffect(() => {
+        if (!isOpen)
+            return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                onClose();
+            }
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [isOpen, onClose]);
     if (!isOpen)
         return null;
     const url = (share: WikiShare) => `${status?.endpoint.replace(/\/+$/, '')}/?workspace=${encodeURIComponent(doc.workspaceId || getWorkspaceContext()?.workspaceId || '')}&wiki=${encodeURIComponent(doc.id)}&share=${encodeURIComponent(share.shareId)}#/wiki/${encodeURIComponent(doc.id)}`;
@@ -87,8 +99,8 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
                 setBusy(false);
         }
     };
-    return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm">
-    <div role="dialog" aria-modal="true" aria-label={tr('wiki:wikiShare.ariaLabel')} className="w-full max-w-2xl rounded-2xl border border-edge bg-surface p-5 shadow-popover">
+    return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm" onClick={(e) => e.stopPropagation()}>
+    <div role="dialog" aria-modal="true" aria-label={tr('wiki:wikiShare.ariaLabel')} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-edge bg-surface p-5 shadow-popover">
       <div className="flex items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-sm font-bold text-main"><Share2 className="h-4 w-4"/>{tr('wiki:wikiShare.title')}</h3><button onClick={onClose} aria-label={tr('common:header.close')}><X className="h-4 w-4"/></button></div>
       <p className="mt-4 text-sm font-semibold text-main">{doc.title || tr('wiki:wikiView.untitledPage')}</p>
       <p className="my-3 text-xs text-sub">{tr('wiki:wikiShare.scopedNotice')}</p>

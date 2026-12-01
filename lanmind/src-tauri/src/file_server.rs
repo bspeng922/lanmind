@@ -124,6 +124,9 @@ impl FileServer {
 
 fn migrate_legacy_files(root: &Path, db: &Arc<Mutex<Database>>) -> Result<(),String> {
     let db=db.lock().map_err(|e| e.to_string())?;
+    if db.setting("workspaceFilesV2")?.as_deref() == Some("1") {
+        return Ok(());
+    }
     let records:Vec<(String,String,String,String)>=db.conn.prepare("SELECT workspace_id,project_id,id,sha256 FROM project_files WHERE deleted=0").map_err(|e| e.to_string())?
         .query_map([],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(|e| e.to_string())?.collect::<Result<_,_>>().map_err(|e| e.to_string())?;
     for (workspace,project,file,sha256) in records {

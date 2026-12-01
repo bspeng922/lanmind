@@ -3,21 +3,22 @@ import { currentLocale } from "../i18n/core";
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TaskCreateButton } from './TaskCreateButton';
-import { Task, Project, User, Priority, WorkItemState, TaskAttachment } from '../types';
+import { Task, Project, User, Priority, WeekStartDay, WorkItemState, TaskAttachment } from '../types';
+import { getStoredWeekStartDay, WEEK_START_CHANGE_EVENT } from '../utils/calendarGrid';
+import { resolveTaskGroup } from '../utils/taskGrouping';
 import { expandTaskOccurrences } from '../utils/recurrence';
 import { compareTasks, filterTasksByLayout, ProjectLayout, useTaskLayout, useTaskToday } from '../utils/taskLayout';
 import {
   defaultStateFor,
-  isCompleted,
   isCancelled,
+  isCompleted,
   nextMainPathState,
-  resolveTaskStateName,
 } from '../utils/workItemState';
 import { TaskFilterButton } from './TaskFilterButton';
 import { TaskFilterSummary } from './TaskFilterSummary';
 import { TaskListCard } from './task/TaskListCard';
 import { Trash2, Edit2, Calendar, X, Pin, Layers3, Link2, MoreHorizontal, Copy, History, CheckSquare, Search } from 'lucide-react';
-import { FilePreviewModal } from './FilePreviewModal';
+const FilePreviewModal = React.lazy(() => import('./FilePreviewModal').then(({ FilePreviewModal }) => ({ default: FilePreviewModal })));
 import { copyTaskReference, taskReferenceMarkdown, taskReferenceUrl } from '../utils/taskLinks';
 import { canWriteTask } from '../utils/taskPermissions';
 import { showToast } from '../utils/toast';
@@ -83,6 +84,15 @@ export const ListView: React.FC<ListViewProps> = ({
   const updateLayout = projectLayout ? onLayoutChange : updateGlobalLayout;
   const { showCompleted, groupMode } = layout;
   const today = useTaskToday();
+  const [weekStartDay, setWeekStartDay] = useState<WeekStartDay>(getStoredWeekStartDay);
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const next = (event as CustomEvent<WeekStartDay>).detail || getStoredWeekStartDay();
+      setWeekStartDay(next === 'sunday' ? 'sunday' : 'monday');
+    };
+    window.addEventListener(WEEK_START_CHANGE_EVENT, sync);
+    return () => window.removeEventListener(WEEK_START_CHANGE_EVENT, sync);
+  }, []);
   const [pinnedTaskIds, setPinnedTaskIds] = useState<Set<string>>(() => {
     try {
       return new Set(JSON.parse(localStorage.getItem(scopedStorageKey(`lanmind_task_pins:${currentUser.id}`)) || '[]'));
@@ -148,45 +158,53 @@ export const ListView: React.FC<ListViewProps> = ({
     }
   }, [currentUser.id]);
 
-  const filteredTasks = filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')).filter((task) => {
-    if (selectedProjectId && task.projectId !== selectedProjectId) return false;
-    return !dateFilter || task.dueDate?.slice(0, 10) === dateFilter
-      || expandTaskOccurrences(task, dateFilter, dateFilter).length > 0;
-  });
+  const filteredTasks = useMemo(
+    () =>
+      filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')).filter((task) => {
+        if (selectedProjectId && task.projectId !== selectedProjectId) return false;
+        return (
+          !dateFilter ||
+          task.dueDate?.slice(0, 10) === dateFilter ||
+          expandTaskOccurrences(task, dateFilter, dateFilter).length > 0
+        );
+      }),
+    [tasks, layout, searchQuery, today, selectedProjectId, dateFilter],
+  );
 
-  const taskGroupLabel = (task: Task) => {
-    if (pinnedTaskIds.has(task.id)) return tr("tasks:listView.pin");
-    if (groupMode === 'priority') return `${task.priority} · ${PRIORITY_LABELS[task.priority]}`;
-    if (groupMode === 'status') return resolveTaskStateName(task, states);
-    if (groupMode === 'tag') return task.tags?.[0] ? `#${task.tags[0]}` : tr("tasks:listView.noTags");
-    if (groupMode === 'assignee') return users.find((user) => user.id === task.assigneeId)?.nickname || task.assigneeId || tr("tasks:listView.unassigned");
-    if (groupMode === 'date') {
-      if (!task.dueDate) return tr("tasks:listView.unscheduled");
-      const date = task.dueDate.slice(0, 10);
-      const today = new Date();
-      const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-      const tomorrowKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
-      if (date < todayKey && !isCompleted(task, states) && !isCancelled(task, states)) return tr("tasks:listView.overdue");
-      if (date === todayKey) return tr("tasks:listView.today");
-      if (date === tomorrowKey) return tr("tasks:listView.tomorrow");
-      return date;
+  const taskGroupMeta = (task: Task) => {
+    if (pinnedTaskIds.has(task.id)) {
+      return { key: 'pin', label: tr("tasks:listView.pin"), sortRank: '0:' };
     }
-    return '';
+    return resolveTaskGroup(task, {
+      groupMode,
+      states,
+      users,
+      todayKey: today,
+      weekStartDay,
+      priorityLabels: PRIORITY_LABELS,
+    });
   };
 
-  const sortedTasks = useMemo(() => {
-    return filteredTasks.filter((task) => !task.parentTaskId).sort((left, right) => {
+  const { sortedTasks, groupCounts } = useMemo(() => {
+    const list = filteredTasks.filter((task) => !task.parentTaskId).sort((left, right) => {
       const leftPinned = pinnedTaskIds.has(left.id);
       const rightPinned = pinnedTaskIds.has(right.id);
       if (leftPinned !== rightPinned) return leftPinned ? -1 : 1;
       if (groupMode !== 'none') {
-        const groupCompare = taskGroupLabel(left).localeCompare(taskGroupLabel(right), currentLocale());
+        const leftMeta = taskGroupMeta(left);
+        const rightMeta = taskGroupMeta(right);
+        const groupCompare = leftMeta.sortRank.localeCompare(rightMeta.sortRank, currentLocale());
         if (groupCompare !== 0) return groupCompare;
       }
       return compareTasks(left, right, layout);
     });
-  }, [filteredTasks, groupMode, pinnedTaskIds, layout, users, currentLocale()]);
+    const counts = new Map<string, number>();
+    for (const task of list) {
+      const { key } = taskGroupMeta(task);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return { sortedTasks: list, groupCounts: counts };
+  }, [filteredTasks, groupMode, pinnedTaskIds, layout, users, states, today, weekStartDay, currentLocale()]);
   const pinnedCount = sortedTasks.filter((task) => pinnedTaskIds.has(task.id)).length;
   const totalTaskCount = tasks.filter((task) => !task.parentTaskId).length;
   const childrenByTask = useMemo(() => {
@@ -241,13 +259,24 @@ export const ListView: React.FC<ListViewProps> = ({
     setOpenActionMenuId(null);
   };
 
-  const getTaskAttachments = (task: Task): TaskAttachment[] => {
-    if (task.attachments?.length) return task.attachments;
-    try {
-      const saved = JSON.parse(localStorage.getItem(scopedStorageKey(`lanmind_task_attachments:${task.id}`)) || '[]');
-      return Array.isArray(saved) ? saved : [];
-    } catch { return []; }
-  };
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+
+  const attachmentsByTask = useMemo(() => {
+    const map = new Map<string, TaskAttachment[]>();
+    for (const task of sortedTasks) {
+      if (task.attachments?.length) {
+        map.set(task.id, task.attachments);
+        continue;
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(scopedStorageKey(`lanmind_task_attachments:${task.id}`)) || '[]');
+        map.set(task.id, Array.isArray(saved) ? saved : []);
+      } catch {
+        map.set(task.id, []);
+      }
+    }
+    return map;
+  }, [sortedTasks]);
 
   return (
     <div className="task-list-view flex-1 flex min-h-0 min-w-0 flex-col bg-canvas text-main">
@@ -258,7 +287,7 @@ export const ListView: React.FC<ListViewProps> = ({
             <button
               type="button"
               onClick={onClearDateFilter}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-2.5 text-xs font-medium text-info transition-colors hover:bg-blue-500/20"
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-info/40 bg-info/10 px-2.5 text-xs font-medium text-info transition-colors hover:bg-info/20"
               title={tr("tasks:listView.clearDateFilter")}
             >
               <Calendar className="h-3.5 w-3.5" />
@@ -286,14 +315,15 @@ export const ListView: React.FC<ListViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={tr('tasks:tasks.searchWorkItemsPlaceholder')}
-                className="h-8 w-28 md:w-40 rounded-lg border border-subtle bg-card/70 pl-8 pr-7 text-xs text-main placeholder-sub focus:border-accent/50 focus:bg-surface focus:outline-none transition-all shadow-inner"
+                className="h-8 w-full min-w-28 md:min-w-40 rounded-lg border border-subtle bg-card/70 pl-8 pr-7 text-xs text-main placeholder-sub focus:border-accent/50 focus:bg-surface focus:outline-none transition-colors shadow-inner"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
                   className="absolute right-2 p-0.5 text-sub hover:text-main rounded"
-                  title="清除搜索"
+                  title={tr('common:header.clearSearch')}
+                  aria-label={tr('common:header.clearSearch')}
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -349,13 +379,14 @@ export const ListView: React.FC<ListViewProps> = ({
           </div>
         ) : (
           sortedTasks.map((task, taskIndex) => {
-            const project = projects.find((p) => p.id === task.projectId);
+            const project = task.projectId ? projectById.get(task.projectId) : undefined;
             const canEdit = !readOnly && !project?.isArchived && canWriteTask(task, currentUser.id, projects);
-            const currentGroupLabel = taskGroupLabel(task);
-            const previousGroupLabel = taskIndex > 0 ? taskGroupLabel(sortedTasks[taskIndex - 1]) : null;
+            const currentGroup = taskGroupMeta(task);
+            const previousGroup = taskIndex > 0 ? taskGroupMeta(sortedTasks[taskIndex - 1]) : null;
             const isPinned = pinnedTaskIds.has(task.id);
             const showPinnedDivider = !isPinned && taskIndex > 0 && pinnedTaskIds.has(sortedTasks[taskIndex - 1].id);
-            const showGroupHeader = showPinnedDivider || ((groupMode !== 'none' || isPinned) && currentGroupLabel !== previousGroupLabel);
+            const showGroupHeader = showPinnedDivider || ((groupMode !== 'none' || isPinned) && currentGroup.key !== previousGroup?.key);
+            const groupCount = isPinned ? pinnedCount : (groupCounts.get(currentGroup.key) || 0);
 
             return (
               <React.Fragment key={task.id}>
@@ -363,8 +394,12 @@ export const ListView: React.FC<ListViewProps> = ({
               {showGroupHeader && (
                 <div className="flex items-center gap-2 px-1 pb-0.5 pt-2 text-[11px] font-semibold text-sub">
                   {isPinned ? <Pin className="h-3.5 w-3.5 text-warning" /> : <Layers3 className="h-3.5 w-3.5 text-info" />}
-                  <span className={isPinned ? 'text-main' : undefined}>{isPinned ? tr("tasks:listView.pinnedTasks") : groupMode === 'none' ? tr("tasks:listView.otherTasks") : currentGroupLabel}</span>
-                  {isPinned && <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] text-warning">{pinnedCount}</span>}
+                  <span className={isPinned ? 'text-main' : undefined}>{isPinned ? tr("tasks:listView.pinnedTasks") : groupMode === 'none' ? tr("tasks:listView.otherTasks") : currentGroup.label}</span>
+                  {(isPinned || groupMode !== 'none') && (
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] ${isPinned ? 'bg-warning/10 text-warning' : 'bg-info/10 text-info'}`}>
+                      {groupCount}
+                    </span>
+                  )}
                   <span className="h-px flex-1 bg-edge" />
                 </div>
               )}
@@ -376,7 +411,7 @@ export const ListView: React.FC<ListViewProps> = ({
                 currentUser={currentUser}
                 states={states}
                 childTasks={childrenByTask.get(task.id) || []}
-                attachments={getTaskAttachments(task)}
+                attachments={attachmentsByTask.get(task.id) || []}
                 showProject={!selectedProjectId}
                 canEdit={canEdit}
                 readOnly={readOnly}
@@ -406,7 +441,7 @@ export const ListView: React.FC<ListViewProps> = ({
                     <button
                       type="button"
                       onClick={(e) => toggleActionMenu(task.id, e)}
-                      className="p-1.5 text-sub transition-colors hover:bg-hover hover:text-main"
+                      className="text-sub transition-colors hover:text-main"
                       title={tr("tasks:listView.moreActions")}
                       aria-label={tr("tasks:listView.moreActions")}
                       aria-haspopup="menu"
@@ -419,7 +454,7 @@ export const ListView: React.FC<ListViewProps> = ({
                         role="menu"
                         aria-label={tr("tasks:listView.actions", { value0: task.title })}
                         style={{ maxHeight: actionMenuMaxHeight ?? undefined }}
-                        className={`absolute right-0 z-20 min-w-44 overflow-y-auto rounded-xl border border-edge bg-surface/95 backdrop-blur-md p-1.5 shadow-popover animate-in fade-in zoom-in-95 duration-100 select-none ${
+                        className={`absolute right-0 z-20 min-w-44 overflow-y-auto rounded-xl border border-edge bg-elevated p-1.5 shadow-popover motion-safe:animate-in fade-in zoom-in-95 duration-100 select-none ${
                           actionMenuPlacement === 'up'
                             ? 'bottom-full mb-1.5 origin-bottom-right'
                             : 'top-full mt-1.5 origin-top-right'
@@ -459,7 +494,7 @@ export const ListView: React.FC<ListViewProps> = ({
                           type="button"
                           role="menuitem"
                           onClick={() => { setOpenActionMenuId(null); onDeleteTask(task.id); }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-danger bg-transparent hover:bg-rose-500/10 focus:bg-rose-500/10 focus:outline-none transition-colors"
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-danger bg-transparent hover:bg-danger/10 focus:bg-danger/10 focus:outline-none transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-danger" />
                           <span className="font-semibold text-danger">{tr("tasks:listView.deleteTask")}</span>
@@ -474,7 +509,11 @@ export const ListView: React.FC<ListViewProps> = ({
           })
         )}
       </div>
-      {previewAttachment && <FilePreviewModal name={previewAttachment.name} type={previewAttachment.type} dataUrl={previewAttachment.dataUrl} onClose={() => setPreviewAttachment(null)} />}
+      {previewAttachment && (
+        <React.Suspense fallback={null}>
+          <FilePreviewModal name={previewAttachment.name} type={previewAttachment.type} dataUrl={previewAttachment.dataUrl} onClose={() => setPreviewAttachment(null)} />
+        </React.Suspense>
+      )}
     </div>
   );
 };

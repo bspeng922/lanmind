@@ -138,6 +138,10 @@
   "listView.overdue": "已逾期",
   "listView.today": "今天",
   "listView.tomorrow": "明天",
+  "listView.thisWeek": "本周",
+  "listView.nextWeek": "下周",
+  "listView.lastWeek": "上周",
+  "listView.weekLabel": "第 {{week}} 周 · {{range}}",
   "listView.p1Urgent": "P1 紧急",
   "listView.p2High": "P2 重要",
   "listView.p3Normal": "P3 普通",
@@ -285,6 +289,8 @@
   "taskLayoutPanel.timeline": "时间线",
   "taskLayoutPanel.none": "无",
   "taskLayoutPanel.date": "日期",
+  "taskLayoutPanel.byDay": "按天",
+  "taskLayoutPanel.byWeek": "按周",
   "taskLayoutPanel.priority": "优先级",
   "taskLayoutPanel.status": "状态",
   "taskLayoutPanel.tags": "标签",
@@ -564,5 +570,6 @@
   "taskEditor.childTitle": "子任务 {{index}} 名称",
   "taskEditor.oneHourBefore": "提前 1 小时",
   "taskEditor.oneDayBefore": "提前 1 天",
-  "tasks.searchWorkItemsPlaceholder": "搜索工作项..."
+  "tasks.searchWorkItemsPlaceholder": "搜索工作项...",
+  "taskLayoutPanel.clearFieldFilter": "清除{{label}}筛选"
 }

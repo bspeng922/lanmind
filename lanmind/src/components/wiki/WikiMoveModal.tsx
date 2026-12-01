@@ -11,7 +11,7 @@
  *   />
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FolderInput, X, Check, FileText } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
@@ -58,6 +58,19 @@ export const WikiMoveModal: React.FC<WikiMoveModalProps> = ({
     return result;
   }, [documents]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !doc) return null;
 
   const currentTitle = doc.title.trim() || tr('wiki:wikiView.untitledPage');
@@ -68,7 +81,10 @@ export const WikiMoveModal: React.FC<WikiMoveModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div
         role="dialog"
         aria-modal="true"

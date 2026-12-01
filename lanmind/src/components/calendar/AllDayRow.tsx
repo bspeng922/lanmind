@@ -58,8 +58,8 @@ export function AllDayRow({
 
   return (
     <div
-      className="flex w-full shrink-0 border-b border-edge bg-surface/90 select-none overflow-hidden"
-      style={{ minHeight: `${rowHeight}px` }}
+      className="flex w-full max-h-32 shrink-0 border-b border-edge bg-surface/90 select-none overflow-y-auto overflow-x-hidden"
+      style={{ minHeight: `${rowHeight}px`, scrollbarGutter: 'stable' }}
     >
       {/* Left Axis: All-Day Label & Undated Capsule Button (Per Decision 3) */}
       <div className="sticky left-0 z-20 flex w-14 shrink-0 flex-col items-center justify-center border-r border-edge bg-surface/95 px-1 py-1">
@@ -113,7 +113,7 @@ export function AllDayRow({
                       color: style.color,
                       borderColor: style.borderColor,
                     }}
-                    className={`flex h-5 w-full shrink-0 items-center gap-1 truncate rounded border px-1.5 text-left text-[11px] font-medium outline-none transition-all hover:brightness-95 active:scale-[0.98] ${
+                    className={`flex h-5 w-full shrink-0 items-center gap-1 truncate rounded border px-1.5 text-left text-[11px] font-medium outline-none transition-[filter,transform] hover:brightness-95 active:scale-[0.98] ${
                       completed ? 'line-through opacity-70' : ''
                     }`}
                   >

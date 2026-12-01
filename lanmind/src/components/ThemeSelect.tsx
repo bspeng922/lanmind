@@ -46,6 +46,13 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((option) => option.value === value)),
   );
+
+  useEffect(() => {
+    setActiveIndex((prev) => {
+      if (visibleOptions.length === 0) return 0;
+      return prev >= visibleOptions.length ? visibleOptions.length - 1 : prev;
+    });
+  }, [visibleOptions.length]);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const activeOptionRef = useRef<HTMLButtonElement>(null);
@@ -170,6 +177,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (isComposingKeyboardEvent(event.nativeEvent)) return;
     if (isOpen && (event.key === 'Home' || event.key === 'End')) {
       event.preventDefault();
       setActiveIndex(event.key === 'Home' ? 0 : Math.max(0, visibleOptions.length - 1));

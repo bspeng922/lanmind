@@ -17,7 +17,7 @@
  * - Statistics modal showing deleted record counts and option to reload
  */
 
-import React, { useState, useId } from 'react';
+import React, { useEffect, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Trash2,
@@ -38,6 +38,7 @@ import {
 import { ClearDataOptions, ClearDataResult } from '../types';
 import { ApiService } from '../services/api';
 import { tr, useLocale } from '../i18n';
+import { isComposingKeyboardEvent } from '../utils/keyboard';
 
 interface SettingsCleanupPanelProps {
   currentUserId: string;
@@ -169,6 +170,19 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
   const [isCleaning, setIsCleaning] = useState(false);
   const [cleanError, setCleanError] = useState<string | null>(null);
   const [cleanupResult, setCleanupResult] = useState<ClearDataResult | null>(null);
+
+  useEffect(() => {
+    if (!isConfirmModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isCleaning) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsConfirmModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isConfirmModalOpen, isCleaning]);
 
   const confirmInputId = useId();
 
@@ -397,6 +411,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                 tabIndex={0}
                 onClick={() => handleToggleCategory(item.id)}
                 onKeyDown={(e) => {
+                  if (isComposingKeyboardEvent(e.nativeEvent)) return;
                   if (e.key === ' ' || e.key === 'Enter') {
                     e.preventDefault();
                     handleToggleCategory(item.id);
@@ -487,7 +502,10 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       {/* Confirmation Modal */}
       {isConfirmModalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-150">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
           <div className="relative w-full max-w-md max-h-[90vh] my-auto overflow-y-auto rounded-2xl border border-edge bg-surface shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-start justify-between">

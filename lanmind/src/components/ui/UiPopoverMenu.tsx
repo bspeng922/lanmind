@@ -128,17 +128,21 @@ export function usePortalPopover({
         triggerRef.current?.focus();
       }
     };
-    const onViewportChange = () => close();
+    const onViewportResize = () => close();
+    const onViewportScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node | null)) return;
+      close();
+    };
 
     window.addEventListener('mousedown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onViewportChange);
-    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportResize);
+    window.addEventListener('scroll', onViewportScroll, true);
     return () => {
       window.removeEventListener('mousedown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onViewportChange);
-      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportResize);
+      window.removeEventListener('scroll', onViewportScroll, true);
     };
   }, [close, isOpen]);
 

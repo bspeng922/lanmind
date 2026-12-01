@@ -1,4 +1,4 @@
-@layer theme, base, utilities, components, theme-variants;
+@layer theme, base, components, utilities, theme-variants;
 @layer components {
 .ai-v2 {
   color: var(--text-main);

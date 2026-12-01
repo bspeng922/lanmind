@@ -202,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({
     <header
       data-tauri-drag-region
       onDoubleClick={handleTitleBarDoubleClick}
-      className="app-header h-12 shrink-0 bg-surface text-main pl-3.5 flex items-center justify-between gap-2 z-40 select-none"
+      className="app-header min-h-12 shrink-0 bg-surface text-main pl-3.5 flex items-center justify-between gap-2 z-40 select-none"
     >
       {/* Left: App Title & Dynamic Themed Logo (with macOS window controls) */}
       <div data-tauri-drag-region className="app-header-start flex flex-wrap items-center gap-2.5">
@@ -239,8 +239,8 @@ export const Header: React.FC<HeaderProps> = ({
         )}
         <div data-tauri-drag-region className="app-header-brand flex items-center gap-2.5">
           <LanMindLogo size="sm" className="pointer-events-none gap-2" />
-          <div data-tauri-drag-region className="flex flex-col">
-            <h1 data-tauri-drag-region className="text-[13px] font-semibold tracking-tight text-main leading-none">
+          <div data-tauri-drag-region className="flex min-w-0 flex-col">
+            <h1 data-tauri-drag-region className="truncate text-[13px] font-semibold tracking-tight text-main leading-none">
               {tr("common:header.lanmind")}
             </h1>
             <div data-tauri-drag-region className="app-header-subtitle mt-0.5 text-[11px] leading-none text-quiet">
@@ -310,7 +310,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onOpenQuickAdd}
-          className="theme-btn-primary inline-flex h-7 w-7 items-center justify-center rounded-md p-0 text-xs transition-all"
+          className="theme-btn-primary inline-flex h-8 w-8 items-center justify-center rounded-md p-0 text-xs transition-colors"
           title={tr("common:header.quickAddTask")}
           aria-label={tr("common:header.quickAddTask")}
         >

@@ -1,25 +1,18 @@
 /**
- * WikiOutlineNavigator — 知识库长文档浮动导航控制器（置顶、置底与大纲目录快速跳转）。
+ * WikiOutlineNavigator — Right-edge prompt-timeline style article outline navigator.
  *
  * CALLING SPEC:
  *   <WikiOutlineNavigator
- *     canvasRef={React.RefObject<HTMLDivElement>}
+ *     canvasRef={React.RefObject<HTMLDivElement | null>}
  *     content={string}
- *     className={string}
+ *     className?: string
  *   />
- *
- * TOOL CONTRACT:
- *   - 解析 Markdown 正文标题树（支持 H1-H6，自动过滤代码块内部的 #）
- *   - 一体化浮动导航胶囊：置顶 (ArrowUp)、大纲切换 (ListTree)、置底 (ArrowDown)
- *   - 避开右下角协作讨论浮标（bottom-16），位于 bottom-28 right-4
- *   - 展开浮动大纲面板，展示各级小节并根据阅读视口动态高亮当前章节
- *   - 支持点击标题平滑锚点定位（优先匹配 DOM 标题，源码模式保底按行比滚动）
  */
 
-import { preferredScrollBehavior } from '../../utils/motion';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, ListTree, X, Hash } from 'lucide-react';
+import { ListTree, X } from 'lucide-react';
 import { tr } from '../../i18n';
+import { preferredScrollBehavior } from '../../utils/motion';
 
 export interface WikiHeadingItem {
   id: string;
@@ -64,47 +57,40 @@ interface WikiOutlineNavigatorProps {
   canvasRef: React.RefObject<HTMLDivElement | null>;
   content: string;
   className?: string;
-  commentsTrigger?: React.ReactNode;
-  isCommentsOpen?: boolean;
-  onOutlineOpenChange?: (open: boolean) => void;
 }
 
 export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
   canvasRef,
   content,
   className = '',
-  commentsTrigger,
-  isCommentsOpen = false,
-  onOutlineOpenChange,
 }) => {
-  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  // 当外部评论面板打开时，自动收起大纲
-  useEffect(() => {
-    if (isCommentsOpen) {
-      setOutlineOpen(false);
-      onOutlineOpenChange?.(false);
-    }
-  }, [isCommentsOpen, onOutlineOpenChange]);
+  const hideTimerRef = useRef<number | null>(null);
 
   const headings = useMemo(() => extractMarkdownHeadings(content), [content]);
 
-  // 点击外部收起大纲抽屉
+  const clearHideTimer = () => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearHideTimer, []);
+
   useEffect(() => {
-    if (!outlineOpen) return;
-    const handleOutsideClick = (e: MouseEvent) => {
+    if (!isExpanded) return;
+    const handleOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOutlineOpen(false);
-        onOutlineOpenChange?.(false);
+        setIsExpanded(false);
       }
     };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [outlineOpen, onOutlineOpenChange]);
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isExpanded]);
 
-  // 监听画布滚动，计算当前可见小节
   const updateActiveHeading = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas || headings.length === 0) {
@@ -116,7 +102,6 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
     if (headingElements.length > 0) {
       const canvasRect = canvas.getBoundingClientRect();
       let matchedId: string | null = null;
-
       for (let i = 0; i < headings.length; i++) {
         const item = headings[i];
         for (const el of headingElements) {
@@ -128,17 +113,15 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
           }
         }
       }
-
       if (matchedId) {
         setActiveHeadingId(matchedId);
         return;
       }
     }
 
-    // 纯文本或未匹配到元素时的行比高亮保底
     const totalLines = Math.max(1, content.split('\n').length);
-    const scrollRatio = canvas.scrollTop / Math.max(1, canvas.scrollHeight - canvas.clientHeight);
-    const currentLineEstimate = scrollRatio * totalLines;
+    const maxScroll = Math.max(1, canvas.scrollHeight - canvas.clientHeight);
+    const currentLineEstimate = (canvas.scrollTop / maxScroll) * totalLines;
 
     let closest = headings[0];
     for (const h of headings) {
@@ -146,10 +129,12 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
         closest = h;
       }
     }
-    if (closest) {
-      setActiveHeadingId(closest.id);
-    }
+    setActiveHeadingId(closest ? closest.id : headings[0].id);
   }, [canvasRef, content, headings]);
+
+  useEffect(() => {
+    updateActiveHeading();
+  }, [updateActiveHeading]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -158,184 +143,127 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
     return () => canvas.removeEventListener('scroll', updateActiveHeading);
   }, [canvasRef, updateActiveHeading]);
 
-  // 平滑置顶
-  const scrollToTop = () => {
-    if (canvasRef.current) {
-      canvasRef.current.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
-    }
-  };
-
-  // 平滑置底
-  const scrollToBottom = () => {
-    if (canvasRef.current) {
-      canvasRef.current.scrollTo({ top: canvasRef.current.scrollHeight, behavior: preferredScrollBehavior() });
-    }
-  };
-
-  // 跳转到指定章节
   const scrollToHeading = (heading: WikiHeadingItem) => {
     setActiveHeadingId(heading.id);
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // 优先通过 DOM heading 定位
     const elements = canvas.querySelectorAll('h1, h2, h3, h4, h5, h6');
     for (const el of elements) {
       if (el.textContent && el.textContent.includes(heading.text)) {
         el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
+        setIsExpanded(false);
         return;
       }
     }
 
-    // 源码/纯文本模式下按行比例滚动
     const totalLines = Math.max(1, content.split('\n').length);
     const scrollMax = canvas.scrollHeight - canvas.clientHeight;
     const targetScrollTop = (heading.lineIndex / totalLines) * scrollMax;
     canvas.scrollTo({ top: Math.max(0, targetScrollTop), behavior: preferredScrollBehavior() });
+    setIsExpanded(false);
   };
+
+  if (headings.length === 0) return null;
+
+  const effectiveActiveId = activeHeadingId || headings[0].id;
 
   return (
     <div
       ref={containerRef}
-      className={`fixed right-4 bottom-20 z-30 flex items-end gap-2 select-none ${className}`}
+      onMouseEnter={() => {
+        clearHideTimer();
+        setIsExpanded(true);
+      }}
+      onMouseLeave={() => {
+        clearHideTimer();
+        hideTimerRef.current = window.setTimeout(() => setIsExpanded(false), 250);
+      }}
+      className={`absolute right-3.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end select-none ${className}`}
     >
-      {/* 展开态：大纲目录抽屉卡片 */}
-      {outlineOpen && (
+      {isExpanded ? (
         <div
           role="dialog"
           aria-label={tr('wiki:navigator.outline')}
-          className="sidebar-scroll-region flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-2xl p-2.5 animate-in fade-in slide-in-from-right-3 duration-200"
+          className="flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"
         >
-          <div className="mb-2 flex items-center justify-between border-b border-edge/40 pb-2 px-1">
+          <div className="mb-2 flex items-center justify-between border-b border-edge/40 pb-1.5 px-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-main">
-              <ListTree className="h-4 w-4 text-accent" />
+              <ListTree className="h-3.5 w-3.5 text-accent" />
               <span>{tr('wiki:navigator.outline')}</span>
-              {headings.length > 0 && (
-                <span className="rounded-full bg-accent/10 px-1.5 py-0.2 text-caption text-accent">
-                  {headings.length}
-                </span>
-              )}
+              <span className="rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent">
+                {headings.length}
+              </span>
             </div>
             <button
               type="button"
-              aria-label={tr('wiki:navigator.closeOutline')}
-              onClick={() => {
-                setOutlineOpen(false);
-                onOutlineOpenChange?.(false);
-              }}
+              onClick={() => setIsExpanded(false)}
               className="rounded p-0.5 text-quiet hover:bg-hover hover:text-main transition-colors"
+              aria-label={tr('wiki:navigator.closeOutline')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="sidebar-scroll flex-1 overflow-y-auto space-y-0.5 pr-1 text-xs custom-scrollbar">
-            {headings.length === 0 ? (
-              <div className="py-6 text-center text-sub/70">
-                <Hash className="mx-auto mb-1.5 h-4 w-4 text-quiet/60" />
-                <p>{tr('wiki:navigator.noHeadings')}</p>
-              </div>
-            ) : (
-              headings.map((h, idx) => {
-                const isActive = h.id === activeHeadingId;
-                // 根据标题等级缩进
-                const paddingLeft = (h.level - 1) * 12 + 6;
-                return (
-                  <button
-                    key={`${h.id}-${idx}`}
-                    type="button"
-                    title={h.text}
-                    onClick={() => scrollToHeading(h)}
-                    style={{ paddingLeft: `${paddingLeft}px` }}
-                    className={`group flex w-full items-center justify-between gap-1.5 rounded-lg py-1.5 pr-2 text-left transition-colors ${
-                      isActive
-                        ? 'bg-accent/10 text-accent font-medium'
-                        : 'text-sub hover:bg-hover hover:text-main'
-                    }`}
-                  >
-                    <span className="truncate flex-1">
-                      <span className="opacity-60 mr-1 text-caption">
-                        {'#'.repeat(Math.min(h.level, 3))}
-                      </span>
-                      {h.text}
+          <div className="flex-1 overflow-y-auto space-y-0.5 pr-1 custom-scrollbar">
+            {headings.map((h, idx) => {
+              const isActive = h.id === effectiveActiveId;
+              const paddingLeft = (h.level - 1) * 10 + 8;
+              return (
+                <button
+                  key={`${h.id}-${idx}`}
+                  type="button"
+                  title={h.text}
+                  onClick={() => scrollToHeading(h)}
+                  style={{ paddingLeft: `${paddingLeft}px` }}
+                  className={`group flex w-full items-center justify-between gap-2 rounded-lg pr-2.5 py-1.5 text-left text-xs transition-colors ${
+                    isActive
+                      ? 'bg-accent/10 text-accent font-medium'
+                      : 'text-sub hover:bg-hover hover:text-main'
+                  }`}
+                >
+                  <span className="truncate flex-1">
+                    <span className="text-[10px] font-mono text-quiet/70 mr-1.5">
+                      {'#'.repeat(Math.min(h.level, 3))}
                     </span>
-                    {isActive && (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent shadow-2xs" />
-                    )}
-                  </button>
-                );
-              })
-            )}
+                    {h.text}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full transition-all ${
+                      isActive
+                        ? 'h-1 w-3.5 bg-accent'
+                        : 'h-0.5 w-2 bg-quiet/30 group-hover:bg-sub/60'
+                    }`}
+                  />
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
-
-      {/* 浮动控制胶囊（置顶、目录、讨论、置底四合一 Dock） */}
-      <div className="flex flex-col items-center rounded-full border border-edge/80 bg-surface/90 backdrop-blur-md shadow-lg p-1 text-sub">
-        {/* 回到顶部 */}
+      ) : (
         <button
           type="button"
-          aria-label={tr('wiki:navigator.scrollToTop')}
-          title={tr('wiki:navigator.scrollToTop')}
-          onClick={scrollToTop}
-          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-hover hover:text-main active:scale-95 transition-all"
-        >
-          <ArrowUp className="h-4 w-4" />
-        </button>
-
-        <div className="my-0.5 h-px w-4 bg-edge/60" />
-
-        {/* 文章大纲切换 */}
-        <button
-          type="button"
+          onClick={() => setIsExpanded(true)}
           aria-label={tr('wiki:navigator.outline')}
-          title={
-            headings.length > 0
-              ? `${tr('wiki:navigator.outline')} (${tr('wiki:navigator.headingsCount', { count: headings.length })})`
-              : tr('wiki:navigator.outline')
-          }
-          onClick={() => {
-            setOutlineOpen((open) => {
-              const next = !open;
-              onOutlineOpenChange?.(next);
-              return next;
-            });
-          }}
-          className={`relative flex h-7 w-7 items-center justify-center rounded-full transition-all active:scale-95 ${
-            outlineOpen
-              ? 'bg-accent text-white shadow-xs'
-              : 'hover:bg-hover hover:text-main'
-          }`}
+          title={`${tr('wiki:navigator.outline')} (${tr('wiki:navigator.headingsCount', { count: headings.length })})`}
+          className="group flex flex-col items-end gap-1.5 rounded-full bg-surface/70 backdrop-blur-sm border border-edge/40 px-1.5 py-2.5 shadow-xs transition-all hover:bg-surface hover:shadow-md hover:border-edge cursor-pointer"
         >
-          <ListTree className="h-4 w-4" />
-          {headings.length > 0 && !outlineOpen && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
-              <span className="h-full w-full rounded-full bg-accent" />
-            </span>
-          )}
+          {headings.map((h, idx) => {
+            const isActive = h.id === effectiveActiveId;
+            const inactiveWidth = h.level === 1 ? 'w-3.5' : h.level === 2 ? 'w-2.5' : 'w-2';
+            return (
+              <span
+                key={`${h.id}-${idx}`}
+                className={`block rounded-full transition-all duration-200 ${
+                  isActive
+                    ? 'h-1 w-4 bg-accent shadow-2xs'
+                    : `h-0.5 ${inactiveWidth} bg-quiet/40 group-hover:bg-sub`
+                }`}
+              />
+            );
+          })}
         </button>
-
-        {/* 文章讨论入口（四合一胶囊嵌入） */}
-        {commentsTrigger && (
-          <>
-            <div className="my-0.5 h-px w-4 bg-edge/60" />
-            {commentsTrigger}
-          </>
-        )}
-
-        <div className="my-0.5 h-px w-4 bg-edge/60" />
-
-        {/* 回到底部 */}
-        <button
-          type="button"
-          aria-label={tr('wiki:navigator.scrollToBottom')}
-          title={tr('wiki:navigator.scrollToBottom')}
-          onClick={scrollToBottom}
-          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-hover hover:text-main active:scale-95 transition-all"
-        >
-          <ArrowDown className="h-4 w-4" />
-        </button>
-      </div>
+      )}
     </div>
   );
 };

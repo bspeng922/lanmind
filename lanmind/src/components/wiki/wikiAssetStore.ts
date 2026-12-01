@@ -194,7 +194,11 @@ export async function saveWikiAsset(blob: File | Blob, originalName?: string): P
     const fileName = sanitizeAssetFileName(originalName || (blob instanceof File ? blob.name : 'asset.bin'));
     const path = `assets/asset_${createId()}_${fileName}`;
     await put({ key: assetKey(path, scope), scope, path, blob, fileName, mimeType: blob.type || 'application/octet-stream', sizeBytes: blob.size, createdAt: Date.now() });
-    void persistAssetToBackend(path, blob, scope).catch(error => console.warn('Attachment upload will be retried before sharing', error));
+    try {
+        await persistAssetToBackend(path, blob, scope);
+    } catch (error) {
+        console.warn('Attachment upload will be retried before sharing', error);
+    }
     return { assetPath: path, fileName, sizeBytes: blob.size };
 }
 export async function getWikiAssetBlob(path: string): Promise<Blob | null> {

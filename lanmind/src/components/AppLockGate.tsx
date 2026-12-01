@@ -73,8 +73,10 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
     if (!isTauri()) window.addEventListener(APP_LOCK_STATE_EVENT, custom);
     window.addEventListener('focus', resume);
     document.addEventListener('visibilitychange', resume);
-    // Also query periodically so a missed native event cannot reveal a locked app.
-    const poll = window.setInterval(() => void refresh(), 1000);
+    // Also query periodically while visible so a missed native event cannot reveal a locked app.
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, 1000);
     let lastActivitySent = -Infinity;
     const activity = (event: Event) => {
       if (!event.isTrusted || !statusRef.current?.enabled || statusRef.current.locked) return;
@@ -142,12 +144,14 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
 
   return <>
     <div className="contents" inert={blocked || undefined} aria-hidden={blocked || undefined}>{children}</div>
-    {blocked && createPortal(<div ref={overlayRef} data-theme={currentTheme.id} data-app-lock-initializing={initializing || undefined} className="fixed inset-0 flex min-h-0 flex-col bg-canvas text-main overflow-hidden select-none" style={{ zIndex: 2147483646 }} role={initializing ? undefined : 'dialog'} aria-modal={initializing ? undefined : true} aria-label={initializing ? undefined : tr("settings:appLockGate.applicationLock")} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') event.preventDefault(); }}>
+    {blocked && createPortal(<div ref={overlayRef} data-theme={currentTheme.id} data-app-lock-initializing={initializing || undefined} className={`fixed inset-0 flex min-h-0 flex-col text-main overflow-hidden select-none ${initializing && !primary ? 'bg-transparent' : 'bg-canvas'}`} style={{ zIndex: 2147483646 }} role={initializing ? undefined : 'dialog'} aria-modal={initializing ? undefined : true} aria-label={initializing ? undefined : tr("settings:appLockGate.applicationLock")} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') event.preventDefault(); }}>
       {/* Ambient background glow layers */}
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        <div className="absolute left-1/2 top-1/3 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full bg-info/10 blur-[100px]" />
-        <div className="absolute right-1/4 bottom-1/4 h-[350px] w-[350px] rounded-full bg-accent/8 blur-[90px]" />
-      </div>
+      {!(initializing && !primary) && (
+        <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+          <div className="absolute left-1/2 top-1/3 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full bg-info/10 blur-[100px]" />
+          <div className="absolute right-1/4 bottom-1/4 h-[350px] w-[350px] rounded-full bg-accent/8 blur-[90px]" />
+        </div>
+      )}
 
       {!initializing && <>
       {primary && <div className="flex h-12 shrink-0 items-center justify-between border-b border-edge/80 bg-surface/80 backdrop-blur-md px-4" data-tauri-drag-region>

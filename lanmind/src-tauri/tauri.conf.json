@@ -101,19 +101,6 @@
         "focusable": false,
         "transparent": true,
         "backgroundColor": "#00000000"
-      },
-      {
-        "label": "optical-transfer",
-        "title": "光学文件传输",
-        "url": "optical-transfer.html",
-        "width": 1280,
-        "height": 820,
-        "minWidth": 920,
-        "minHeight": 680,
-        "resizable": true,
-        "decorations": false,
-        "visible": false,
-        "center": true
       }
     ],
     "security": {

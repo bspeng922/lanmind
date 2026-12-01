@@ -13,7 +13,7 @@
  *   />
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowUpRight,
@@ -64,6 +64,19 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
     );
   }, [archivedProjects, search]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !restoringId && !deletingId) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, restoringId, deletingId, onClose]);
+
   if (!isOpen) return null;
 
   const handleRestore = async (project: Project) => {
@@ -97,9 +110,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay/50 p-4 backdrop-blur-2xs animate-in fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !restoringId && !deletingId) onClose();
-      }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="flex h-[75vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
         {/* Header */}

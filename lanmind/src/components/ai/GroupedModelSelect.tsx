@@ -17,6 +17,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Cpu, Search, Sparkles, Wrench, X } from "lucide-react";
 import { tr, useLocale } from "../../i18n";
+import { useTheme } from "../../context/ThemeContext";
 import { modelKey, type Catalog } from "./aiClient";
 
 export type ModelBrand =
@@ -213,6 +214,7 @@ export function GroupedModelSelect({
   iconOnly?: boolean;
 }) {
   useLocale();
+  const { currentTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -319,7 +321,7 @@ export function GroupedModelSelect({
     const wantedHeight = 360;
     const openAbove = below < wantedHeight && above > below;
     const maxHeight = Math.max(120, Math.min(wantedHeight, openAbove ? above : below));
-    const menuWidth = Math.max(rect.width, 260);
+    const menuWidth = Math.min(Math.max(rect.width, 260), Math.max(180, window.innerWidth - 20));
     const left = Math.max(10, Math.min(rect.left, window.innerWidth - menuWidth - 10));
 
     if (openAbove) {
@@ -406,6 +408,7 @@ export function GroupedModelSelect({
         ref={menuRef}
         id={listboxId}
         role="listbox"
+        data-theme={currentTheme.id}
         aria-label={label ?? tr("ai:v2.model")}
         style={{
           position: "fixed",
@@ -418,7 +421,7 @@ export function GroupedModelSelect({
           zIndex: 99999,
           boxShadow: "var(--popover-shadow)",
         }}
-        className={`flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in fade-in duration-100 ${
+        className={`flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover ${
           menuPosition.openAbove ? "origin-bottom-left" : "origin-top-left"
         }`}
       >

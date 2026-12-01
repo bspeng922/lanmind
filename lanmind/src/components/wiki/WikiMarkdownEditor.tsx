@@ -7,15 +7,36 @@ import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext
 import type { EditorMode } from './WikiEditorTopBar';
 import { createWikiToolbar } from './wikiEditorToolbar';
 import { canonicalizeWikiAssetUrls } from './wikiAssetStore';
-import { clipboardFiles, hydrateWikiAssets, wikiFilesMarkdown } from './wikiAssetHelper';
-import { renderWikiMarkdown, wikiReferenceLinkUrl } from './wikiMarkdown';
-import { wikiCodeLanguages } from '../richContent/codeHighlight';
+import {
+  clipboardFiles,
+  downloadWikiAsset,
+  hydrateWikiAssets,
+  wikiFilesMarkdown,
+} from './wikiAssetHelper';
+import {
+  applyHeadingPrefix,
+  applyInlineWrap,
+  copyWikiImageToClipboard,
+  detectActiveHeadingTag,
+} from './wikiEditorCommands';
+import {
+  attachWikiLinkHandlers,
+  bindWikiToolbarElement,
+  executeWikiTableCommand,
+  installWikiUndoHistory,
+  loadVditorScript,
+  resolveWikiEditorContextTarget,
+} from './wikiEditorHelpers';
+import { WikiEditorContextMenu, type WikiContextTarget, type WikiTableAction } from './WikiEditorContextMenu';
+import { WikiHeadingsMenu } from './WikiHeadingsMenu';
+import { WikiImageLightbox, type WikiLightboxImage } from './WikiImageLightbox';
+import { renderWikiMarkdown } from './wikiMarkdown';
+import { wikiCodeLanguages } from '../richContent/wikiCodeLanguages';
 import { installWikiSerializationCache } from './wikiEditorPerformance';
 import { installWikiRichPreview } from './wikiRichPreview';
 import { InlineReferencePicker } from '../common/InlineReferencePicker';
 import type { ReferenceItem } from '../../utils/referenceSearch';
 import { normalizeLatexMathDelimiters, preserveLatexMathDelimiters } from '../richContent/latexMath';
-import { wikiIdFromLink, navigateReferenceUrl } from './wikiLinks';
 import { installWikiEditorHint } from './wikiEditorHint';
 import 'vditor/dist/index.css';
 import './wiki-editor.css';
@@ -47,48 +68,6 @@ interface Props {
 
 type EditMode = 'ir' | 'sv';
 interface Position { range?: Range; start: number; end: number; scroll: number }
-const scriptLoads = new Map<string, Promise<void>>();
-function loadLocalScript(path: string, id: string): Promise<void> {
-  const pending = scriptLoads.get(id);
-  if (pending && document.getElementById(id)) return pending;
-  if (document.getElementById(id)) return Promise.resolve();
-  const promise = new Promise<void>((resolve, reject) => {
-    const script = document.createElement('script');
-    script.id = id;
-    script.src = `${import.meta.env.BASE_URL}vendor/vditor/dist/js/${path}`;
-    script.onload = () => resolve();
-    script.onerror = error => { script.remove(); scriptLoads.delete(id); reject(error); };
-    document.head.appendChild(script);
-  });
-  scriptLoads.set(id, promise);
-  return promise;
-}
-
-/** Vditor also records caret/DOM changes when switching modes. Keep undo steps tied to content. */
-function installWikiUndoHistory(editor: Vditor, readValue: (editor: Vditor) => string) {
-  const undo = editor.vditor.undo;
-  if (!undo) return;
-  const recorded = new Map([[editor.getCurrentMode(), readValue(editor)]]);
-  const add = undo.addToUndoStack.bind(undo);
-  undo.addToUndoStack = state => {
-    const value = readValue(editor);
-    if (recorded.get(editor.getCurrentMode()) === value) return;
-    add(state);
-    recorded.set(editor.getCurrentMode(), value);
-  };
-  for (const action of ['undo', 'redo'] as const) {
-    const perform = undo[action].bind(undo);
-    undo[action] = state => {
-      perform(state);
-      recorded.set(editor.getCurrentMode(), readValue(editor));
-    };
-  }
-  const clear = undo.clearStack.bind(undo);
-  undo.clearStack = state => {
-    recorded.clear();
-    clear(state);
-  };
-}
 
 /** Owns the imperative editor. React updates never replace a live document. */
 export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(function WikiMarkdownEditor(props, ref) {
@@ -121,6 +100,12 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
+  const [headingsOpen, setHeadingsOpen] = useState(false);
+  const [headingsPos, setHeadingsPos] = useState<{ top: number; left: number } | null>(null);
+  const [headingsTag, setHeadingsTag] = useState<string | null>('P');
+  const [contextTarget, setContextTarget] = useState<WikiContextTarget | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<WikiLightboxImage | null>(null);
+  const boundToolbarRef = useRef<HTMLElement | null>(null);
 
   const checkInlineReferenceTrigger = () => {
     if (propsRef.current.readOnly) return;
@@ -329,9 +314,23 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
   const mountToolbarToSlot = () => {
     const slot = document.getElementById('wiki-toolbar-slot');
     const toolbar = editorRef.current?.vditor?.toolbar?.element || hostRef.current?.querySelector<HTMLElement>('.vditor-toolbar');
-    if (slot && toolbar && toolbar.parentElement !== slot) {
-      slot.innerHTML = '';
-      slot.appendChild(toolbar);
+    if (slot && toolbar) {
+      if (toolbar.parentElement !== slot) {
+        slot.innerHTML = '';
+        slot.appendChild(toolbar);
+      }
+      if (boundToolbarRef.current !== toolbar) {
+        boundToolbarRef.current = toolbar;
+        bindWikiToolbarElement(toolbar, (btn) => {
+          const rect = btn.getBoundingClientRect();
+          setHeadingsTag(detectActiveHeadingTag(editorRef.current));
+          setHeadingsPos({
+            top: rect.bottom + 6,
+            left: Math.max(10, Math.min(rect.left, window.innerWidth - 224)),
+          });
+          setHeadingsOpen((open) => !open);
+        });
+      }
     }
   };
 
@@ -511,9 +510,9 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
     const language = locale.startsWith('zh') ? 'zh_CN' : 'en_US';
     void Promise.all([
       import('vditor'),
-      loadLocalScript('icons/ant.js', 'vditorIconScript'),
-      loadLocalScript(`i18n/${language}.js`, `vditorI18nScript${language}`),
-      loadLocalScript('lute/lute.min.js', 'vditorLuteScript'),
+      loadVditorScript('icons/ant.js', 'vditorIconScript'),
+      loadVditorScript(`i18n/${language}.js`, `vditorI18nScript${language}`),
+      loadVditorScript('lute/lute.min.js', 'vditorLuteScript'),
     ]).then(([{ default: Editor }]) => {
       if (disposed || initializationFailed || !hostRef.current) return;
       const initialContent = normalizeLatexMathDelimiters(valueRef.current);
@@ -536,8 +535,9 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
         }, (prefix, suffix) => {
           const instance = editorRef.current;
           if (!instance || propsRef.current.readOnly) return;
-          instance.updateValue(prefix + instance.getSelection() + suffix);
-          publishRef.current();
+          if (applyInlineWrap(instance, prefix, suffix)) {
+            publishRef.current();
+          }
         }),
         preview: {
           mode: 'editor',
@@ -643,58 +643,11 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
-
-    const linkSelector = '[data-type="a"], [data-type="link-ref"], a[href]';
-    const linkUrl = (target: EventTarget | null) => {
-      const link = target instanceof Element ? target.closest<HTMLElement>(linkSelector) : null;
-      if (!link) return '';
-      if (link.tagName === 'A') return link.getAttribute('href') || '';
-      // A linked image also has a link marker; only the outer link's marker is its destination.
-      const marker = link.querySelector(':scope > .vditor-ir__marker--link');
-      const value = marker?.textContent?.replace(/\u200b/g, '').trim() || '';
-      return link.dataset.type === 'link-ref' ? wikiReferenceLinkUrl(valueRef.current, value) : value;
-    };
-    const handleMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0 || (!e.ctrlKey && !e.metaKey) || !linkUrl(e.target)) return;
-      // Keep the editor from moving the caret or rebuilding the link before click arrives.
-      e.preventDefault(); e.stopPropagation();
-    };
-    const handleContainerClick = (e: MouseEvent) => {
-      if (e.button !== 0 || (!e.ctrlKey && !e.metaKey)) return;
-      const url = linkUrl(e.target);
-      if (url) {
-        e.preventDefault();
-        e.stopPropagation();
-        navigateReferenceUrl(url);
-      }
-    };
-
-    const handleMouseOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const aElement = target.closest<HTMLElement>(linkSelector);
-      if (aElement && !aElement.getAttribute('title')) {
-        const hintText = tr('wiki:wikiEditor.followLinkHint') || 'Ctrl + 单击以访问链接';
-        aElement.setAttribute('title', hintText);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key === '[' || e.key === '(') {
-        checkInlineReferenceTrigger();
-      }
-    };
-
-    container.addEventListener('mousedown', handleMouseDown, true);
-    container.addEventListener('click', handleContainerClick, true);
-    container.addEventListener('mouseover', handleMouseOver);
-    container.addEventListener('keyup', handleKeyUp);
-    return () => {
-      container.removeEventListener('mousedown', handleMouseDown, true);
-      container.removeEventListener('click', handleContainerClick, true);
-      container.removeEventListener('mouseover', handleMouseOver);
-      container.removeEventListener('keyup', handleKeyUp);
-    };
+    return attachWikiLinkHandlers(container, {
+      getValue: () => valueRef.current,
+      onOpenLightbox: setLightboxImage,
+      onKeyTrigger: checkInlineReferenceTrigger,
+    });
   }, []);
 
   const blockReadOnly = (event: React.SyntheticEvent) => {
@@ -702,7 +655,28 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
     return false;
   };
 
+  const handleTableAction = (action: WikiTableAction, table: HTMLTableElement, cell: HTMLTableCellElement) => {
+    const editor = editorRef.current;
+    if (!editor || propsRef.current.readOnly) return;
+    executeWikiTableCommand(editor, action, table, cell);
+    publishRef.current();
+  };
+
+  const handleContextMenuCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = resolveWikiEditorContextTarget(
+      event.target as Element | null,
+      event.clientX,
+      event.clientY,
+      propsRef.current.readOnly,
+    );
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setContextTarget(target);
+  };
+
   return <div className="wiki-markdown-editor" data-editor-ready={ready || failed ? 'true' : 'false'} data-editor-mode={props.mode}
+    onContextMenuCapture={handleContextMenuCapture}
     onCompositionStartCapture={() => { composingRef.current = true; }}
     onCompositionEndCapture={() => { composingRef.current = false; queueMicrotask(() => publishRef.current()); }}
     onBlurCapture={() => { queueMicrotask(() => { publishRef.current(); propsRef.current.onBlur?.(); }); }}
@@ -775,6 +749,35 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
         savedRangeRef.current = null;
         editorRef.current?.focus();
       }}
+    />
+    <WikiHeadingsMenu
+      isOpen={headingsOpen}
+      menuPos={headingsPos}
+      activeTag={headingsTag}
+      onSelect={(prefix) => {
+        const instance = editorRef.current;
+        if (!instance || propsRef.current.readOnly) return;
+        if (applyHeadingPrefix(instance, prefix)) {
+          publishRef.current();
+        }
+      }}
+      onClose={() => {
+        setHeadingsOpen(false);
+        setHeadingsPos(null);
+      }}
+    />
+    <WikiEditorContextMenu
+      target={contextTarget}
+      onClose={() => setContextTarget(null)}
+      onTableAction={handleTableAction}
+      onDownloadAsset={(urlOrPath, name) => void downloadWikiAsset(urlOrPath, name)}
+      onCopyImage={(urlOrPath) => void copyWikiImageToClipboard(urlOrPath)}
+      onPreviewImage={(url, name) => setLightboxImage({ url, name: name || 'image.png' })}
+    />
+    <WikiImageLightbox
+      image={lightboxImage}
+      onClose={() => setLightboxImage(null)}
+      onDownload={(urlOrPath, name) => void downloadWikiAsset(urlOrPath, name)}
     />
   </div>;
 });

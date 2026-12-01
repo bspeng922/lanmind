@@ -36,12 +36,11 @@
 .project-layout-panel, .project-more-menu {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 40;
   width: 310px; max-width: min(310px, calc(100vw - 125px)); border: 1px solid var(--border-main);
-  border-radius: 12px; background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-radius: 12px; background: var(--bg-elevated);
   box-shadow: var(--popover-shadow);
   color: var(--text-main); font-size: var(--font-size-meta);
 }
-.project-layout-panel { max-height: calc(100dvh - 150px); overflow-y: auto; }
+.project-layout-panel { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); overflow-y: auto; }
 .task-filter-popover { position: fixed; z-index: 50; }
 .task-filter-popover > .project-layout-panel { position: static; width: 100%; max-width: none; max-height: inherit; }
 .project-layout-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 12px; padding: 3px; gap: 3px; border-radius: 6px; background: var(--bg-canvas); }
@@ -93,9 +92,7 @@
 /* --- Unified Dropdown / Popover Menu Specifications --- */
 [role="menu"]:not(.app-context-menu) {
   border-radius: 12px;
-  background-color: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background-color: var(--bg-elevated);
   border: 1px solid var(--border-main);
   box-shadow: var(--popover-shadow);
   color: var(--text-main);
@@ -175,7 +172,6 @@
 .theme-btn-primary:hover:not(:disabled) { box-shadow: var(--panel-shadow); }
 
 .project-permission-action[data-active="true"] { color: var(--on-solid); }
-.desktop-cal-container { color: var(--text-main); }
 
 /* These hosts must remain transparent even when component surfaces are opaque. */
 body.desktop-calendar-host, body.desktop-calendar-host #root,
@@ -196,7 +192,7 @@ body.tray-unread-host, body.tray-unread-host #root { background: transparent; }
 .markdown-body pre code { background: transparent; color: inherit; padding: 0; }
 .markdown-body a { color: var(--info); text-decoration: underline; text-underline-offset: 2px; }
 
-.network-login { position: relative; isolation: isolate; display: flex; min-height: 100dvh; flex-direction: column; justify-content: space-between; padding: 24px 32px 24px; }
+.network-login { position: relative; isolation: isolate; display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; justify-content: space-between; padding: 24px 32px 24px; }
 .network-login::before { content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: radial-gradient(ellipse 70% 50% at 50% 25%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), radial-gradient(ellipse 50% 40% at 80% 85%, color-mix(in srgb, var(--info) 10%, transparent), transparent 60%); }
 .network-login-brand { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 12px; }
 .network-login-center { display: flex; flex: 1; align-items: center; justify-content: center; width: 100%; padding: 20px 0; }

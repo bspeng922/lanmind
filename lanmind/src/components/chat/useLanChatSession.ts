@@ -1,0 +1,607 @@
+/**
+ * useLanChatSession — Manages conversation targets, groups/messages state, paged history, Tauri listeners, IntersectionObserver read tracking, and auto-scroll.
+ *
+ * CALLING SPEC:
+ *   const session = useLanChatSession({ isOpen, embedded, currentUser, users, projects, targetUser, initialConversation, unreadSummaries, onConversationRead, onActiveConversationChange, searchQuery });
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { tr } from '../../i18n';
+import { ApiService } from '../../services/api';
+import type {
+  ChatConversationRef,
+  ChatUnreadSummary,
+  LanChatGroup,
+  LanChatMessage,
+  LanGroupAnnouncement,
+  Project,
+  User,
+} from '../../types';
+import { parseMessageEpoch } from '../../utils/chatTime';
+import {
+  canManageGroupAnnouncements,
+  canManageGroupMembers,
+  canTransferOrDeleteGroup,
+} from '../../utils/groupPermissions';
+import { preferredScrollBehavior } from '../../utils/motion';
+import { getWorkspaceContext, scopedStorageKey } from '../../utils/workspaceContext';
+import {
+  appendUniqueMessage,
+  CHAT_PAGE_SIZE,
+  conversationKeyForTarget,
+  deduplicateMessages,
+  INITIAL_CHAT_LIMIT,
+  STORAGE_KEY_GROUPS,
+  STORAGE_KEY_MESSAGES,
+  type ActiveTargetType,
+} from './lanChatHelpers';
+
+interface UseLanChatSessionOptions {
+  isOpen: boolean;
+  embedded: boolean;
+  currentUser: User;
+  users: User[];
+  projects: Project[];
+  initialTargetUser?: User | null;
+  initialConversation?: ChatConversationRef;
+  unreadSummaries: ChatUnreadSummary[];
+  onConversationRead?: (conversationKey?: string, messageIds?: string[]) => void;
+  onActiveConversationChange?: (target: ActiveTargetType, conversation: ChatConversationRef) => void;
+  searchQuery: string;
+}
+
+const refForTarget = (target: ActiveTargetType): ChatConversationRef =>
+  target.type === 'broadcast'
+    ? { kind: 'broadcast' }
+    : target.type === 'user'
+      ? { kind: 'user', targetId: target.user.id }
+      : { kind: 'group', targetId: target.group.id };
+
+export function useLanChatSession({
+  isOpen,
+  embedded,
+  currentUser,
+  users,
+  projects,
+  initialTargetUser,
+  initialConversation,
+  unreadSummaries,
+  onConversationRead,
+  onActiveConversationChange,
+  searchQuery,
+}: UseLanChatSessionOptions) {
+  const accessibleProjects = useMemo(
+    () =>
+      (projects || []).filter(
+        (project) =>
+          project &&
+          (project.createdBy === currentUser.id ||
+            (Array.isArray(project.admins) && project.admins.includes(currentUser.id)) ||
+            (Array.isArray(project.members) && project.members.includes(currentUser.id))),
+      ),
+    [projects, currentUser.id],
+  );
+
+  const projectsById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const usersById = useMemo(() => new Map((users || []).map((u) => [u.id, u])), [users]);
+  const unreadByKey = useMemo(() => new Map(unreadSummaries.map((s) => [s.key, s.count])), [unreadSummaries]);
+
+  const buildDefaultGroups = useCallback((): LanChatGroup[] => {
+    const baseGroups: LanChatGroup[] = [
+      {
+        id: 'group-1',
+        name: tr('chat:lanChatModal.aiAndArchitectureTeam'),
+        description: tr('chat:lanChatModal.collaborateOnModelTuningAndEmbeddedInference'),
+        avatar: '🚀',
+        memberIds: users.map((u) => u.id),
+        adminIds: ['user-01'],
+        createdBy: 'user-01',
+        createdAt: '10:00',
+      },
+      {
+        id: 'group-2',
+        name: tr('chat:lanChatModal.projectDeliveryTeam'),
+        description: tr('chat:lanChatModal.coordinateMilestonesAndRequirements'),
+        avatar: '📊',
+        memberIds: [currentUser.id, users[1]?.id || 'user-02', users[2]?.id || 'user-03'],
+        adminIds: [users[2]?.id || 'user-03'],
+        createdBy: users[2]?.id || 'user-03',
+        createdAt: '09:30',
+      },
+    ];
+    const projectGroups: LanChatGroup[] = accessibleProjects.map((p) => ({
+      id: `group-proj-${p.id}`,
+      name: tr('chat:lanChatModal.project', { value0: p.name }),
+      description: p.description || tr('chat:lanChatModal.discussionAndFileSharingFor', { value0: p.name }),
+      avatar: '📁',
+      memberIds: Array.from(
+        new Set([p.createdBy, ...(Array.isArray(p.admins) ? p.admins : []), ...(Array.isArray(p.members) ? p.members : [])]),
+      ),
+      adminIds: Array.isArray(p.admins) && p.admins.length > 0 ? p.admins : [p.createdBy || currentUser.id],
+      createdBy: p.createdBy || currentUser.id,
+      createdAt: '09:00',
+      projectId: p.id,
+    }));
+    return [...projectGroups, ...baseGroups];
+  }, [accessibleProjects, currentUser.id, users]);
+
+  const [groups, setGroups] = useState<LanChatGroup[]>(() => {
+    try {
+      const saved = localStorage.getItem(scopedStorageKey(STORAGE_KEY_GROUPS));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map((g: LanChatGroup) => ({
+            ...g,
+            memberIds: Array.isArray(g.memberIds) ? g.memberIds : g.createdBy ? [g.createdBy] : [],
+            adminIds: Array.isArray(g.adminIds) ? g.adminIds : [],
+          }));
+          const existingIds = new Set(normalized.map((g) => g.id));
+          const newProjectGroups = accessibleProjects
+            .filter((p) => !existingIds.has(`group-proj-${p.id}`))
+            .map((p) => ({
+              id: `group-proj-${p.id}`,
+              name: tr('chat:lanChatModal.project', { value0: p.name }),
+              description: p.description || tr('chat:lanChatModal.discussionAndFileSharingFor', { value0: p.name }),
+              avatar: '📁',
+              memberIds: Array.from(
+                new Set([p.createdBy, ...(Array.isArray(p.admins) ? p.admins : []), ...(Array.isArray(p.members) ? p.members : [])]),
+              ),
+              adminIds: Array.isArray(p.admins) && p.admins.length > 0 ? p.admins : [p.createdBy || currentUser.id],
+              createdBy: p.createdBy || currentUser.id,
+              createdAt: '09:00',
+              projectId: p.id,
+            }));
+          return [...newProjectGroups, ...normalized];
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse lan_chat_groups from localStorage', e);
+    }
+    return buildDefaultGroups();
+  });
+
+  const [activeTarget, setActiveTarget] = useState<ActiveTargetType>(() => {
+    if (initialConversation?.kind === 'user') {
+      const u = users.find((item) => item.id === initialConversation.targetId) || initialTargetUser;
+      if (u) return { type: 'user', user: u };
+    } else if (initialConversation?.kind === 'group') {
+      const g = groups.find((item) => item.id === initialConversation.targetId);
+      if (g) return { type: 'group', group: g };
+    }
+    return initialTargetUser ? { type: 'user', user: initialTargetUser } : { type: 'broadcast' };
+  });
+
+  const activeTargetRef = useRef(activeTarget);
+  const initialTargetKey =
+    initialConversation?.kind === 'broadcast'
+      ? 'broadcast'
+      : initialConversation
+        ? `${initialConversation.kind}:${initialConversation.targetId}`
+        : null;
+  const appliedInitialConversationRef = useRef<string | null>(
+    (activeTarget.type === 'broadcast' && initialConversation?.kind === 'broadcast') ||
+    (activeTarget.type === 'user' && initialConversation?.kind === 'user' && activeTarget.user.id === initialConversation.targetId) ||
+    (activeTarget.type === 'group' && initialConversation?.kind === 'group' && activeTarget.group.id === initialConversation.targetId)
+      ? initialTargetKey
+      : null,
+  );
+  const onActiveConversationChangeRef = useRef(onActiveConversationChange);
+  useEffect(() => { onActiveConversationChangeRef.current = onActiveConversationChange; });
+  const lastReportedConversationKeyRef = useRef<string | null>(initialTargetKey);
+
+  const selectTarget = useCallback((target: ActiveTargetType) => {
+    const key = conversationKeyForTarget(target);
+    activeTargetRef.current = target;
+    appliedInitialConversationRef.current = key;
+    lastReportedConversationKeyRef.current = key;
+    setActiveTarget((prev) => (conversationKeyForTarget(prev) === key ? prev : target));
+    onActiveConversationChangeRef.current?.(target, refForTarget(target));
+  }, []);
+
+  useEffect(() => {
+    activeTargetRef.current = activeTarget;
+    if (!isOpen && !embedded) return;
+    const currentKey = conversationKeyForTarget(activeTarget);
+    if (lastReportedConversationKeyRef.current === currentKey) return;
+    lastReportedConversationKeyRef.current = currentKey;
+    onActiveConversationChangeRef.current?.(activeTarget, refForTarget(activeTarget));
+  }, [activeTarget, isOpen, embedded]);
+
+  const activeConversationKey = conversationKeyForTarget(activeTarget);
+
+  const [messages, setMessages] = useState<LanChatMessage[]>(() => {
+    if (isTauri()) return [];
+    try {
+      const saved = localStorage.getItem(scopedStorageKey(STORAGE_KEY_MESSAGES));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return deduplicateMessages(parsed);
+      }
+    } catch (e) {
+      console.warn('Failed to parse lan_chat_messages from localStorage', e);
+    }
+    return [
+      { id: 'msg-1', senderId: 'user-02', senderName: tr('chat:lanChatModal.liBackendEngineer'), senderAvatar: '👨‍💻', type: 'text', content: tr('chat:lanChatModal.theLanPeersAreConnectedYouCan'), timestamp: '10:15' },
+      { id: 'msg-2', senderId: 'user-03', senderName: tr('chat:lanChatModal.wangProjectManager'), senderAvatar: '👩‍💼', type: 'text', content: tr('chat:lanChatModal.pleaseShareTheLatestAiArchitectureReport'), timestamp: '10:18' },
+      { id: 'msg-3', senderId: 'user-02', senderName: tr('chat:lanChatModal.liBackendEngineer'), senderAvatar: '👨‍💻', type: 'file', content: tr('chat:lanChatModal.backendArchitectureV2Pdf'), fileName: tr('chat:lanChatModal.backendArchitectureV2Pdf'), fileSize: '2.4 MB', fileUrl: '#', timestamp: '10:20' },
+    ];
+  });
+
+  const messagesByIdRef = useRef<Map<string, LanChatMessage>>(new Map());
+  messagesByIdRef.current = new Map(messages.map((m) => [m.id, m]));
+
+  const [announcements, setAnnouncements] = useState<LanGroupAnnouncement[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [serverSearchResults, setServerSearchResults] = useState<LanChatMessage[]>([]);
+  const [serverSearchTotal, setServerSearchTotal] = useState(0);
+
+  const hasMoreHistoryRef = useRef(false);
+  const historyCursorRef = useRef<string | undefined>(undefined);
+  const historyConversationKeyRef = useRef('');
+  const loadingHistoryRef = useRef(false);
+  const historyRequestRef = useRef(0);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const loadConversationHistory = useCallback(
+    async (target: ActiveTargetType, reset: boolean) => {
+      if (!isTauri() || (!reset && loadingHistoryRef.current)) return;
+      const key = conversationKeyForTarget(target);
+      const requestId = reset ? ++historyRequestRef.current : historyRequestRef.current;
+      if (reset) {
+        historyConversationKeyRef.current = key;
+        historyCursorRef.current = undefined;
+        hasMoreHistoryRef.current = false;
+        setMessages([]);
+      } else if (historyConversationKeyRef.current !== key || !hasMoreHistoryRef.current) {
+        return;
+      }
+      loadingHistoryRef.current = true;
+      setLoadingHistory(true);
+      try {
+        const page = await ApiService.getChatMessagePage({
+          currentUserId: currentUser.id,
+          conversationType: target.type,
+          targetId: target.type === 'broadcast' ? undefined : target.type === 'user' ? target.user.id : target.group.id,
+          cursor: historyCursorRef.current,
+          limit: reset ? INITIAL_CHAT_LIMIT : CHAT_PAGE_SIZE,
+        });
+        if (historyRequestRef.current !== requestId || historyConversationKeyRef.current !== key) return;
+        historyCursorRef.current = page.nextCursor;
+        hasMoreHistoryRef.current = page.hasMore;
+        setMessages((previous) => deduplicateMessages([...page.messages, ...previous]));
+      } catch (error) {
+        console.error('Failed to load paged chat history', error);
+      } finally {
+        if (historyRequestRef.current === requestId) {
+          loadingHistoryRef.current = false;
+          setLoadingHistory(false);
+        }
+      }
+    },
+    [currentUser.id],
+  );
+
+  const loadOlderHistory = useCallback(async () => {
+    const container = messagesContainerRef.current;
+    if (!container || loadingHistoryRef.current || !hasMoreHistoryRef.current) return;
+    const conversationKey = conversationKeyForTarget(activeTarget);
+    const previousHeight = container.scrollHeight;
+    await loadConversationHistory(activeTarget, false);
+    if (historyConversationKeyRef.current !== conversationKey) return;
+    window.requestAnimationFrame(() => {
+      const current = messagesContainerRef.current;
+      if (current && historyConversationKeyRef.current === conversationKey) {
+        current.scrollTop += current.scrollHeight - previousHeight;
+      }
+    });
+  }, [activeTarget, loadConversationHistory]);
+
+  useEffect(() => {
+    try { localStorage.setItem(scopedStorageKey(STORAGE_KEY_GROUPS), JSON.stringify(groups)); }
+    catch (e) { console.error('Failed to save groups to localStorage', e); }
+  }, [groups]);
+
+  useEffect(() => {
+    if (isTauri()) return;
+    const timer = window.setTimeout(() => {
+      try { localStorage.setItem(scopedStorageKey(STORAGE_KEY_MESSAGES), JSON.stringify(messages)); }
+      catch (e) { console.error('Failed to save messages to localStorage', e); }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [messages]);
+
+  useEffect(() => {
+    if ((!isOpen && !embedded) || !initialConversation) return;
+    const conversationKey =
+      initialConversation.kind === 'broadcast' ? 'broadcast' : `${initialConversation.kind}:${initialConversation.targetId}`;
+    if (appliedInitialConversationRef.current === conversationKey) return;
+    if (initialConversation.kind === 'broadcast') {
+      appliedInitialConversationRef.current = conversationKey;
+      lastReportedConversationKeyRef.current = conversationKey;
+      setActiveTarget((prev) => (prev.type === 'broadcast' ? prev : { type: 'broadcast' }));
+    } else if (initialConversation.kind === 'user') {
+      const user = usersById.get(initialConversation.targetId) || initialTargetUser;
+      if (user) {
+        appliedInitialConversationRef.current = conversationKey;
+        lastReportedConversationKeyRef.current = conversationKey;
+        setActiveTarget((prev) => (prev.type === 'user' && prev.user.id === user.id ? prev : { type: 'user', user }));
+      }
+    } else {
+      const group = groups.find((item) => item.id === initialConversation.targetId);
+      if (group) {
+        appliedInitialConversationRef.current = conversationKey;
+        lastReportedConversationKeyRef.current = conversationKey;
+        setActiveTarget((prev) => (prev.type === 'group' && prev.group.id === group.id ? prev : { type: 'group', group }));
+      }
+    }
+  }, [groups, initialConversation, isOpen, embedded, usersById, initialTargetUser]);
+
+  useEffect(() => {
+    if (!isOpen && !embedded) appliedInitialConversationRef.current = null;
+  }, [isOpen, embedded]);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!isOpen || !q || !isTauri()) {
+      setServerSearchResults([]);
+      setServerSearchTotal(0);
+      return;
+    }
+    let disposed = false;
+    const timer = window.setTimeout(() => {
+      ApiService.searchChatMessages({
+        currentUserId: currentUser.id,
+        conversationType: activeTarget.type,
+        targetId: activeTarget.type === 'broadcast' ? undefined : activeTarget.type === 'user' ? activeTarget.user.id : activeTarget.group.id,
+        query: q,
+        limit: 100,
+      })
+        .then((page) => {
+          if (disposed) return;
+          setServerSearchResults(page.results.map((result) => result.message));
+          setServerSearchTotal(page.total);
+        })
+        .catch((error) => console.error('Failed to search chat messages', error));
+    }, 180);
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [activeTarget, currentUser.id, isOpen, searchQuery]);
+
+  const initialConvTargetId =
+    initialConversation?.kind === 'group' || initialConversation?.kind === 'user'
+      ? initialConversation.targetId
+      : undefined;
+
+  useEffect(() => {
+    if (!isOpen || !isTauri()) return;
+    let disposed = false;
+    const disposers: Array<() => void> = [];
+    const loadDesktopHistory = async () => {
+      try {
+        const savedGroups = await ApiService.getChatGroups();
+        if (!disposed) {
+          setGroups(savedGroups);
+          setActiveTarget((previous) => {
+            if (previous.type === 'group') {
+              const refreshed = savedGroups.find((group) => group.id === previous.group.id);
+              if (refreshed && Array.isArray(refreshed.memberIds) && refreshed.memberIds.includes(currentUser.id)) {
+                if (
+                  previous.group.name === refreshed.name &&
+                  previous.group.description === refreshed.description &&
+                  previous.group.avatar === refreshed.avatar &&
+                  previous.group.memberIds.length === refreshed.memberIds.length &&
+                  previous.group.memberIds.every((id, idx) => id === refreshed.memberIds[idx])
+                ) return previous;
+                return { type: 'group', group: refreshed };
+              }
+              return { type: 'broadcast' };
+            }
+            if (previous.type === 'broadcast' && initialConversation?.kind === 'group' && initialConvTargetId) {
+              const targetGroup = savedGroups.find((group) => group.id === initialConvTargetId);
+              if (targetGroup && Array.isArray(targetGroup.memberIds) && targetGroup.memberIds.includes(currentUser.id)) {
+                appliedInitialConversationRef.current = `group:${targetGroup.id}`;
+                lastReportedConversationKeyRef.current = `group:${targetGroup.id}`;
+                return { type: 'group', group: targetGroup };
+              }
+            }
+            return previous;
+          });
+        }
+      } catch (error) { console.error('Failed to load desktop chat history', error); }
+    };
+    void loadDesktopHistory();
+
+    listen<LanChatMessage>('chat://message', (event) => {
+      const msg = event.payload;
+      if (msg.workspaceId && msg.workspaceId !== getWorkspaceContext()?.workspaceId) return;
+      setMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === msg.id);
+        return idx !== -1 ? prev.map((m, i) => (i === idx ? msg : m)) : appendUniqueMessage(prev, msg);
+      });
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<{ id: string }>('chat://message_deleted', (event) => {
+      if (event.payload?.id) setMessages((prev) => prev.filter((m) => m.id !== event.payload.id));
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<{ message_ids: string[]; reader_id: string }>('chat://messages_read', (event) => {
+      const { message_ids, reader_id } = event.payload || {};
+      if (Array.isArray(message_ids) && reader_id) {
+        const idSet = new Set(message_ids);
+        setMessages((prev) => prev.map((m) => (idSet.has(m.id) && !(m.readBy || []).includes(reader_id) ? { ...m, readBy: [...(m.readBy || []), reader_id] } : m)));
+      }
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<LanGroupAnnouncement>('chat://announcement_updated', (event) => {
+      const ann = event.payload;
+      if ((ann.workspaceId && ann.workspaceId !== getWorkspaceContext()?.workspaceId) || !ann?.groupId) return;
+      setAnnouncements((prev) => {
+        const list = prev.some((a) => a.id === ann.id) ? prev.map((a) => (a.id === ann.id ? ann : a)) : [ann, ...prev];
+        return list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt.localeCompare(a.createdAt));
+      });
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<string>('chat://announcement_deleted', (event) => {
+      if (event.payload) setAnnouncements((prev) => prev.filter((a) => a.id !== event.payload));
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<LanChatGroup>('chat://group_updated', (event) => {
+      const updated = event.payload;
+      if ((updated.workspaceId && updated.workspaceId !== getWorkspaceContext()?.workspaceId) || !updated?.id) return;
+      setGroups((prev) => (prev.some((g) => g.id === updated.id) ? prev.map((g) => (g.id === updated.id ? updated : g)) : [...prev, updated]));
+      setActiveTarget((prev) => (prev.type === 'group' && prev.group.id === updated.id ? { type: 'group', group: updated } : prev));
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen<string>('chat://group_deleted', (event) => {
+      if (!event.payload) return;
+      setGroups((prev) => prev.filter((g) => g.id !== event.payload));
+      setActiveTarget((prev) => (prev.type === 'group' && prev.group.id === event.payload ? { type: 'broadcast' } : prev));
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    listen('sync://operation', () => {
+      void loadDesktopHistory();
+      void loadConversationHistory(activeTargetRef.current, true);
+      const t = activeTargetRef.current;
+      if (t.type === 'group' && t.group?.id) ApiService.getGroupAnnouncements(t.group.id).then(setAnnouncements).catch(console.error);
+    }).then((d) => (disposed ? d() : disposers.push(d)));
+
+    return () => { disposed = true; disposers.forEach((d) => d()); };
+  }, [isOpen, currentUser.id, initialConversation?.kind, initialConvTargetId, loadConversationHistory]);
+
+  const currentHistoryKeyRef = useRef('');
+  useEffect(() => {
+    if (!isOpen || !isTauri()) return;
+    if (currentHistoryKeyRef.current === activeConversationKey && messages.length > 0) return;
+    currentHistoryKeyRef.current = activeConversationKey;
+    void loadConversationHistory(activeTarget, true);
+  }, [activeConversationKey, activeTarget, isOpen, loadConversationHistory, messages.length]);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container || !isOpen || !isTauri()) return;
+    const onScroll = () => { if (container.scrollTop <= 80) void loadOlderHistory(); };
+    container.addEventListener('scroll', onScroll, { passive: true });
+    return () => container.removeEventListener('scroll', onScroll);
+  }, [isOpen, loadOlderHistory]);
+
+  useEffect(() => {
+    if (!isOpen || activeTarget.type !== 'group' || !activeTarget.group?.id) { setAnnouncements([]); return; }
+    if (isTauri()) ApiService.getGroupAnnouncements(activeTarget.group.id).then(setAnnouncements).catch(console.error);
+  }, [isOpen, activeTarget]);
+
+  useEffect(() => {
+    if (!isOpen || !messages.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const unreadIds = entries
+          .filter((e) => e.isIntersecting && e.intersectionRatio >= 0.5)
+          .map((e) => (e.target as HTMLElement).dataset.chatMessageId)
+          .filter((id): id is string => Boolean(id))
+          .filter((id) => {
+            const m = messagesByIdRef.current.get(id);
+            return Boolean(m && m.senderId !== currentUser.id && !m.readBy?.includes(currentUser.id));
+          });
+        if (!unreadIds.length) return;
+        const unreadSet = new Set(unreadIds);
+        setMessages((prev) =>
+          prev.map((m) => (unreadSet.has(m.id) ? { ...m, readBy: Array.from(new Set([...(m.readBy || []), currentUser.id])) } : m)),
+        );
+        onConversationRead?.(activeConversationKey, unreadIds);
+        if (isTauri()) ApiService.markChatMessagesRead(unreadIds, currentUser.id).catch(console.error);
+      },
+      { root: messagesContainerRef.current, threshold: [0.5] },
+    );
+    (Object.values(messageElementRefs.current) as Array<HTMLDivElement | null>).forEach((el) => { if (el) observer.observe(el); });
+    return () => observer.disconnect();
+  }, [activeConversationKey, currentUser.id, isOpen, messages.length, onConversationRead]);
+
+  const accessibleProjectIds = useMemo(() => new Set(accessibleProjects.map((p) => p.id)), [accessibleProjects]);
+  const visibleGroups = useMemo(
+    () => (groups || []).filter((g) => g && Array.isArray(g.memberIds) && g.memberIds.includes(currentUser.id)),
+    [groups, currentUser.id],
+  );
+  const isActiveProjectGroupReadOnly =
+    activeTarget.type === 'group' && Boolean(activeTarget.group.projectId && !accessibleProjectIds.has(activeTarget.group.projectId));
+
+  const conversationMessages = useMemo(
+    () =>
+      messages
+        .filter((m) => {
+          if (activeTarget.type === 'group') return m.groupId === activeTarget.group.id;
+          if (activeTarget.type === 'user') {
+            return !m.groupId && ((m.senderId === currentUser.id && m.receiverId === activeTarget.user.id) || (m.senderId === activeTarget.user.id && m.receiverId === currentUser.id));
+          }
+          return !m.groupId && !m.receiverId;
+        })
+        .sort((a, b) => parseMessageEpoch(a) - parseMessageEpoch(b)),
+    [activeTarget, currentUser.id, messages],
+  );
+
+  const previousScrollConversationRef = useRef('');
+  const previousVisibleMessageCountRef = useRef(0);
+  useEffect(() => {
+    if (!isOpen) {
+      previousScrollConversationRef.current = '';
+      previousVisibleMessageCountRef.current = 0;
+      return;
+    }
+    const isSame = previousScrollConversationRef.current === activeConversationKey;
+    const count = conversationMessages.length;
+    const prevCount = previousVisibleMessageCountRef.current;
+    const container = messagesContainerRef.current;
+    const isNearBottom = container ? container.scrollHeight - container.scrollTop - container.clientHeight < 120 : true;
+    const firstUnread = conversationMessages.find((m) => m.senderId !== currentUser.id && !m.readBy?.includes(currentUser.id));
+    if (!isSame || (count > prevCount && (prevCount === 0 || isNearBottom))) {
+      window.requestAnimationFrame(() => {
+        if (firstUnread && (!isSame || prevCount === 0) && messageElementRefs.current[firstUnread.id]) {
+          messageElementRefs.current[firstUnread.id]?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
+        } else {
+          messagesEndRef.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
+        }
+      });
+    }
+    previousScrollConversationRef.current = activeConversationKey;
+    previousVisibleMessageCountRef.current = count;
+  }, [activeConversationKey, conversationMessages, currentUser.id, isOpen]);
+
+  return {
+    projectsById,
+    usersById,
+    unreadByKey,
+    groups,
+    setGroups,
+    messages,
+    setMessages,
+    announcements,
+    setAnnouncements,
+    activeTarget,
+    activeTargetRef,
+    setActiveTarget,
+    activeConversationKey,
+    selectTarget,
+    loadingHistory,
+    hasMoreHistoryRef,
+    loadOlderHistory,
+    serverSearchResults,
+    serverSearchTotal,
+    messagesContainerRef,
+    messagesEndRef,
+    messageElementRefs,
+    visibleGroups,
+    isActiveProjectGroupReadOnly,
+    canManageActiveGroupMembers:
+      activeTarget.type === 'group' &&
+      canManageGroupMembers({ group: activeTarget.group, userId: currentUser.id, isProjectReadOnly: isActiveProjectGroupReadOnly }),
+    canManageActiveGroupAnnouncements:
+      activeTarget.type === 'group' &&
+      canManageGroupAnnouncements({ group: activeTarget.group, userId: currentUser.id, isProjectReadOnly: isActiveProjectGroupReadOnly }),
+    canTransferOrDeleteActiveGroup:
+      activeTarget.type === 'group' &&
+      canTransferOrDeleteGroup({ group: activeTarget.group, userId: currentUser.id, isProjectReadOnly: isActiveProjectGroupReadOnly }),
+    conversationMessages,
+  };
+}

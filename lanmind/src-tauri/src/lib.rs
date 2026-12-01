@@ -1853,10 +1853,29 @@ fn show_tray_unread_popup_at(app: &AppHandle, x: i32, y: i32) {
     if let Some(state) = app.try_state::<AppState>() {
         state.tray_popup_generation.fetch_add(1, Ordering::AcqRel);
     }
-    let width = 350i32;
-    let height = 280i32;
-    let popup_x = (x - width + 18).max(0);
-    let popup_y = if y > height { y - height - 8 } else { y + 24 };
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.get_webview_window("main").and_then(|main| main.current_monitor().ok().flatten()))
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
+    let width = (350.0 * scale).round() as i32;
+    let height = (280.0 * scale).round() as i32;
+    let margin = (18.0 * scale).round() as i32;
+    let gap_above = (8.0 * scale).round() as i32;
+    let gap_below = (24.0 * scale).round() as i32;
+    let mut popup_x = (x - width + margin).max(0);
+    let mut popup_y = if y > height { y - height - gap_above } else { y + gap_below };
+    if let Some(monitor) = monitor {
+        let work_area = monitor.work_area();
+        let min_x = work_area.position.x;
+        let min_y = work_area.position.y;
+        let max_x = min_x + (work_area.size.width as i32 - width).max(0);
+        let max_y = min_y + (work_area.size.height as i32 - height).max(0);
+        popup_x = popup_x.clamp(min_x, max_x);
+        popup_y = popup_y.clamp(min_y, max_y);
+    }
     let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(width as u32, height as u32)));
     let _ = window.set_position(PhysicalPosition::new(popup_x, popup_y));
     let _ = window.show();

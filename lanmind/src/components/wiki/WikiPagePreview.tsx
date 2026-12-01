@@ -13,11 +13,21 @@ import { renderWikiMarkdown } from './wikiMarkdown';
 import { useRichContent } from '../richContent/useRichContent';
 import { Copy, Check } from 'lucide-react';
 import { currentLocale, tr, useLocale } from '../../i18n';
-import { hydrateWikiAssets } from './wikiAssetHelper';
+import {
+  downloadWikiAsset,
+  extractWikiAssetFileName,
+  hydrateWikiAssets,
+  isWikiAssetUrl,
+} from './wikiAssetHelper';
+import { copyWikiImageToClipboard } from './wikiEditorCommands';
+import { WikiEditorContextMenu, type WikiContextTarget } from './WikiEditorContextMenu';
+import { WikiImageLightbox, type WikiLightboxImage } from './WikiImageLightbox';
 
 export const WikiPagePreview: React.FC<{ content: string; className?: string }> = ({ content, className = '' }) => {
   useLocale();
   const containerRef = useRef<HTMLElement | null>(null);
+  const [contextTarget, setContextTarget] = useState<WikiContextTarget | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<WikiLightboxImage | null>(null);
   const [floatingCopy, setFloatingCopy] = useState<{
     visible: boolean;
     x: number;
@@ -136,11 +146,83 @@ export const WikiPagePreview: React.FC<{ content: string; className?: string }> 
     };
   }, []);
 
+  const handlePreviewClick = (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const anchor = target.closest<HTMLAnchorElement>('a');
+    if (anchor) {
+      const assetPath = anchor.getAttribute('data-wiki-asset-path');
+      const rawHref = anchor.getAttribute('href') || '';
+      if (assetPath || isWikiAssetUrl(rawHref) || rawHref.startsWith('blob:')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const fileName = anchor.getAttribute('data-wiki-asset-name') || extractWikiAssetFileName(assetPath || rawHref, anchor.textContent || '');
+        void downloadWikiAsset(assetPath || rawHref, fileName);
+      }
+      return;
+    }
+    if (e.detail === 2 && target instanceof HTMLImageElement && target.src) {
+      e.preventDefault();
+      setLightboxImage({
+        url: target.src,
+        name: target.alt || extractWikiAssetFileName(target.src, 'image.png'),
+      });
+    }
+  };
+
+  const handlePreviewContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target instanceof HTMLImageElement && target.src) {
+      e.preventDefault();
+      e.stopPropagation();
+      setContextTarget({
+        kind: 'image',
+        x: e.clientX,
+        y: e.clientY,
+        src: target.src,
+        name: target.alt || extractWikiAssetFileName(target.src, 'image.png'),
+      });
+      return;
+    }
+    const anchor = target.closest<HTMLAnchorElement>('a');
+    if (anchor) {
+      const assetPath = anchor.getAttribute('data-wiki-asset-path');
+      const rawHref = anchor.getAttribute('href') || '';
+      if (assetPath || isWikiAssetUrl(rawHref) || rawHref.startsWith('blob:')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const fileName = anchor.getAttribute('data-wiki-asset-name') || extractWikiAssetFileName(assetPath || rawHref, anchor.textContent || '');
+        setContextTarget({
+          kind: 'attachment',
+          x: e.clientX,
+          y: e.clientY,
+          assetPath: assetPath || rawHref,
+          name: fileName,
+        });
+      }
+    }
+  };
+
   return (
     <div className="relative">
       <article
         ref={containerRef}
+        onClick={handlePreviewClick}
+        onContextMenu={handlePreviewContextMenu}
         className={`markdown-body rich-content select-text cursor-auto max-w-none break-words text-sm leading-relaxed text-main [&_a]:text-info [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-accent [&_blockquote]:bg-accent/5 [&_blockquote]:py-1.5 [&_blockquote]:pl-4 [&_blockquote]:pr-3 [&_blockquote]:rounded-r-lg [&_blockquote]:text-sub [&_code]:rounded-md [&_code]:bg-card [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_h1]:mb-4 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:text-main [&_h1]:border-b [&_h1]:border-edge/60 [&_h1]:pb-2 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-main [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:text-main [&_hr]:my-6 [&_hr]:border-edge/60 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-lg [&_li]:ml-4 [&_ol]:list-decimal [&_p]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-canvas/90 [&_pre]:px-3.5 [&_pre]:py-2.5 [&_pre]:my-2.5 [&_pre]:border [&_pre]:border-edge/60 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-edge/60 [&_td]:px-3 [&_td]:py-1.5 [&_th]:border [&_th]:border-edge/60 [&_th]:px-3 [&_th]:py-1.5 [&_th]:text-left [&_th]:bg-canvas/60 [&_ul]:list-disc ${className}`}
+      />
+      <WikiEditorContextMenu
+        target={contextTarget}
+        onClose={() => setContextTarget(null)}
+        onDownloadAsset={(urlOrPath, name) => void downloadWikiAsset(urlOrPath, name)}
+        onCopyImage={(urlOrPath) => void copyWikiImageToClipboard(urlOrPath)}
+        onPreviewImage={(url, name) => setLightboxImage({ url, name: name || 'image.png' })}
+      />
+      <WikiImageLightbox
+        image={lightboxImage}
+        onClose={() => setLightboxImage(null)}
+        onDownload={(urlOrPath, name) => void downloadWikiAsset(urlOrPath, name)}
       />
       {floatingCopy && floatingCopy.visible && (
         <div

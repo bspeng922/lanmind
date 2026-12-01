@@ -10,7 +10,7 @@
  *   />
  */
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Activity,
@@ -128,14 +128,25 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
     setIsBatchTesting(false);
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isBatchTesting) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isBatchTesting, onClose]);
+
   if (!isOpen) return null;
 
   return createPortal(
     <div
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isBatchTesting) onClose();
-      }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="relative flex h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题栏 */}

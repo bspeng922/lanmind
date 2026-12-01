@@ -15,6 +15,7 @@ export const PROJECT_VIEWS = [
 
 const GROUPS: ThemeSelectOption[] = [
   { value: 'none', get label() { return tr("tasks:taskLayoutPanel.none"); } }, { value: 'date', get label() { return tr("tasks:taskLayoutPanel.date"); } },
+  { value: 'day', get label() { return tr("tasks:taskLayoutPanel.byDay"); } }, { value: 'week', get label() { return tr("tasks:taskLayoutPanel.byWeek"); } },
   { value: 'priority', get label() { return tr("tasks:taskLayoutPanel.priority"); } }, { value: 'status', get label() { return tr("tasks:taskLayoutPanel.status"); } },
   { value: 'tag', get label() { return tr("tasks:taskLayoutPanel.tags"); } }, { value: 'assignee', get label() { return tr("tasks:taskLayoutPanel.assignee"); } },
 ];
@@ -123,9 +124,9 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
           {hasFilter && (
             <button
               type="button"
-              className="absolute right-6.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-quiet hover:text-danger hover:bg-hover transition-colors z-10"
-              title={`清除${label}筛选`}
-              aria-label={`清除${label}筛选`}
+              className="absolute right-7 top-1/2 -translate-y-1/2 p-0.5 rounded text-quiet hover:text-danger hover:bg-hover transition-colors z-10"
+              title={tr('tasks:taskLayoutPanel.clearFieldFilter', { label })}
+              aria-label={tr('tasks:taskLayoutPanel.clearFieldFilter', { label })}
               onClick={(e) => {
                 e.stopPropagation();
                 onLayoutChange({ [field]: [] });

@@ -134,13 +134,27 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     });
   }, [localDirectory.units, localDirectory.members, users]);
 
+  const isBusy = isSaving || isDeleting || isTransferring;
+
+  useEffect(() => {
+    if (!isOpen || initialAction !== 'manage') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isBusy) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, initialAction, isBusy, onClose]);
+
   if (!isOpen) return null;
 
   const isProjectAdmin = projectToEdit
     ? projectToEdit.admins.includes(currentUser.id) || projectToEdit.createdBy === currentUser.id
     : true;
   const isProjectCreator = projectToEdit?.createdBy === currentUser.id;
-  const isBusy = isSaving || isDeleting || isTransferring;
   const transferCandidates = users.filter((user) => user.id !== currentUser.id);
 
   const handleToggleMember = (userId: string) => {
@@ -290,7 +304,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
   return (
     <>
-      {initialAction === 'manage' && <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      {initialAction === 'manage' && (
+        <div
+          className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="bg-surface border border-edge rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-popover overflow-y-auto max-h-[90vh]">
           <div className="flex items-center justify-between pb-3 border-b border-edge">
           <h2 className="text-sm font-bold text-main flex items-center gap-2">
@@ -652,7 +670,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </section>
           )}
         </div>
-      </div>}
+      </div>
+      )}
 
       {projectToEdit && (
         <>

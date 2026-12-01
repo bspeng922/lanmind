@@ -77,7 +77,13 @@ export const ProjectTransferDialog: React.FC<ProjectTransferDialogProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="transfer-project-title">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transfer-project-title"
+      onClick={(e) => e.stopPropagation()}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -175,6 +181,7 @@ export const ProjectDeleteDialog: React.FC<ProjectDeleteDialogProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-project-title"
+      onClick={(e) => e.stopPropagation()}
     >
       <form
         onSubmit={(event) => {

@@ -148,7 +148,17 @@ export async function ensureWorkspaceContext(): Promise<WorkspaceContext> {
 }
 export async function invoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   try {
-    const exempt = ['get_workspace_context','get_bootstrap','get_workspace','get_workspaces','get_locale_settings','set_locale_preference'].includes(command);
+    const exempt = [
+      'get_workspace_context',
+      'get_bootstrap',
+      'get_workspace',
+      'get_workspaces',
+      'get_locale_settings',
+      'set_locale_preference',
+      'get_app_lock_status',
+      'record_app_activity',
+      'unlock_app',
+    ].includes(command);
     const context = exempt ? null : await ensureWorkspaceContext();
     const result = await tauriInvoke<T>(command, { ...args, ...(context ? { workspaceContext: context } : {}) });
     if (context && !['switch_workspace', 'delete_workspace', 'dissolve_workspace'].includes(command) && !sameWorkspace(context)) throw new Error('工作区已切换，请重新载入后操作');

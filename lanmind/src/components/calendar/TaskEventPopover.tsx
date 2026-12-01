@@ -175,7 +175,7 @@ export function TaskEventPopover({
       ref={popoverRef}
       role="dialog"
       aria-modal="true"
-      className={`fixed z-50 w-[280px] rounded-xl border border-edge bg-surface p-3.5 shadow-2xl transition-none ${pos.origin} animate-in fade-in zoom-in-95`}
+      className={`fixed z-50 w-[280px] rounded-xl border border-edge bg-surface p-3.5 shadow-2xl transition-none ${pos.origin} motion-safe:animate-in fade-in zoom-in-95`}
       style={{
         top: pos.top,
         left: pos.left,
@@ -190,8 +190,8 @@ export function TaskEventPopover({
             <span
               className="inline-block max-w-[120px] truncate rounded px-1.5 py-0.5 text-[10px] font-semibold"
               style={{
-                backgroundColor: `${project.color || '#3b82f6'}20`,
-                color: project.color || '#3b82f6',
+                backgroundColor: `color-mix(in srgb, ${project.color || 'var(--accent)'} 14%, transparent)`,
+                color: project.color || 'var(--accent)',
               }}
             >
               {project.name}

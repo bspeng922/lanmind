@@ -6,7 +6,7 @@ import { Project, Task, TaskAttachment, TaskComment, User, WorkItemState } from 
 import { ApiService } from '../services/api';
 import { TaskMarkdown } from './TaskMarkdown';
 import { TaskComments } from './TaskComments';
-import { FilePreviewModal } from './FilePreviewModal';
+const FilePreviewModal = React.lazy(() => import('./FilePreviewModal').then(({ FilePreviewModal }) => ({ default: FilePreviewModal })));
 import { formatTaskDueDate } from '../utils/taskDateTime';
 import { reconcileTaskChecklist } from '../utils/taskChecklist';
 import { isCompleted, resolveTaskGroup, resolveTaskStateName } from '../utils/workItemState';
@@ -53,6 +53,10 @@ export const TaskInfoModal: React.FC<{ task: Task | null; currentUserId?: string
         {currentUserId && <TaskComments comments={comments} users={users} currentUserId={currentUserId} loading={commentsLoading} error={commentError} />}
       </div>}
     </section>
-    {preview && <FilePreviewModal name={preview.name} type={preview.type} dataUrl={preview.dataUrl} onClose={() => setPreview(null)} />}
+    {preview && (
+      <React.Suspense fallback={null}>
+        <FilePreviewModal name={preview.name} type={preview.type} dataUrl={preview.dataUrl} onClose={() => setPreview(null)} />
+      </React.Suspense>
+    )}
   </div>;
 };

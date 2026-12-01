@@ -15,7 +15,7 @@
 
 import React from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Grid } from 'lucide-react';
-import { tr } from '../../i18n';
+import { currentLocale, tr } from '../../i18n';
 import { WeekStartDay } from '../../types';
 import { formatYMD, getIsoWeekNumber, getWeekDays } from '../../utils/calendarGrid';
 
@@ -55,10 +55,20 @@ export function CalendarHeader({
 
   // Title formatting depending on current view mode
   const getHeaderTitle = () => {
+    const locale = currentLocale();
+    const isZh = locale.startsWith('zh');
     if (viewMode === 'month') {
       return tr('calendar:calendarView.calendar', { value0: year, value1: month });
     }
     if (viewMode === 'day') {
+      if (!isZh) {
+        return new Intl.DateTimeFormat(locale, {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          weekday: 'long',
+        }).format(currentDate);
+      }
       const monthStr = String(month).padStart(2, '0');
       const dayStr = String(currentDate.getDate()).padStart(2, '0');
       const weekdayStr = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(currentDate);
@@ -69,6 +79,10 @@ export function CalendarHeader({
     const first = days[0];
     const last = days[6];
     const isoWeek = getIsoWeekNumber(currentDate);
+    if (!isZh) {
+      const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+      return `${year} · W${isoWeek} · ${fmt.format(first)} - ${fmt.format(last)}`;
+    }
     const firstM = first.getMonth() + 1;
     const firstD = first.getDate();
     const lastM = last.getMonth() + 1;
@@ -96,7 +110,7 @@ export function CalendarHeader({
           <button
             type="button"
             onClick={() => onViewModeChange('day')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               viewMode === 'day'
                 ? 'bg-surface text-main shadow-sm font-semibold'
                 : 'text-sub hover:text-main'
@@ -107,7 +121,7 @@ export function CalendarHeader({
           <button
             type="button"
             onClick={() => onViewModeChange('week')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               viewMode === 'week'
                 ? 'bg-surface text-main shadow-sm font-semibold'
                 : 'text-sub hover:text-main'
@@ -118,7 +132,7 @@ export function CalendarHeader({
           <button
             type="button"
             onClick={() => onViewModeChange('month')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
+            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               viewMode === 'month'
                 ? 'bg-surface text-main shadow-sm font-semibold'
                 : 'text-sub hover:text-main'

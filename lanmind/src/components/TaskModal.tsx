@@ -66,7 +66,7 @@ import {
 import { getTaskTagUsage, TaskTagUsage } from '../utils/taskTags';
 import { ApiService } from '../services/api';
 import { checklistFromMarkdown, markdownWithChecklist, reconcileTaskChecklist } from '../utils/taskChecklist';
-import { FilePreviewModal } from './FilePreviewModal';
+const FilePreviewModal = React.lazy(() => import('./FilePreviewModal').then(({ FilePreviewModal }) => ({ default: FilePreviewModal })));
 import { TaskDetailHeader } from './task/TaskDetailHeader';
 import { TaskQuickPropertyChips, TaskQuickPropertyChipsProps } from './task/TaskQuickPropertyChips';
 import { TaskContentSection } from './task/TaskContentSection';
@@ -238,8 +238,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     if (!isOpen) return;
     const close = (event: KeyboardEvent) => {
       if (isComposingKeyboardEvent(event)) return;
-      if (event.key === 'Escape' && !event.defaultPrevented && !previewAttachment && !document.querySelector(tr("tasks:taskModal.ariaLabelTaskDetails"))) {
-        onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented && !previewAttachment) {
+        let taskInfoOpen = false;
+        try { taskInfoOpen = Boolean(document.querySelector(tr("tasks:taskModal.ariaLabelTaskDetails"))); } catch { taskInfoOpen = false; }
+        if (!taskInfoOpen) onClose();
       }
     };
     document.addEventListener('keydown', close);
@@ -366,39 +368,60 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     return states;
   }, [states, effectiveProjectId]);
 
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.id === effectiveProjectId),
+    [projects, effectiveProjectId],
+  );
+  const assigneeOptions = useMemo(() => {
+    if (!selectedProject) return users;
+    const memberIds = new Set([...selectedProject.members, ...selectedProject.admins]);
+    return users.filter((user) => memberIds.has(user.id));
+  }, [selectedProject, users]);
+  const projectOptions = useMemo<ThemeSelectOption[]>(
+    () => [
+      { value: '', label: tr("tasks:taskModal.personalTaskNoProject"), tone: 'slate' },
+      ...projects.map((project) => ({ value: project.id, label: project.name, tone: 'blue' as const })),
+    ],
+    [projects],
+  );
+  const assigneeSelectOptions = useMemo<ThemeSelectOption[]>(
+    () =>
+      assigneeOptions.map((user) => ({
+        value: user.id,
+        label: user.nickname || user.username || user.id,
+        tone: user.id === currentUser.id ? 'emerald' : 'blue',
+      })),
+    [assigneeOptions, currentUser.id],
+  );
+  const parentTaskOptions = useMemo<ThemeSelectOption[]>(
+    () => [
+      { value: '', label: tr("tasks:taskModal.noParentTask"), tone: 'slate' },
+      ...tasks
+        .filter((task) => (
+          task.id !== activeTask?.id
+          && !task.parentTaskId
+          && task.projectId === (effectiveProjectId || null)
+          && resolveTaskGroup(task, states) !== 'cancelled'
+        ))
+        .map((task) => ({ value: task.id, label: task.title, tone: 'blue' as const })),
+    ],
+    [tasks, activeTask?.id, effectiveProjectId, states],
+  );
+  const selectedStateOptions = useMemo(() => stateOptions(scopedStates), [scopedStates]);
+  const resolvedTagSuggestions = useMemo(
+    () => (tagSuggestions.length ? tagSuggestions : getTaskTagUsage(tasks)),
+    [tagSuggestions, tasks],
+  );
+  const hasExistingChildTasks = useMemo(
+    () => Boolean(activeTask && tasks.some((task) => task.parentTaskId === activeTask.id)),
+    [activeTask, tasks],
+  );
+
   if (!isOpen) return null;
 
-  const selectedProject = projects.find((project) => project.id === effectiveProjectId);
-  const projectMemberIds = selectedProject
-    ? new Set([...selectedProject.members, ...selectedProject.admins])
-    : null;
-  const assigneeOptions = projectMemberIds
-    ? users.filter((user) => projectMemberIds.has(user.id))
-    : users;
-  const projectOptions: ThemeSelectOption[] = [
-    { value: '', label: tr("tasks:taskModal.personalTaskNoProject"), tone: 'slate' },
-    ...projects.map((project) => ({ value: project.id, label: project.name, tone: 'blue' as const })),
-  ];
-  const assigneeSelectOptions: ThemeSelectOption[] = assigneeOptions.map((user) => ({
-    value: user.id,
-    label: user.nickname || user.username || user.id,
-    tone: user.id === currentUser.id ? 'emerald' : 'blue',
-  }));
-  const parentTaskOptions: ThemeSelectOption[] = [
-    { value: '', label: tr("tasks:taskModal.noParentTask"), tone: 'slate' },
-    ...tasks
-      .filter((task) => (
-        task.id !== activeTask?.id
-        && !task.parentTaskId
-        && task.projectId === (effectiveProjectId || null)
-        && resolveTaskGroup(task, states) !== 'cancelled'
-      ))
-      .map((task) => ({ value: task.id, label: task.title, tone: 'blue' as const })),
-  ];
   const [startHour = '', startMinute = '00'] = startTime.split(':');
   const [dueHour = '', dueMinute = '00'] = dueTime.split(':');
 
-  const selectedStateOptions = stateOptions(scopedStates);
   const selectedState = scopedStates.find((state) => state.id === stateId) || states.find((state) => state.id === stateId);
   /** 当前选中状态所属的状态组。状态定义缺失时回退到反规范化的 stateGroup 或旧 status。 */
   const selectedGroup: StateGroup | undefined = selectedState
@@ -642,7 +665,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     task={activeTask} mode={activeTask ? 'edit' : 'create'} quickProperties={quickProperties}
     projectOptions={projectOptions} effectiveProjectId={effectiveProjectId} onProjectChange={changeProject} isProjectDisabled={projectDisabled}
     parentTaskId={parentTaskId} parentTaskOptions={parentTaskOptions} onParentTaskChange={setParentTaskId}
-    isParentTaskDisabled={childTasks.length > 0 || Boolean(activeTask && tasks.some((task) => task.parentTaskId === activeTask.id))}
+    isParentTaskDisabled={childTasks.length > 0 || hasExistingChildTasks}
     progress={progress} onProgressChange={(next) => {
       setProgress(next);
       if (next === 100) {
@@ -651,7 +674,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         setStateId(targetStateId(next > 0 ? 'started' : 'unstarted') || stateId);
       } else if (next > 0 && selectedGroup === 'unstarted') setStateId(targetStateId('started') || stateId);
     }}
-    tags={tags} onTagsChange={setTags} tagSuggestions={tagSuggestions.length ? tagSuggestions : getTaskTagUsage(tasks)}
+    tags={tags} onTagsChange={setTags} tagSuggestions={resolvedTagSuggestions}
     startHour={startHour} startMinute={startMinute}
     onStartHourChange={(hour) => setStartTime(hour ? `${hour}:${startMinute}` : '')}
     onStartMinuteChange={(minute) => setStartTime(`${startHour}:${minute}`)}
@@ -708,7 +731,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               <TaskContentSection key={activeTask?.id || 'create'} contentMode={contentMode} onContentModeChange={handleContentModeChange}
                 description={description} onDescriptionChange={updateDescription} subtasks={subtasks} onUpdateChecklist={updateChecklist} attachments={attachments} />
               <TaskAttachmentsSection attachments={attachments} onPick={handleAttachmentPick} onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))} onPreview={setPreviewAttachment} />
-              {!activeTask && <div className="task-create-properties"><TaskQuickPropertyChips {...quickProperties} /><TaskTagsEditor compact value={tags} onChange={setTags} suggestions={tagSuggestions.length ? tagSuggestions : getTaskTagUsage(tasks)} />
+              {!activeTask && <div className="task-create-properties"><TaskQuickPropertyChips {...quickProperties} /><TaskTagsEditor compact value={tags} onChange={setTags} suggestions={resolvedTagSuggestions} />
                 <button type="button" className="task-expand-button task-create-more" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}><SlidersHorizontal className="h-3.5 w-3.5" />{tr('tasks:taskEditor.moreSettings')}<ChevronDown data-open={advancedOpen} className="h-3.5 w-3.5" /></button>
                 <div className="task-create-advanced" hidden={!advancedOpen}>{properties}</div>
               </div>}
@@ -743,7 +766,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           </footer>
         </form>
       </div>
-      {previewAttachment && <FilePreviewModal name={previewAttachment.name} type={previewAttachment.type} dataUrl={previewAttachment.dataUrl} onClose={() => setPreviewAttachment(null)} />}
+      {previewAttachment && (
+        <React.Suspense fallback={null}>
+          <FilePreviewModal name={previewAttachment.name} type={previewAttachment.type} dataUrl={previewAttachment.dataUrl} onClose={() => setPreviewAttachment(null)} />
+        </React.Suspense>
+      )}
     </div>
   );
 };

@@ -13,6 +13,15 @@ export function formatFileSize(bytes: number | undefined | null): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('Failed to read blob'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /**
  * Universal file download function that works in both desktop Tauri (native save dialog + disk write)
  * and web browser (Blob + Object URL fallback).
@@ -25,6 +34,13 @@ export async function downloadFile(dataUrl: string | undefined, name: string): P
 
   if (isTauri()) {
     try {
+      let resolvedUrl = dataUrl;
+      if (dataUrl.startsWith('blob:')) {
+        const resp = await fetch(dataUrl);
+        if (!resp.ok) throw new Error('download failed');
+        resolvedUrl = await blobToDataUrl(await resp.blob());
+      }
+
       const destination = await save({
         defaultPath: name,
         title: tr("common:fileTransfer.saveFile", { value0: name }),
@@ -32,7 +48,7 @@ export async function downloadFile(dataUrl: string | undefined, name: string): P
       if (!destination) return null; // User cancelled
 
       await invoke('save_file_to_path', {
-        dataUrl,
+        dataUrl: resolvedUrl,
         destinationPath: destination,
       });
 

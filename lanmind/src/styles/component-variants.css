@@ -5,30 +5,6 @@
   color: var(--component-ui-modal-close-btn-hover-color, revert-layer);
 }
 
-.project-transfer-trigger {
-  background: var(--component-project-transfer-trigger-background, revert-layer);
-  border-color: var(--component-project-transfer-trigger-border-color, revert-layer);
-  color: var(--component-project-transfer-trigger-color, revert-layer);
-}
-
-.project-transfer-trigger:hover:not(:disabled) {
-  background: var(--component-project-transfer-trigger-hover-not-disabled-background, revert-layer);
-  border-color: var(--component-project-transfer-trigger-hover-not-disabled-border-color, revert-layer);
-  color: var(--component-project-transfer-trigger-hover-not-disabled-color, revert-layer);
-}
-
-.project-delete-trigger {
-  background: var(--component-project-delete-trigger-background, revert-layer);
-  border-color: var(--component-project-delete-trigger-border-color, revert-layer);
-  color: var(--component-project-delete-trigger-color, revert-layer);
-}
-
-.project-delete-trigger:hover:not(:disabled) {
-  background: var(--component-project-delete-trigger-hover-not-disabled-background, revert-layer);
-  border-color: var(--component-project-delete-trigger-hover-not-disabled-border-color, revert-layer);
-  color: var(--component-project-delete-trigger-hover-not-disabled-color, revert-layer);
-}
-
 .project-delete-name-box {
   background: var(--component-project-delete-name-box-background, revert-layer);
   border-color: var(--component-project-delete-name-box-border-color, revert-layer);
@@ -139,30 +115,6 @@ input[type="date"] {
 input[type="date"]::-webkit-calendar-picker-indicator {
   filter: var(--component-input-type-date-webkit-calendar-picker-indicator-filter, revert-layer);
   opacity: var(--component-input-type-date-webkit-calendar-picker-indicator-opacity, revert-layer);
-}
-
-.project-manage-icon {
-  color: var(--component-project-manage-icon-color, revert-layer);
-}
-
-.project-manage-btn {
-  background: var(--component-project-manage-btn-background, revert-layer);
-  border-color: var(--component-project-manage-btn-border-color, revert-layer);
-  color: var(--component-project-manage-btn-color, revert-layer);
-  box-shadow: var(--component-project-manage-btn-box-shadow, revert-layer);
-}
-
-.project-manage-btn:hover:not(:disabled) {
-  background: var(--component-project-manage-btn-hover-not-disabled-background, revert-layer);
-  border-color: var(--component-project-manage-btn-hover-not-disabled-border-color, revert-layer);
-  color: var(--component-project-manage-btn-hover-not-disabled-color, revert-layer);
-  box-shadow: var(--component-project-manage-btn-hover-not-disabled-box-shadow, revert-layer);
-}
-
-.project-admin-badge {
-  color: var(--component-project-admin-badge-color, revert-layer);
-  background: var(--component-project-admin-badge-background, revert-layer);
-  border-color: var(--component-project-admin-badge-border-color, revert-layer);
 }
 
 .project-member-avatar {
@@ -557,72 +509,6 @@ span.chat-bubble-self {
 .ui-switch:not([data-state="checked"]):not([aria-checked="true"]) {
   background-color: var(--component-ui-switch-not-data-state-checked-not-aria-checked-true-background-color, revert-layer);
   border-color: var(--component-ui-switch-not-data-state-checked-not-aria-checked-true-border-color, revert-layer);
-}
-
-.desktop-cal-container {
-  border: var(--component-desktop-cal-container-border, revert-layer);
-}
-
-.desktop-cal-container.desktop-cal-transparent {
-  border-color: var(--component-desktop-cal-container-desktop-cal-transparent-border-color, revert-layer);
-}
-
-.desktop-cal-container.desktop-cal-adjust-mode {
-  border: var(--component-desktop-cal-container-desktop-cal-adjust-mode-border, revert-layer);
-}
-
-.desktop-cal-cell {
-  border-color: var(--component-desktop-cal-cell-border-color, revert-layer);
-}
-
-.desktop-cal-cell:hover {
-  background-color: var(--component-desktop-cal-cell-hover-background-color, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-header,
-.desktop-cal-container .desktop-cal-weekday-bar {
-  color: var(--component-desktop-cal-container-desktop-cal-header-desktop-cal-container-desktop-cal-weekday-bar-color, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-weekday-bar > div {
-  color: var(--component-desktop-cal-container-desktop-cal-weekday-bar-div-color, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-header > div:first-child > span:last-child {
-  color: var(--component-desktop-cal-container-desktop-cal-header-div-first-child-span-last-child-color, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-header button:not(.desktop-cal-popover button) {
-  color: var(--component-desktop-cal-container-desktop-cal-header-button-not-desktop-cal-popover-button-color, revert-layer);
-  border-color: var(--component-desktop-cal-container-desktop-cal-header-button-not-desktop-cal-popover-button-border-color, revert-layer);
-  background: var(--component-desktop-cal-container-desktop-cal-header-button-not-desktop-cal-popover-button-background, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-header button:not(.desktop-cal-popover button):hover {
-  background: var(--component-desktop-cal-container-desktop-cal-header-button-not-desktop-cal-popover-button-hover-background, revert-layer);
-  color: var(--component-desktop-cal-container-desktop-cal-header-button-not-desktop-cal-popover-button-hover-color, revert-layer);
-}
-
-.desktop-cal-popover button.desktop-cal-btn-inactive {
-  background: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-background, revert-layer);
-  color: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-color, revert-layer);
-  border-color: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-border-color, revert-layer);
-}
-
-.desktop-cal-popover button.desktop-cal-btn-inactive:hover {
-  background: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-hover-background, revert-layer);
-  color: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-hover-color, revert-layer);
-  border-color: var(--component-desktop-cal-popover-button-desktop-cal-btn-inactive-hover-border-color, revert-layer);
-}
-
-.desktop-cal-container .desktop-cal-week-number {
-  color: var(--component-desktop-cal-container-desktop-cal-week-number-color, revert-layer);
-  background: var(--component-desktop-cal-container-desktop-cal-week-number-background, revert-layer);
-}
-
-.desktop-cal-task-checkbox:not(:checked) {
-  background: var(--component-desktop-cal-task-checkbox-background, revert-layer);
-  border-color: var(--component-desktop-cal-task-checkbox-border-color, revert-layer);
 }
 
 .theme-checkbox-box:not([data-checked="true"]) {

@@ -237,8 +237,8 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
         </div>
 
         {/* 历史版本表格（参考规范：版本列加宽不换行） */}
-        <div className="overflow-hidden rounded-xl border border-edge bg-card shadow-soft">
-          <table className="w-full text-left text-xs border-collapse">
+        <div className="overflow-x-auto rounded-xl border border-edge bg-card shadow-soft">
+          <table className="w-full min-w-[460px] text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-edge/80 bg-input/40 text-quiet font-medium">
                 <th className="w-10 px-3 py-2.5 text-center"></th>
@@ -463,7 +463,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 divide-x divide-edge flex-1 min-h-0 overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-edge flex-1 min-h-0 overflow-hidden">
               <div className="flex flex-col overflow-hidden">
                 <div className="border-b border-edge/60 bg-input/40 px-4 py-2 text-xs font-semibold text-main">
                   v.{compareRevisions[0].version} ({formatRevisionDate(compareRevisions[0].createdAt, locale)})
@@ -497,6 +497,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
         <div
           role="dialog"
           aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
           className="fixed inset-0 z-70 flex items-center justify-center bg-overlay backdrop-blur-sm p-4"
         >
           <div className="w-full max-w-md rounded-2xl border border-edge bg-surface p-5 shadow-2xl">

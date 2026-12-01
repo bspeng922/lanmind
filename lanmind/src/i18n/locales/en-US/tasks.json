@@ -138,6 +138,10 @@
   "listView.overdue": "Overdue",
   "listView.today": "Today",
   "listView.tomorrow": "Tomorrow",
+  "listView.thisWeek": "This week",
+  "listView.nextWeek": "Next week",
+  "listView.lastWeek": "Last week",
+  "listView.weekLabel": "Week {{week}} · {{range}}",
   "listView.p1Urgent": "P1 Urgent",
   "listView.p2High": "P2 High",
   "listView.p3Normal": "P3 Normal",
@@ -285,6 +289,8 @@
   "taskLayoutPanel.timeline": "Timeline",
   "taskLayoutPanel.none": "None",
   "taskLayoutPanel.date": "Date",
+  "taskLayoutPanel.byDay": "By day",
+  "taskLayoutPanel.byWeek": "By week",
   "taskLayoutPanel.priority": "Priority",
   "taskLayoutPanel.status": "Status",
   "taskLayoutPanel.tags": "Tags",
@@ -564,5 +570,6 @@
   "taskEditor.childTitle": "Child task {{index}} title",
   "taskEditor.oneHourBefore": "1 hour before",
   "taskEditor.oneDayBefore": "1 day before",
-  "tasks.searchWorkItemsPlaceholder": "Search work items..."
+  "tasks.searchWorkItemsPlaceholder": "Search work items...",
+  "taskLayoutPanel.clearFieldFilter": "Clear {{label}} filter"
 }

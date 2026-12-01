@@ -14,6 +14,7 @@
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { showToast } from '../../utils/toast';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   ChevronDown,
@@ -79,9 +80,8 @@ interface TreeRowProps {
   onPointerDownRow: (event: React.PointerEvent<HTMLDivElement>, doc: WikiDocument) => void;
   onPointerMoveRow: (event: React.PointerEvent<HTMLDivElement>) => void;
   onPointerUpRow: (event: React.PointerEvent<HTMLDivElement>) => void;
-  onMenuToggle: (id: string) => void;
+  onMenuToggle: (id: string, trigger: HTMLElement) => void;
   menuOpen: boolean;
-  onMenuClose: () => void;
 }
 
 const rowIndent = (depth: number) => ({ paddingLeft: `${8 + depth * 14}px` });
@@ -112,7 +112,6 @@ const TreeRow: React.FC<TreeRowProps> = ({
   onPointerUpRow,
   onMenuToggle,
   menuOpen,
-  onMenuClose,
 }) => {
   const [draftTitle, setDraftTitle] = useState(doc.title);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -242,7 +241,7 @@ const TreeRow: React.FC<TreeRowProps> = ({
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
-                onMenuToggle(doc.id);
+                onMenuToggle(doc.id, event.currentTarget);
               }}
               className="flex h-5 w-5 items-center justify-center rounded text-quiet transition-colors hover:bg-card hover:text-main"
             >
@@ -255,61 +254,6 @@ const TreeRow: React.FC<TreeRowProps> = ({
           <Star className="h-3 w-3 shrink-0 fill-current text-warning group-hover:hidden" aria-hidden="true" />
         )}
       </div>
-
-      {menuOpen && (
-        <div
-          role="menu"
-          data-page-menu={doc.id}
-          aria-label={tr('wiki:wikiTree.pageActions', { value0: displayTitle })}
-          className="absolute right-1 z-30 mt-0.5 min-w-28 rounded-lg border border-edge bg-surface/95 p-1 shadow-popover backdrop-blur-md select-none"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {onStartMove && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onMenuClose();
-                onStartMove(doc.id);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-main transition-colors hover:bg-hover"
-            >
-              <FolderInput className="h-3.5 w-3.5 text-accent" />
-              {tr('wiki:wikiTree.movePage')}
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={async () => {
-              onMenuClose();
-              try {
-                await copyWikiReference(doc);
-                showToast(tr('wiki:wikiEditor.linkCopied'));
-              } catch (err) {
-                console.error('Failed to copy wiki reference', err);
-              }
-            }}
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-main transition-colors hover:bg-hover"
-          >
-            <Link2 className="h-3.5 w-3.5 text-accent" />
-            {tr('wiki:wikiTree.copyLink')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onMenuClose();
-              onDelete(doc.id);
-            }}
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-danger transition-colors hover:bg-hover"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {tr('wiki:wikiTree.delete')}
-          </button>
-        </div>
-      )}
     </div>
   );
 };
@@ -333,7 +277,13 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
 }) => {
   useLocale();
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [menuId, setMenuId] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<{
+    id: string;
+    top: number;
+    left: number;
+    placement: 'top' | 'bottom';
+    theme: string | null;
+  } | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(null);
@@ -343,6 +293,8 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
     () => (selectedId ? documents.find((d) => d.id === selectedId) || null : null),
     [documents, selectedId],
   );
+
+  const menuId = menuState?.id ?? null;
 
   // 点击外部空白区域或按 Escape 键自动关闭节点更多菜单与新建菜单
   useEffect(() => {
@@ -354,7 +306,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
         const isInsideMenu = target.closest(`[data-page-menu="${menuId}"]`);
         const isMoreButton = target.closest(`[data-page-more-btn="${menuId}"]`);
         if (!isInsideMenu && !isMoreButton) {
-          setMenuId(null);
+          setMenuState(null);
         }
       }
       if (createMenuOpen) {
@@ -368,17 +320,46 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        setMenuId(null);
+        setMenuState(null);
         setCreateMenuOpen(false);
       }
     };
+    const handleViewportChange = () => {
+      if (menuId) setMenuState(null);
+    };
     document.addEventListener('pointerdown', handleOutside, true);
     document.addEventListener('keydown', handleEscape);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
     return () => {
       document.removeEventListener('pointerdown', handleOutside, true);
       document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
     };
   }, [menuId, createMenuOpen]);
+
+  const handleMenuToggle = (id: string, trigger: HTMLElement) => {
+    if (menuState?.id === id) {
+      setMenuState(null);
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = 148;
+    const estimatedHeight = 132;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const placement = spaceBelow < estimatedHeight + 12 && rect.top > spaceBelow ? 'top' : 'bottom';
+    const top = placement === 'top' ? Math.max(8, rect.top - 4) : Math.min(window.innerHeight - 12, rect.bottom + 4);
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+    const theme = (trigger.closest('[data-theme]') as HTMLElement | null)?.getAttribute('data-theme')
+      ?? document.documentElement.getAttribute('data-theme');
+    setMenuState({ id, top, left, placement, theme });
+  };
+
+  const activeMenuDoc = useMemo(
+    () => (menuState ? documents.find((d) => d.id === menuState.id) ?? null : null),
+    [documents, menuState],
+  );
 
   const handleExportAll = async () => {
     if (documents.length === 0 || isExportingAll) return;
@@ -549,9 +530,8 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
             onPointerDownRow={handlePointerDownRow}
             onPointerMoveRow={handlePointerMoveRow}
             onPointerUpRow={handlePointerUpRow}
-            onMenuToggle={(id) => setMenuId((current) => (current === id ? null : id))}
+            onMenuToggle={handleMenuToggle}
             menuOpen={menuId === doc.id}
-            onMenuClose={() => setMenuId(null)}
           />
           {hasChildren && open && renderNodes(doc.id, depth + 1)}
         </React.Fragment>
@@ -740,6 +720,77 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
       <div className="shrink-0 border-t border-edge px-3 py-1.5 text-caption text-quiet">
         {tr('wiki:wikiView.pageCount', { value0: documents.length })}
       </div>
+      {menuState && activeMenuDoc && typeof document !== 'undefined' && createPortal(
+        <div
+          role="menu"
+          data-page-menu={activeMenuDoc.id}
+          data-theme={menuState.theme ?? undefined}
+          aria-label={tr('wiki:wikiTree.pageActions', {
+            value0: activeMenuDoc.title.trim() || tr('wiki:wikiView.untitledPage'),
+          })}
+          style={{
+            position: 'fixed',
+            top: `${menuState.top}px`,
+            left: `${menuState.left}px`,
+            transform: menuState.placement === 'top' ? 'translateY(-100%)' : undefined,
+            zIndex: 99999,
+            transition: 'none',
+            boxShadow: 'var(--popover-shadow)',
+          }}
+          className={`min-w-28 rounded-lg border border-edge bg-card p-1 shadow-popover select-none ${
+            menuState.placement === 'top' ? 'origin-bottom-right' : 'origin-top-right'
+          }`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {onMovePage && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuState(null);
+                onMovePage(activeMenuDoc.id);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-main transition-colors hover:bg-hover"
+            >
+              <FolderInput className="h-3.5 w-3.5 text-accent" />
+              {tr('wiki:wikiTree.movePage')}
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={async () => {
+              const target = activeMenuDoc;
+              setMenuState(null);
+              try {
+                await copyWikiReference(target);
+                showToast(tr('wiki:wikiEditor.linkCopied'));
+              } catch (err) {
+                console.error('Failed to copy wiki reference', err);
+              }
+            }}
+            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-main transition-colors hover:bg-hover"
+          >
+            <Link2 className="h-3.5 w-3.5 text-accent" />
+            {tr('wiki:wikiTree.copyLink')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetId = activeMenuDoc.id;
+              setMenuState(null);
+              onDelete(targetId);
+            }}
+            className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-danger transition-colors hover:bg-hover"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {tr('wiki:wikiTree.delete')}
+          </button>
+        </div>,
+        document.body,
+      )}
     </aside>
   );
 };

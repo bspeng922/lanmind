@@ -45,7 +45,7 @@ import { downloadFile } from '../utils/fileTransfer';
 import { copyText } from '../utils/clipboard';
 const DocxPreview=React.lazy(()=>import('./preview/DocxPreview').then(module=>({default:module.DocxPreview})));
 const ExcelPreview=React.lazy(()=>import('./preview/ExcelPreview').then(module=>({default:module.ExcelPreview})));
-import { MarkdownPreview } from './preview/MarkdownPreview';
+const MarkdownPreview=React.lazy(()=>import('./preview/MarkdownPreview').then(module=>({default:module.MarkdownPreview})));
 import { ImagePreview, ImagePreviewHandle } from './preview/ImagePreview';
 const VideoPreview=React.lazy(()=>import('./preview/VideoPreview').then(module=>({default:module.VideoPreview})));
 
@@ -261,7 +261,10 @@ export const FilePreviewModal: React.FC<Props> = ({
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-3 sm:p-6 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={tr("common:filePreviewModal.preview", { value0: name })}
@@ -426,7 +429,7 @@ export const FilePreviewModal: React.FC<Props> = ({
           ) : isXlsx && buffer ? (
             <React.Suspense fallback={null}><ExcelPreview arrayBuffer={buffer} fileName={name} /></React.Suspense>
           ) : isMd && textContent !== null ? (
-            <MarkdownPreview content={textContent} fileName={name} />
+            <React.Suspense fallback={null}><MarkdownPreview content={textContent} fileName={name} /></React.Suspense>
           ) : isPdfFile && pdfDoc ? (
             <div className="h-full overflow-auto p-6 flex justify-center bg-canvas">
               <canvas ref={canvasRef} className="rounded-lg shadow-popover bg-white" />

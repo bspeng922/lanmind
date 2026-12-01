@@ -85,7 +85,7 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
               {(project.startDate || project.targetDate) && (
                 <>
                   <span className="text-quiet">·</span>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sub" title="项目周期">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-sub" title={tr('projects:projectToolbar.projectPeriod')}>
                     <Calendar className="h-3 w-3 text-accent-text" />
                     <span>{project.startDate || '—'} ~ {project.targetDate || '—'}</span>
                   </span>
@@ -100,7 +100,7 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
         type="button"
         disabled={!isAdmin}
         onClick={() => onProjectAction('manage_members')}
-        className={`hidden items-center -space-x-1.5 lg:flex rounded-full p-0.5 transition-all ${
+        className={`hidden items-center -space-x-1.5 lg:flex rounded-full p-0.5 transition-shadow ${
           isAdmin ? 'hover:ring-2 hover:ring-accent/40 cursor-pointer' : 'cursor-default'
         }`}
         aria-label={tr("projects:projectToolbar.projectMembers")}
@@ -164,7 +164,7 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
 
         {(panel === 'layout' || panel === 'filters') && <TaskLayoutPanel id={panelId} tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} mode={panel === 'layout' ? 'layout' : 'filters'} scope="project" projects={[project]} users={users} currentUserId={currentUser.id} projectId={project.id} />}
 
-        {panel === 'more' && <div role="menu" aria-label={tr("projects:projectToolbar.projectActions")} className="project-more-menu animate-in fade-in zoom-in-95 duration-100 select-none">
+        {panel === 'more' && <div role="menu" aria-label={tr("projects:projectToolbar.projectActions")} className="project-more-menu motion-safe:animate-in fade-in zoom-in-95 duration-100 select-none">
           <button type="button" role="menuitem" disabled={!isAdmin} title={isAdmin ? undefined : tr("projects:projectToolbar.onlyProjectAdministratorsCanManageThisProject")} onClick={() => action('manage_general')}><Settings className="h-4 w-4 text-sub" />{tr("projects:projectSettings.basicSettings")}</button>
           <button type="button" role="menuitem" disabled={!isAdmin} title={isAdmin ? undefined : tr("projects:projectToolbar.onlyProjectAdministratorsCanManageThisProject")} onClick={() => action('manage_members')}><Users className="h-4 w-4 text-sub" />{tr("projects:projectSettings.membersAndPermissions")}</button>
           <button type="button" role="menuitem" disabled={!isCreator} title={isCreator ? undefined : tr("projects:projectToolbar.onlyTheProjectCreatorCanTransferIt")} onClick={() => action('archive')}><Archive className="h-4 w-4 text-sub" />{tr("projects:projectToolbar.archiveProject") || '归档项目'}</button>

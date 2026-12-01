@@ -11,10 +11,11 @@
  *   />
  */
 
-import React, { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, FileText, CheckSquare, MessageSquare, X } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
+import { useTheme } from '../../context/ThemeContext';
 import { searchReferenceItems, type ReferenceItem, type ReferenceKind } from '../../utils/referenceSearch';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 
@@ -36,22 +37,19 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
   excludeId,
 }) => {
   useLocale();
+  const { currentTheme } = useTheme();
   const [query, setQuery] = useState(initialQuery);
   const [activeKind, setActiveKind] = useState<ReferenceKind>('all');
   const [items, setItems] = useState<ReferenceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [pickerPos, setPickerPos] = useState<{ top: number; left: number; placement: 'bottom' | 'top' } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 同步初始化坐标，避免在 (0, 0) 闪烁，遵守 AGENTS.md 规则
-  useLayoutEffect(() => {
-    if (!isOpen || !triggerPos) {
-      setPickerPos(null);
-      return;
-    }
+  const pickerPos = useMemo<{ top: number; left: number; placement: 'bottom' | 'top' } | null>(() => {
+    if (!isOpen || !triggerPos) return null;
     const pickerWidth = 360;
     const pickerHeight = 320;
     const screenWidth = window.innerWidth;
@@ -66,11 +64,11 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
     const openAbove = spaceBelow < pickerHeight && triggerPos.top > pickerHeight;
     const top = openAbove ? Math.max(16, triggerPos.top - pickerHeight - 8) : triggerPos.top + 8;
 
-    setPickerPos({
+    return {
       top,
       left,
       placement: openAbove ? 'top' : 'bottom',
-    });
+    };
   }, [isOpen, triggerPos]);
 
   useEffect(() => {
@@ -101,7 +99,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, query, activeKind]);
+  }, [isOpen, query, activeKind, excludeId]);
 
   // 键盘事件处理
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -149,6 +147,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
       ref={containerRef}
       role="dialog"
       aria-modal="true"
+      data-theme={currentTheme.id}
       style={{
         position: 'fixed',
         top: `${pickerPos.top}px`,
@@ -156,7 +155,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
         zIndex: 99999,
         transition: 'none',
       }}
-      className={`flex w-90 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover backdrop-blur-md animate-in fade-in duration-100 ${
+      className={`flex w-90 max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover backdrop-blur-md ${
         pickerPos.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'
       }`}
     >

@@ -6,7 +6,7 @@ import { LEGACY_STATUS_GROUP, STATE_GROUPS, legacyStatusToGroup, resolveTaskGrou
 import { formatLocalTaskDateTime } from './taskDateTime';
 
 export type ProjectView = 'project' | 'kanban' | 'calendar' | 'timeline';
-export type TaskGroupMode = 'none' | 'date' | 'priority' | 'status' | 'tag' | 'assignee';
+export type TaskGroupMode = 'none' | 'date' | 'day' | 'week' | 'priority' | 'status' | 'tag' | 'assignee';
 export type TaskSortMode = 'manual' | 'startDate' | 'dueDate' | 'priority' | 'createdAt' | 'updatedAt' | 'title';
 export type ProjectDateFilter = 'today' | 'tomorrow' | 'upcoming' | 'overdue' | 'unscheduled';
 export type TaskFilterField = 'priorityFilter' | 'statusFilter' | 'dateFilter' | 'tagFilter' | 'assigneeFilter' | 'projectFilter';
@@ -55,7 +55,7 @@ export const DEFAULT_PROJECT_LAYOUT: ProjectLayout = {
 export const TASK_FILTER_FIELDS: TaskFilterField[] = ['dateFilter', 'priorityFilter', 'statusFilter', 'tagFilter', 'assigneeFilter', 'projectFilter'];
 const validValues = {
   view: ['project', 'kanban', 'calendar', 'timeline'],
-  groupMode: ['none', 'date', 'priority', 'status', 'tag', 'assignee'],
+  groupMode: ['none', 'date', 'day', 'week', 'priority', 'status', 'tag', 'assignee'],
   sortMode: ['manual', 'startDate', 'dueDate', 'priority', 'createdAt', 'updatedAt', 'title'],
   priorityFilter: ['P1', 'P2', 'P3', 'P4'],
   dateFilter: ['today', 'tomorrow', 'upcoming', 'overdue', 'unscheduled'],

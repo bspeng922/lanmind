@@ -23,7 +23,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { isTauri } from '@tauri-apps/api/core';
 import { Project, ProjectFile, ProjectFolder, User } from '../types';
 import { ApiService } from '../services/api';
-import { FilePreviewModal } from './FilePreviewModal';
+const FilePreviewModal = React.lazy(() => import('./FilePreviewModal').then(({ FilePreviewModal }) => ({ default: FilePreviewModal })));
 import { formatFileSize } from '../utils/fileTransfer';
 
 interface Props {
@@ -724,16 +724,18 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
 
         {/* Preview Modal */}
         {previewFile && (
-          <FilePreviewModal
-            name={previewFile.relativePath || previewFile.name}
-            type={previewFile.type}
-            dataUrl={previewFile.dataUrl}
-            httpUrl={previewFile.httpUrl}
-            projectId={previewFile.projectId}
-            fileId={previewFile.id}
-            onDownload={() => handleDownload(previewFile)}
-            onClose={() => setPreviewFile(null)}
-          />
+          <React.Suspense fallback={null}>
+            <FilePreviewModal
+              name={previewFile.relativePath || previewFile.name}
+              type={previewFile.type}
+              dataUrl={previewFile.dataUrl}
+              httpUrl={previewFile.httpUrl}
+              projectId={previewFile.projectId}
+              fileId={previewFile.id}
+              onDownload={() => handleDownload(previewFile)}
+              onClose={() => setPreviewFile(null)}
+            />
+          </React.Suspense>
         )}
       </div>
     </div>

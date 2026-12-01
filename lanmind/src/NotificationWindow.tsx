@@ -319,17 +319,36 @@ export function NotificationWindow() {
   // Periodic fallback check when in desktop environment to ensure zero event loss
   useEffect(() => {
     if (!isTauriEnv()) return;
-    const interval = window.setInterval(async () => {
+    let disposed = false;
+    let timerId: number | undefined;
+    const poll = async () => {
+      if (disposed) return;
       try {
         const pending = await invoke<DesktopNotification[]>('get_pending_notifications');
-        if (Array.isArray(pending) && pending.length > 0) {
+        if (!disposed && Array.isArray(pending) && pending.length > 0) {
           pending.forEach((item) => handleNotification(item));
         }
       } catch {
         // silent fallback
       }
-    }, 1200);
-    return () => window.clearInterval(interval);
+      if (!disposed) {
+        const delay = document.visibilityState === 'visible' ? 1500 : 5000;
+        timerId = window.setTimeout(() => void poll(), delay);
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (timerId !== undefined) window.clearTimeout(timerId);
+        void poll();
+      }
+    };
+    timerId = window.setTimeout(() => void poll(), document.visibilityState === 'visible' ? 1500 : 5000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      disposed = true;
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [handleNotification]);
 
   // Receiving content and revealing the native window are separate operations.
@@ -369,7 +388,8 @@ export function NotificationWindow() {
     if (!content || !isTauriEnv()) return;
     let lastHeight = 0;
     const measure = () => {
-      const height = Math.max(210, Math.ceil(content.scrollHeight) + 12);
+      const snoozeHeight = isSnoozeOpen ? 236 : 0;
+      const height = Math.max(210, Math.ceil(Math.max(content.scrollHeight, snoozeHeight)) + 12);
       if (height !== lastHeight) { lastHeight = height; void ApiService.resizeNotificationWindow(height).catch(() => {}); }
     };
     const observer = new ResizeObserver(measure);

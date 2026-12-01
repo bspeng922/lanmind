@@ -45,8 +45,8 @@
 
 .window-control-button:focus,
 .window-control-button:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: none;
+  box-shadow: none;
   background: transparent;
   color: var(--text-sub);
 }
@@ -75,14 +75,8 @@
   container: task-properties / inline-size;
 }
 
-.task-detail-property-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.task-detail-property-pair > div {
-  min-width: 0;
+.kanban-view {
+  container: kanban / inline-size;
 }
 
 .kanban-board {
@@ -101,12 +95,25 @@
   scrollbar-color: var(--scrollbar-thumb, var(--text-sub)) transparent;
 }
 
-@media (min-width: 768px) {
+@container kanban (min-width: 560px) {
   .kanban-board { grid-auto-columns: calc((100% - 16px) / 2); }
 }
 
-@media (min-width: 1024px) {
+@container kanban (min-width: 820px) {
+  .kanban-board { grid-auto-columns: calc((100% - 32px) / 3); }
+}
+
+@container kanban (min-width: 1024px) {
   .kanban-board { grid-auto-columns: calc((100% - 48px) / 4); }
+}
+
+@supports not (container-type: inline-size) {
+  @media (min-width: 768px) {
+    .kanban-board { grid-auto-columns: calc((100% - 16px) / 2); }
+  }
+  @media (min-width: 1024px) {
+    .kanban-board { grid-auto-columns: calc((100% - 48px) / 4); }
+  }
 }
 
 /* --- Filter Select Component --- */
@@ -654,56 +661,6 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   opacity: 0.85;
 }
 
-/* --- Collaboration Project Management & Permission Button --- */
-.project-manage-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: var(--font-size-meta);
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 160ms cubic-bezier(0.16, 1, 0.3, 1);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
-  color: var(--text-main);
-  box-shadow: var(--soft-shadow);
-}
-
-.project-manage-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 24%, var(--bg-card));
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-subtle));
-  color: var(--text-main);
-  transform: translateY(-0.5px);
-  box-shadow: 0 4px 14px var(--accent-glow);
-}
-
-.project-manage-btn:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.project-manage-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: var(--accent);
-  transition: transform 160ms ease, color 160ms ease;
-}
-
-.project-manage-btn:hover:not(:disabled) .project-manage-icon {
-  transform: scale(1.08);
-}
-
-/* Explicit high-clarity icon color per theme */
-
-/* Project Administrator Badge */
-.project-admin-badge {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
 /* Project Member Avatars */
 .project-member-avatar {
   border: 2px solid var(--bg-surface);
@@ -720,9 +677,7 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   overflow: hidden;
   border: 1px solid var(--border-main);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-surface) 96%, var(--accent));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--bg-elevated);
   color: var(--text-main);
   box-shadow: var(--popover-shadow);
 }
@@ -746,95 +701,12 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   opacity: 0.45;
 }
 
-/* --- Recurrence editor --- */
-.recurrence-config {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-main));
-  background: color-mix(in srgb, var(--accent) 6%, var(--bg-surface));
-  color: var(--text-main);
-}
-
-.recurrence-config-label,
-.recurrence-summary-hint {
-  color: var(--text-sub);
-}
-
-[data-theme] .recurrence-config-input {
-  border-color: var(--border-subtle);
-  background: var(--bg-input);
-  color: var(--text-main);
-  box-shadow: var(--soft-shadow);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-
-[data-theme] .recurrence-config-input:focus {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-subtle));
-  box-shadow: none;
-  outline: none;
-}
-
-.recurrence-weekday-preset,
-.recurrence-weekday {
-  border-color: var(--border-subtle);
-  background: var(--bg-input);
-  color: var(--text-sub);
-  outline: none;
-  transition: border-color 140ms ease, background-color 140ms ease,
-    color 140ms ease, box-shadow 140ms ease;
-}
-
-.recurrence-weekday-preset {
-  color: var(--accent);
-}
-
-.recurrence-weekday-preset:hover,
-.recurrence-weekday:hover {
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--border-subtle));
-  background: color-mix(in srgb, var(--accent) 9%, var(--bg-input));
-  color: var(--text-main);
-}
-
-.recurrence-weekday-preset:focus-visible,
-.recurrence-weekday:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.recurrence-weekday[data-selected="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
-.recurrence-weekday[data-selected="true"]:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text-main));
-  color: var(--accent-contrast);
-}
-
-.recurrence-summary {
-  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-main));
-  background: color-mix(in srgb, var(--accent) 7%, var(--bg-input));
-  color: var(--accent);
-}
-
-/* Kanban column action button */
-.kanban-column-action {
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text-sub);
-}
-
 /* MCP Tooltip */
 .mcp-help {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   vertical-align: middle;
-}
-
-.mcp-help-tooltip {
-  white-space: normal;
 }
 
 .mcp-help-trigger {
@@ -861,6 +733,7 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
 }
 
 .mcp-help-tooltip {
+  white-space: normal;
   pointer-events: none;
   position: absolute;
   z-index: 60;
@@ -1444,153 +1317,6 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   transform: translateX(20px);
 }
 
-/* --- Desktop Wallpaper Calendar Translucent / Semi-Transparent Styles --- */
-.desktop-cal-container {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border: 1px solid color-mix(in srgb, var(--text-muted) 30%, transparent);
-  box-shadow: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-.desktop-cal-container.desktop-cal-adjust-mode {
-  border: 2px dashed color-mix(in srgb, var(--warning) 85%, transparent);
-}
-
-/* Zero removes the surface tint in both locked and adjustment modes while retaining boundary and contrast. */
-.desktop-cal-container.desktop-cal-transparent {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border-color: var(--calendar-grid-line);
-  box-shadow: none;
-}
-
-.desktop-cal-container .desktop-cal-weekday-bar,
-.desktop-cal-container .desktop-cal-grid,
-.desktop-cal-container .desktop-cal-week-number,
-.desktop-cal-container .desktop-cal-cell {
-  background: transparent;
-}
-
-.desktop-cal-cell {
-  border-right: 1px solid var(--calendar-grid-line);
-  border-bottom: 1px solid var(--calendar-grid-line);
-  transition: background-color 150ms ease;
-}
-
-.desktop-cal-cell:hover {
-  background-color: color-mix(in srgb, var(--on-solid) 8%, transparent);
-}
-
-/* Desktop Calendar Opacity & Tone Popover Buttons */
-.desktop-cal-popover button.desktop-cal-btn-active {
-  background: var(--accent);
-  color: var(--on-solid);
-  border-color: var(--accent-hover);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-.desktop-cal-popover button.desktop-cal-btn-inactive {
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-
-/* Resize Handles during Adjust Mode */
-.desktop-cal-resize-handle {
-  position: absolute;
-  z-index: 40;
-  user-select: none;
-}
-
-.desktop-cal-task-checkbox {
-  appearance: none;
-  width: 13px;
-  height: 13px;
-  flex: 0 0 13px;
-  margin: 0;
-  border: 1px solid color-mix(in srgb, var(--text-muted) 90%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bg-surface) 42%, transparent);
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.desktop-cal-task-checkbox:hover:not(:disabled) {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.desktop-cal-task-checkbox:checked {
-  border-color: #15803d;
-  background: #15803d;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #15803d 45%, transparent);
-}
-
-.desktop-cal-task-checkbox:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-
-.desktop-cal-resize-handle.handle-n {
-  top: 0;
-  left: 14px;
-  right: 14px;
-  height: 6px;
-  cursor: ns-resize;
-}
-.desktop-cal-resize-handle.handle-s {
-  bottom: 0;
-  left: 14px;
-  right: 14px;
-  height: 6px;
-  cursor: ns-resize;
-}
-.desktop-cal-resize-handle.handle-w {
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 6px;
-  cursor: ew-resize;
-}
-.desktop-cal-resize-handle.handle-e {
-  right: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 6px;
-  cursor: ew-resize;
-}
-.desktop-cal-resize-handle.handle-nw {
-  top: 0;
-  left: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-}
-.desktop-cal-resize-handle.handle-ne {
-  top: 0;
-  right: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nesw-resize;
-}
-.desktop-cal-resize-handle.handle-sw {
-  bottom: 0;
-  left: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nesw-resize;
-}
-.desktop-cal-resize-handle.handle-se {
-  bottom: 0;
-  right: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-}
-
 /* --- Quick Add Textarea Theme Integration --- */
 .quick-add-textarea {
   background-color: var(--bg-input);
@@ -1842,26 +1568,10 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   color: var(--accent);
 }
 
-.theme-border-accent {
-  border-color: var(--accent);
-}
-
-.theme-badge-accent {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.theme-card {
-  background-color: var(--bg-card);
-  border-color: var(--border-main);
-  box-shadow: var(--card-shadow);
-}
-
 .theme-glow-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-main);
-  transition: all 180ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .theme-glow-card:hover {
@@ -1908,54 +1618,6 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
 
 .ui-modal-close-btn:active {
   transform: scale(0.95);
-}
-
-/* Project Transfer Trigger */
-.project-transfer-trigger {
-  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  color: var(--warning);
-  transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.project-transfer-trigger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--warning) 65%, transparent);
-  background: color-mix(in srgb, var(--warning) 18%, transparent);
-  color: var(--warning);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--warning) 25%, transparent);
-  transform: translateY(-1px);
-}
-.project-transfer-trigger:active:not(:disabled) {
-  transform: translateY(0);
-}
-.project-transfer-trigger:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Danger Action Buttons */
-.project-delete-trigger {
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-  color: var(--danger);
-  transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.project-delete-trigger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
-  color: var(--danger);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--danger) 25%, transparent);
-  transform: translateY(-1px);
-}
-.project-delete-trigger:active:not(:disabled) {
-  transform: translateY(0);
-  background: color-mix(in srgb, var(--danger) 24%, transparent);
-}
-.project-delete-trigger:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  border-color: color-mix(in srgb, var(--text-muted) 20%, transparent);
-  background: transparent;
-  color: color-mix(in srgb, var(--text-muted) 50%, transparent);
 }
 
 .project-delete-name-box {
@@ -2220,5 +1882,97 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   overflow: hidden;
   text-overflow: ellipsis;
   word-break: break-word;
+}
+
+/* --- Markdown & Wiki Inline Formatting / Attachment Pill Guarantees --- */
+.markdown-body,
+.rich-content {
+  font-synthesis: weight style;
+}
+
+.markdown-body strong,
+.markdown-body b,
+.rich-content strong,
+.rich-content b {
+  font-weight: 700;
+}
+
+.markdown-body em,
+.markdown-body i,
+.rich-content em,
+.rich-content i {
+  font-style: italic;
+}
+
+.markdown-body s,
+.markdown-body del,
+.markdown-body strike,
+.rich-content s,
+.rich-content del,
+.rich-content strike {
+  text-decoration: line-through;
+}
+
+.markdown-body u,
+.rich-content u,
+.wiki-rich-u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.markdown-body ol,
+.rich-content ol {
+  list-style-type: decimal;
+  padding-left: 1.75em;
+}
+
+.markdown-body ol ol,
+.rich-content ol ol {
+  list-style-type: lower-alpha;
+}
+
+.markdown-body ol ol ol,
+.rich-content ol ol ol {
+  list-style-type: lower-roman;
+}
+
+[data-wiki-asset="true"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  margin: 1px 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-card);
+  color: var(--info);
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1.45;
+  text-decoration: none !important;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+[data-wiki-asset="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  background-color: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+[data-wiki-asset="true"]:hover {
+  background: var(--bg-hover);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-main));
+}
+
+[data-wiki-asset="true"] .vditor-ir__link {
+  text-decoration: none !important;
+  color: inherit !important;
 }
 

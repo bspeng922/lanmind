@@ -1,6 +1,8 @@
 import { scopedStorageKey } from "../utils/workspaceContext";
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTheme } from '../context/ThemeContext';
 import { StateGroup, Task, Project, WorkItemState } from '../types';
 import { formatRecurrenceLabel } from '../utils/recurrence';
 import { formatTaskDueDate } from '../utils/taskDateTime';
@@ -89,8 +91,11 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
   currentUserId,
 }) => {
   const { locale } = useLocale();
+  const { currentTheme } = useTheme();
   const today = useTaskToday();
   const visibleTasks = useMemo(() => layout ? filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')) : tasks, [tasks, layout, searchQuery, today, locale]);
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const userById = useMemo(() => new Map((users || []).map((u) => [u.id, u])), [users]);
   const pendingMove = useRef<{ id: string; targetColumnId: string } | null>(null);
   const [hiddenNotice, setHiddenNotice] = useState(false);
   /**
@@ -150,33 +155,63 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
   };
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [moveMenuTaskId, setMoveMenuTaskId] = useState<string | null>(null);
+  const [moveMenu, setMoveMenu] = useState<{
+    task: Task;
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
 
-  // 点击外部空白区域或按 Escape 键自动关闭看板快速移动菜单
+  const openMoveMenu = (event: React.MouseEvent<HTMLButtonElement>, task: Task) => {
+    event.stopPropagation();
+    if (!canEditTask(task)) return;
+    if (moveMenu?.task.id === task.id) {
+      setMoveMenu(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const menuWidth = 156;
+    const menuHeight = Math.min(260, Math.max(80, columns.length * 34 + 16));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    const top = openUp
+      ? Math.max(8, rect.top - menuHeight - 4)
+      : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 4);
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+    setMoveMenu({ task, top, left, openUp });
+  };
+
   useEffect(() => {
-    if (!moveMenuTaskId) return;
+    if (!moveMenu) return;
+    const taskId = moveMenu.task.id;
     const handleOutside = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
-      const isInsideMenu = target.closest(`[data-kanban-move-menu="${moveMenuTaskId}"]`);
-      const isMenuButton = target.closest(`[data-kanban-move-btn="${moveMenuTaskId}"]`);
+      const isInsideMenu = target.closest(`[data-kanban-move-menu="${taskId}"]`);
+      const isMenuButton = target.closest(`[data-kanban-move-btn="${taskId}"]`);
       if (!isInsideMenu && !isMenuButton) {
-        setMoveMenuTaskId(null);
+        setMoveMenu(null);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        setMoveMenuTaskId(null);
+        setMoveMenu(null);
       }
     };
+    const handleViewportChange = () => setMoveMenu(null);
     document.addEventListener('pointerdown', handleOutside, true);
     document.addEventListener('keydown', handleEscape);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
     return () => {
       document.removeEventListener('pointerdown', handleOutside, true);
       document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
     };
-  }, [moveMenuTaskId]);
+  }, [moveMenu]);
 
   const didDragRef = useRef(false);
   const pointerDragRef = useRef<{
@@ -254,7 +289,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
       {/* Kanban Header — omit redundant sub-header inside project view where ProjectToolbar is shown */}
       {scope === 'task' && (
         <div className="bg-surface border-b border-edge px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
-          <h2 className="text-sm font-semibold text-main flex items-center gap-2">
+          <h2 className="min-w-0 text-sm font-semibold text-main flex flex-wrap items-center gap-2">
             {tr("tasks:kanbanView.kanbanBoard")}
             <span className="text-xs font-normal text-quiet">{tr("tasks:kanbanView.dragTasksBetweenStatusColumns")}</span>
           </h2>
@@ -278,7 +313,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
               data-kanban-column={col.id}
               data-kanban-status={col.group === 'started' ? 'in_progress' : col.group === 'unstarted' ? 'todo' : col.group === 'cancelled' ? 'abandoned' : col.group}
               style={{ '--kanban-column-color': colColor } as React.CSSProperties}
-              className={`border border-edge rounded-xl bg-surface/85 p-2.5 flex min-h-0 min-w-0 flex-col transition-all ${
+              className={`border border-edge rounded-xl bg-surface/85 p-2.5 flex min-h-0 min-w-0 flex-col transition-colors ${
                 dropTarget === col.id && draggedTaskId ? 'ring-2 ring-accent/70 border-accent/50' : ''
               }`}
             >
@@ -305,8 +340,8 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
               {/* Kanban Task Cards */}
               <div className="flex-1 min-h-0 min-w-0 space-y-2 overflow-y-auto pr-0.5">
                 {colTasks.map((task) => {
-                  const project = projects.find((p) => p.id === task.projectId);
-                  const assignee = users?.find((u) => u.id === task.assigneeId);
+                  const project = task.projectId ? projectById.get(task.projectId) : undefined;
+                  const assignee = task.assigneeId ? userById.get(task.assigneeId) : undefined;
                   const taskGroup = resolveTaskGroup(task, states);
                   const isOverdue = Boolean(
                     task.dueDate &&
@@ -330,7 +365,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                       onClick={() => {
                         if (!didDragRef.current) onOpenEditTask(task);
                       }}
-                      className={`group theme-glow-card relative ${canEditTask(task) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'} flex flex-col justify-between gap-2.5 rounded-lg border border-edge bg-card p-3 text-left shadow-soft transition-all hover:border-edge-strong hover:shadow-panel ${
+                      className={`group theme-glow-card relative ${canEditTask(task) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'} flex flex-col justify-between gap-2.5 rounded-lg border border-edge bg-card p-3 text-left shadow-soft transition-[border-color,box-shadow,opacity,transform] hover:border-edge-strong hover:shadow-panel ${
                         draggedTaskId === task.id ? 'opacity-50 scale-[0.98]' : ''
                       }`}
                     >
@@ -350,49 +385,15 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                           type="button"
                           data-kanban-move-btn={task.id}
                           onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (!canEditTask(task)) return;
-                            setMoveMenuTaskId((current) => current === task.id ? null : task.id);
-                          }}
+                          onClick={(event) => openMoveMenu(event, task)}
                           disabled={!canEditTask(task)}
-                          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-quiet opacity-70 group-hover:opacity-100 transition-all hover:bg-hover hover:text-main disabled:cursor-not-allowed disabled:opacity-30"
+                          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-quiet opacity-70 group-hover:opacity-100 transition-opacity hover:bg-hover hover:text-main disabled:cursor-not-allowed disabled:opacity-30"
                           title={tr("tasks:kanbanView.moveTaskToAnotherStatus")}
                           aria-label={tr("tasks:kanbanView.moveTask", { value0: task.title })}
                         >
                           <MoveRight className="h-3.5 w-3.5" />
                         </button>
                       </div>
-
-                      {moveMenuTaskId === task.id && (
-                        <div
-                          role="menu"
-                          data-kanban-move-menu={task.id}
-                          aria-label={tr("tasks:kanbanView.moveTaskToAnotherStatus")}
-                          className="absolute right-2 top-9 z-30 min-w-36 rounded-xl border border-edge bg-elevated p-1.5 shadow-popover animate-in fade-in zoom-in-95 duration-100 select-none"
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {columns
-                            .filter((targetColumn) => targetColumn.id !== columnForTask(task)?.id)
-                            .map((targetColumn) => (
-                              <button
-                                key={targetColumn.id}
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  if (!canEditTask(task)) return;
-                                  moveTask(task.id, targetColumn.id);
-                                  setMoveMenuTaskId(null);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-main bg-transparent transition-colors hover:bg-hover hover:text-main focus:bg-hover focus:outline-none"
-                              >
-                                <targetColumn.icon className="h-3.5 w-3.5 text-sub" />
-                                <span>{targetColumn.title}</span>
-                              </button>
-                            ))}
-                        </div>
-                      )}
 
                       {/* Title */}
                       <span className="text-[13px] font-semibold leading-snug text-main group-hover:text-accent-text transition-colors line-clamp-2">
@@ -406,7 +407,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                           {primaryTag && <LabelPill label={primaryTag} size="xs" />}
                           {task.dueDate && (
                             <span
-                              className={`flex items-center gap-1 font-mono tabular-nums text-[11px] ${
+                              className={`flex shrink-0 items-center gap-1 whitespace-nowrap font-mono tabular-nums text-[11px] ${
                                 isOverdue ? 'text-danger font-semibold' : 'text-quiet'
                               }`}
                             >
@@ -443,6 +444,46 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
           );
         })}
       </div>
+      {moveMenu && createPortal(
+        <div
+          role="menu"
+          data-theme={currentTheme.id}
+          data-kanban-move-menu={moveMenu.task.id}
+          aria-label={tr("tasks:kanbanView.moveTaskToAnotherStatus")}
+          style={{
+            position: 'fixed',
+            top: moveMenu.top,
+            left: moveMenu.left,
+            zIndex: 9999,
+            transition: 'none',
+          }}
+          className={`min-w-36 rounded-xl border border-edge bg-elevated p-1.5 shadow-popover motion-safe:animate-in fade-in zoom-in-95 duration-100 select-none ${
+            moveMenu.openUp ? 'origin-bottom-right' : 'origin-top-right'
+          }`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {columns
+            .filter((targetColumn) => targetColumn.id !== columnForTask(moveMenu.task)?.id)
+            .map((targetColumn) => (
+              <button
+                key={targetColumn.id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  if (!canEditTask(moveMenu.task)) return;
+                  moveTask(moveMenu.task.id, targetColumn.id);
+                  setMoveMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-main bg-transparent transition-colors hover:bg-hover hover:text-main focus:bg-hover focus:outline-none"
+              >
+                <targetColumn.icon className="h-3.5 w-3.5 text-sub" />
+                <span>{targetColumn.title}</span>
+              </button>
+            ))}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 };

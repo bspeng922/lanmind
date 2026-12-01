@@ -1,4 +1,4 @@
-@layer theme, base, utilities, components, theme-variants;
+@layer theme, base, components, utilities, theme-variants;
 @layer components {
 .task-recycle-view { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; color:var(--text-main); background:var(--bg-canvas); }
 .recycle-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 24px 12px; }
@@ -71,7 +71,7 @@
 }
 @media (max-width:600px) {
   [data-task-recycle] .app-shell-body > aside { display:none; }
-  [data-task-recycle] .app-shell > header div:has(> h1) { display:none; }
+  [data-task-recycle] .app-shell > div > header div:has(> h1) { display:none; }
   .recycle-heading { padding:16px 14px 12px; }
   .recycle-toolbar { padding:0 14px 12px; }
   .recycle-list { padding:0 12px 112px; }

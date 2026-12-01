@@ -28,8 +28,9 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback, lazy, Suspense } from 'react';
-import { AlertCircle, Check, MessageSquare } from 'lucide-react';
+import { AlertCircle, Check } from 'lucide-react';
 import { tr } from '../../i18n';
+import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import type { User } from '../../types';
 import type { WikiDocument, WikiProjectOption, WikiRevision } from './wikiTypes';
 import type { WikiMarkdownEditorHandle, WikiPolishTarget } from './WikiMarkdownEditor';
@@ -156,8 +157,6 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     sessionEditorMode = next;
     setMode(next);
   }, []);
-
-  const [isOutlineOpen, setIsOutlineOpen] = useState(false);
 
   const titleDraftRef = useRef(titleDraft);
   titleDraftRef.current = titleDraft;
@@ -333,6 +332,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   // 快捷键 Ctrl+S / Cmd+S 立即发布保存
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isComposingKeyboardEvent(e)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         handlePublish();
@@ -497,6 +497,11 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           {/* 顶部文字编辑按钮区（置于最上方：在图标和标签上面） */}
           <div
             id="wiki-toolbar-slot"
+            onMouseDown={(event) => {
+              if (event.target instanceof Element && event.target.closest('button')) {
+                event.preventDefault();
+              }
+            }}
             className="wiki-toolbar-slot sticky top-0 z-20 -mt-2 mb-4 bg-canvas/80 backdrop-blur-md pt-1 pb-1 transition-all"
           />
 
@@ -513,53 +518,15 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       </div>
 
       {!(historyModalOpen || shareModalOpen || !!polish) && (
-        <WikiComments
-          docId={doc.id}
-          currentUser={currentUser}
-          workspaceId={workspaceId}
-          suspended={historyModalOpen || shareModalOpen || !!polish || isOutlineOpen}
-          renderTrigger={({ ref, isOpen, count, onClick }) => (
-            <WikiOutlineNavigator
-              canvasRef={canvasRef}
-              content={contentDraft}
-              isCommentsOpen={isOpen}
-              onOutlineOpenChange={setIsOutlineOpen}
-              commentsTrigger={
-                <button
-                  ref={ref}
-                  type="button"
-                  aria-label={tr('wiki:comments.title')}
-                  aria-expanded={isOpen}
-                  aria-haspopup="dialog"
-                  title={
-                    count > 0
-                      ? `${tr('wiki:comments.title')} (${count})`
-                      : tr('wiki:comments.title')
-                  }
-                  onClick={onClick}
-                  className={`relative flex h-7 w-7 items-center justify-center rounded-full transition-all active:scale-95 ${
-                    isOpen
-                      ? 'bg-accent text-white shadow-xs'
-                      : 'hover:bg-hover hover:text-main text-sub'
-                  }`}
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  {count > 0 && (
-                    <span
-                      className={`absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[8.5px] font-bold leading-none shadow-2xs ${
-                        isOpen
-                          ? 'bg-surface text-accent border border-edge'
-                          : 'bg-accent text-white'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              }
-            />
-          )}
-        />
+        <>
+          <WikiOutlineNavigator canvasRef={canvasRef} content={contentDraft} />
+          <WikiComments
+            docId={doc.id}
+            currentUser={currentUser}
+            workspaceId={workspaceId}
+            suspended={historyModalOpen || shareModalOpen || !!polish}
+          />
+        </>
       )}
 
       {/* 底栏状态栏 */}

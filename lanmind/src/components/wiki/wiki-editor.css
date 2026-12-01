@@ -53,10 +53,10 @@
   padding: 0 1px !important;
 }
 
-/* 工具栏按钮：精致微交互、圆角与悬浮动效 */
-.vditor-toolbar button,
-.wiki-toolbar-slot .vditor-toolbar button,
-.wiki-markdown-editor .vditor-toolbar button {
+/* 工具栏按钮：仅作用于一级工具条按钮，避免误覆盖弹出菜单 */
+.vditor-toolbar .vditor-toolbar__item > button,
+.wiki-toolbar-slot .vditor-toolbar .vditor-toolbar__item > button,
+.wiki-markdown-editor .vditor-toolbar .vditor-toolbar__item > button {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -71,16 +71,17 @@
   transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
-.vditor-toolbar button:hover:not(:disabled),
-.wiki-toolbar-slot .vditor-toolbar button:hover:not(:disabled),
-.wiki-markdown-editor .vditor-toolbar button:hover:not(:disabled) {
+.vditor-toolbar .vditor-toolbar__item > button:hover:not(:disabled),
+.wiki-toolbar-slot .vditor-toolbar .vditor-toolbar__item > button:hover:not(:disabled),
+.wiki-markdown-editor .vditor-toolbar .vditor-toolbar__item > button:hover:not(:disabled) {
   background: var(--bg-hover) !important;
   color: var(--text-main) !important;
 }
 
-.vditor-toolbar button:active:not(:disabled),
-.wiki-toolbar-slot .vditor-toolbar button:active:not(:disabled),
-.wiki-markdown-editor .vditor-toolbar button:active:not(:disabled) {
+.vditor-toolbar .vditor-toolbar__item > button:active:not(:disabled),
+.wiki-toolbar-slot .vditor-toolbar .vditor-toolbar__item > button:active:not(:disabled),
+.wiki-markdown-editor .vditor-toolbar .vditor-toolbar__item > button:active:not(:disabled),
+.wiki-toolbar-slot .vditor-toolbar .vditor-toolbar__item > button.vditor-menu--current {
   transform: translateY(0.5px) !important;
   background: color-mix(in srgb, var(--accent) 15%, transparent) !important;
   color: var(--accent) !important;
@@ -122,7 +123,36 @@
 .wiki-markdown-editor .vditor-ir { overflow: visible; }
 .wiki-markdown-editor .vditor-reset,
 .wiki-markdown-editor .vditor-sv { padding: 20px 0 48px !important; color: var(--text-main); background: transparent; font-size: 0.9375rem; line-height: 1.8; min-height: 320px; }
-.wiki-markdown-editor .vditor-reset { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background-color: transparent !important; color: var(--text-main); }
+.wiki-markdown-editor .vditor-reset {
+  font-family: var(--font-sans);
+  font-synthesis: weight style !important;
+  background-color: transparent !important;
+  color: var(--text-main);
+}
+.wiki-markdown-editor .vditor-reset strong,
+.wiki-markdown-editor .vditor-reset b { font-weight: 700 !important; }
+.wiki-markdown-editor .vditor-reset em,
+.wiki-markdown-editor .vditor-reset i { font-style: italic !important; }
+.wiki-markdown-editor .vditor-reset s,
+.wiki-markdown-editor .vditor-reset del,
+.wiki-markdown-editor .vditor-reset strike { text-decoration: line-through !important; }
+.wiki-markdown-editor .vditor-reset u { text-decoration: underline !important; text-underline-offset: 3px; }
+.wiki-markdown-editor .vditor-reset ol {
+  list-style-type: decimal !important;
+  padding-left: 2em !important;
+}
+.wiki-markdown-editor .vditor-reset ol ol { list-style-type: lower-alpha !important; }
+.wiki-markdown-editor .vditor-reset ol ol ol { list-style-type: lower-roman !important; }
+.wiki-markdown-editor .vditor-reset ul {
+  list-style-type: disc !important;
+  padding-left: 2em !important;
+}
+.wiki-markdown-editor .vditor-reset ul ul { list-style-type: circle !important; }
+.wiki-markdown-editor .vditor-reset ul ul ul { list-style-type: square !important; }
+.wiki-markdown-editor .vditor-reset li::marker {
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
 .wiki-markdown-editor .vditor-sv { overflow: hidden; resize: none; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .wiki-markdown-editor .vditor-reset h1,
 .wiki-markdown-editor .vditor-reset h2 { border-color: var(--border-edge); }

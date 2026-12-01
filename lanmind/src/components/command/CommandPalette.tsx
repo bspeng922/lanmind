@@ -1,16 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Bot, CheckSquare2, Command, MessageSquare, Plus, Search, Settings, X } from 'lucide-react';
+import { ArrowRight, Command, Search, X } from 'lucide-react';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { isMacOS } from '../../utils/platform';
 import { tr, useLocale } from '../../i18n';
-
-export interface CommandItem {
-  id: string;
-  label: string;
-  hint?: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onSelect: () => void;
-}
+import { defaultCommandIcons, type CommandItem } from './commandTypes';
+export { defaultCommandIcons, type CommandItem };
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -153,5 +147,3 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     </div>
   );
 };
-
-export const defaultCommandIcons = { work: CheckSquare2, ai: Bot, chat: MessageSquare, settings: Settings, add: Plus };

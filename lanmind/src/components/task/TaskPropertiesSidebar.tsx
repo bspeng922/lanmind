@@ -124,7 +124,7 @@ export const TaskPropertiesSidebar: React.FC<TaskPropertiesSidebarProps> = (prop
                   onClick={() => toggleWeekday(day)}
                   className={`flex h-6 w-6 items-center justify-center rounded text-xs font-medium transition-colors ${
                     active
-                      ? 'bg-accent text-white shadow-2xs'
+                      ? 'bg-accent text-on-accent shadow-2xs'
                       : 'border border-edge bg-surface text-sub hover:bg-hover hover:text-main'
                   }`}
                   title={tr(fullKey)}

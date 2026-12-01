@@ -9,24 +9,24 @@ import { LanMindLogo } from './components/LanMindLogo';
 import { ApiService } from './services/api';
 import { Project, Task, User } from './types';
 import { ListView } from './components/ListView';
-import { TaskModal } from './components/TaskModal';
 import { TaskCreateButton } from './components/TaskCreateButton';
-import { TaskInfoModal } from './components/TaskInfoModal';
-import { TaskActivityModal } from './components/TaskActivityModal';
 import { PROJECT_VIEWS, TaskLayoutPanel } from './components/TaskLayoutPanel';
 import { countTaskLayoutSettings, filterTasksByLayout, useTaskLayout, useTaskToday, parseGroupFilterValue } from './utils/taskLayout';
 import { canWriteTask } from './utils/taskPermissions';
 import { taskIdFromLink } from './utils/taskLinks';
 import { buildTaskDuplicate } from './utils/taskDuplicate';
-import { KanbanView } from './components/KanbanView';
-import { TimelineView } from './components/TimelineView';
 import { NetworkLogin } from './components/NetworkLogin';
 import { aiConversationIdFromLink } from './components/ai/aiLinks';
 import { wikiIdFromLink } from './components/wiki/wikiLinks';
 import { useTaskDeletion } from './hooks/useTaskDeletion';
 import { isCompleted, GROUP_TO_LEGACY_STATUS } from './utils/workItemState';
-import { TaskRecycleBin } from './components/TaskRecycleBin';
 
+const TaskModal = React.lazy(() => import('./components/TaskModal').then(({ TaskModal }) => ({ default: TaskModal })));
+const TaskInfoModal = React.lazy(() => import('./components/TaskInfoModal').then(({ TaskInfoModal }) => ({ default: TaskInfoModal })));
+const TaskActivityModal = React.lazy(() => import('./components/TaskActivityModal').then(({ TaskActivityModal }) => ({ default: TaskActivityModal })));
+const KanbanView = React.lazy(() => import('./components/KanbanView').then(({ KanbanView }) => ({ default: KanbanView })));
+const TimelineView = React.lazy(() => import('./components/TimelineView').then(({ TimelineView }) => ({ default: TimelineView })));
+const TaskRecycleBin = React.lazy(() => import('./components/TaskRecycleBin').then(({ TaskRecycleBin }) => ({ default: TaskRecycleBin })));
 const CalendarView = React.lazy(() => import('./components/CalendarView').then(({ CalendarView }) => ({ default: CalendarView })));
 const WikiPublicView = React.lazy(() => import('./components/wiki/WikiPublicView').then(({ WikiPublicView }) => ({ default: WikiPublicView })));
 const AIPublicView = React.lazy(() => import('./components/ai/AIPublicView').then(({ AIPublicView }) => ({ default: AIPublicView })));
@@ -400,9 +400,9 @@ export const NetworkApp: React.FC = () => {
             {projectPanel && <TaskLayoutPanel id={panelId} tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} mode={projectPanel} scope="project" projects={projects} users={users} currentUserId={currentUser.id} projectId={projectId} />}
           </div>
         </header>}
-        {view === 'task_recycle' ? <TaskRecycleBin key={`${currentUser.id}:${taskRecycleProject}`} currentUser={currentUser} users={users} projects={projects} initialProjectId={taskRecycleProject} readOnly={readOnly} onChanged={refresh} /> : selectedProject && layout.view === 'kanban' ? <div className="flex min-h-0 flex-1"><KanbanView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} users={users} currentUserId={currentUser.id} projects={projects} readOnly={readOnly} canEditTask={writable} onOpenEditTask={open} onUpdateTaskState={(id, stateId) => { const group=(parseGroupFilterValue(stateId) || 'unstarted'); void update(id, { stateId: null, stateGroup: group, status: GROUP_TO_LEGACY_STATUS[group] }); }} onOpenCreateTaskWithState={(stateId) => create(undefined, GROUP_TO_LEGACY_STATUS[parseGroupFilterValue(stateId) || 'unstarted'])} /></div>
+        {view === 'task_recycle' ? <React.Suspense fallback={loadingView}><TaskRecycleBin key={`${currentUser.id}:${taskRecycleProject}`} currentUser={currentUser} users={users} projects={projects} initialProjectId={taskRecycleProject} readOnly={readOnly} onChanged={refresh} /></React.Suspense> : selectedProject && layout.view === 'kanban' ? <div className="flex min-h-0 flex-1"><React.Suspense fallback={loadingView}><KanbanView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} users={users} currentUserId={currentUser.id} projects={projects} readOnly={readOnly} canEditTask={writable} onOpenEditTask={open} onUpdateTaskState={(id, stateId) => { const group=(parseGroupFilterValue(stateId) || 'unstarted'); void update(id, { stateId: null, stateGroup: group, status: GROUP_TO_LEGACY_STATUS[group] }); }} onOpenCreateTaskWithState={(stateId) => create(undefined, GROUP_TO_LEGACY_STATUS[parseGroupFilterValue(stateId) || 'unstarted'])} /></React.Suspense></div>
           : selectedProject && layout.view === 'calendar' ? <div className="flex min-h-0 flex-1"><React.Suspense fallback={loadingView}><CalendarView compact tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} users={users} currentUserId={currentUser.id} projects={projects} readOnly={readOnly} canEditTask={writable} onOpenEditTask={open} onUpdateTask={(id, updates) => void update(id, updates)} onOpenCreateTaskWithDate={(date) => create(date)} /></React.Suspense></div>
-            : selectedProject && layout.view === 'timeline' ? <TimelineView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} currentUserId={currentUser.id} projects={projects} users={users} canEditTask={() => true} onOpenEditTask={open} />
+            : selectedProject && layout.view === 'timeline' ? <React.Suspense fallback={loadingView}><TimelineView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} currentUserId={currentUser.id} projects={projects} users={users} canEditTask={() => true} onOpenEditTask={open} /></React.Suspense>
               : <ListView tasks={baseTasks} allTasks={tasks} projects={projects} users={users} currentUser={currentUser} readOnly={readOnly} onUpdateTask={(id, updates) => void update(id, updates)} onDeleteTask={remove} onOpenCreateTask={() => create()} onOpenEditTask={open} searchQuery={query} selectedProjectId={projectId} projectLayout={projectId ? layout : undefined} onLayoutChange={updateLayout} viewTitle={view === 'today' ? tr("network:networkApp.todaySSchedule") : view === 'upcoming' ? tr("network:networkApp.upcomingMilestones") : tr("network:networkApp.allTasks")} onOpenTaskActivity={setActivity} onDuplicateTask={async (task) => {
                 const copy = buildTaskDuplicate(task, tasks, currentUser.id);
                 try { await ApiService.saveTaskWithChildren(null, copy.task, copy.childTasks, [], currentUser.id); await refresh(); } catch (reason) { setError(String(reason)); }
@@ -410,8 +410,9 @@ export const NetworkApp: React.FC = () => {
       </main>
     </div>
     {taskDeleteConfirmation}
+    {Boolean(edit) && <React.Suspense fallback={null}>
     <TaskModal
-      isOpen={Boolean(edit)}
+      isOpen={true}
       onClose={() => setEdit(null)}
       taskToEdit={edit?.task}
       tasks={tasks}
@@ -442,7 +443,8 @@ export const NetworkApp: React.FC = () => {
         if (edit?.task) localStorage.removeItem(scopedStorageKey(`lanmind_task_attachments:${edit.task.id}`));
       }}
     />
-    {infoId && <TaskInfoModal currentUserId={currentUser.id} task={tasks.find((task) => task.id === infoId) || null} tasks={tasks} projects={projects} users={users} canEdit={Boolean(tasks.find((task) => task.id === infoId && writable(task)))} onClose={() => setInfoId(null)} onOpen={(task) => setInfoId(task.id)} onEdit={(task) => { setInfoId(null); setEdit({ task }); }} />}
-    {activity && <TaskActivityModal task={activity} currentUser={currentUser} users={users} onClose={() => setActivity(null)} />}
+    </React.Suspense>}
+    {infoId && <React.Suspense fallback={null}><TaskInfoModal currentUserId={currentUser.id} task={tasks.find((task) => task.id === infoId) || null} tasks={tasks} projects={projects} users={users} canEdit={Boolean(tasks.find((task) => task.id === infoId && writable(task)))} onClose={() => setInfoId(null)} onOpen={(task) => setInfoId(task.id)} onEdit={(task) => { setInfoId(null); setEdit({ task }); }} /></React.Suspense>}
+    {activity && <React.Suspense fallback={null}><TaskActivityModal task={activity} currentUser={currentUser} users={users} onClose={() => setActivity(null)} /></React.Suspense>}
   </div>;
 };

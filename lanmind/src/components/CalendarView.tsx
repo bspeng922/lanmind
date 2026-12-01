@@ -344,54 +344,62 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           showLunar={true}
         />
       ) : (
-        <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-          {/* Day Headers */}
-          <div className="flex h-11 w-full shrink-0 items-center border-b border-edge bg-surface select-none">
-            <div className="w-14 shrink-0 border-r border-edge" />
-            <div className="flex flex-1 min-w-0">
-              {visibleDays.map((d) => (
-                <div
-                  key={d.dateStr}
-                  className="flex flex-1 min-w-0 items-center justify-center gap-1.5 border-r border-edge/60 last:border-r-0"
-                >
-                  <span className="text-xs text-sub font-medium">{d.dayName}</span>
-                  <span
-                    className={`text-xs font-bold size-6 rounded-full flex items-center justify-center ${
-                      d.isToday ? 'bg-accent text-on-accent' : 'text-main'
-                    }`}
+        <div className="flex flex-1 min-h-0 flex-col overflow-x-auto overflow-y-hidden">
+          <div
+            className="flex flex-1 min-h-0 flex-col"
+            style={{ minWidth: visibleDays.length > 1 ? `${56 + visibleDays.length * 112}px` : undefined }}
+          >
+            {/* Day Headers */}
+            <div
+              className="flex h-11 w-full shrink-0 items-center border-b border-edge bg-surface select-none overflow-y-auto"
+              style={{ scrollbarGutter: 'stable' }}
+            >
+              <div className="sticky left-0 z-20 h-full w-14 shrink-0 border-r border-edge bg-surface" />
+              <div className="flex flex-1 min-w-0">
+                {visibleDays.map((d) => (
+                  <div
+                    key={d.dateStr}
+                    className="flex flex-1 min-w-0 items-center justify-center gap-1.5 border-r border-edge/60 last:border-r-0"
                   >
-                    {d.dayNum}
-                  </span>
-                </div>
-              ))}
+                    <span className="text-xs text-sub font-medium">{d.dayName}</span>
+                    <span
+                      className={`text-xs font-bold size-6 rounded-full flex items-center justify-center ${
+                        d.isToday ? 'bg-accent text-on-accent' : 'text-main'
+                      }`}
+                    >
+                      {d.dayNum}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
+
+            {/* All-Day Lane */}
+            <AllDayRow
+              days={visibleDays}
+              allDayTasksByDate={allDayTasksByDate}
+              projects={projects}
+              states={states}
+              onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
+              onCreateTask={onOpenCreateTaskWithDate}
+              unscheduledCount={undated.length}
+              showUndated={showUndated}
+              onToggleUndated={() => setShowUndated((prev) => !prev)}
+              compact={compact}
+            />
+
+            {/* 24h Time Grid */}
+            <TimeGrid
+              days={visibleDays}
+              tasks={tasks}
+              projects={projects}
+              states={states}
+              onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
+              onOpenCreateTaskWithDate={handleOpenCreateWithTime}
+              onUpdateTask={onUpdateTask}
+              canEditTask={canEditTask}
+            />
           </div>
-
-          {/* All-Day Lane */}
-          <AllDayRow
-            days={visibleDays}
-            allDayTasksByDate={allDayTasksByDate}
-            projects={projects}
-            states={states}
-            onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
-            onCreateTask={onOpenCreateTaskWithDate}
-            unscheduledCount={undated.length}
-            showUndated={showUndated}
-            onToggleUndated={() => setShowUndated((prev) => !prev)}
-            compact={compact}
-          />
-
-          {/* 24h Time Grid */}
-          <TimeGrid
-            days={visibleDays}
-            tasks={tasks}
-            projects={projects}
-            states={states}
-            onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
-            onOpenCreateTaskWithDate={handleOpenCreateWithTime}
-            onUpdateTask={onUpdateTask}
-            canEditTask={canEditTask}
-          />
         </div>
       )}
 

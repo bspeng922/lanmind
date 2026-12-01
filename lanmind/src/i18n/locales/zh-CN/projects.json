@@ -222,5 +222,7 @@
   "projectArchive.confirmTitle": "确定要归档项目「{{name}}」吗？",
   "projectArchive.confirmDescription": "归档后，该项目将从左侧导航栏的活跃项目列表中隐藏。所有历史任务与数据均完整保留，您可随时在「已归档项目」菜单中查看或恢复该项目。",
   "projectArchive.failed": "归档项目失败，请重试",
-  "projectArchive.confirmArchive": "确认归档"
+  "projectArchive.confirmArchive": "确认归档",
+  "projectArchive.readonlyBanner": "本项目已归档（处于只读归档状态）。所有历史工作项与数据完整保留。",
+  "projectToolbar.projectPeriod": "项目周期"
 }

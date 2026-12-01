@@ -1,3 +1,4 @@
+import { useTaskToday } from '../utils/taskLayout';
 import { scopedStorageKey } from "../utils/workspaceContext";
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -282,18 +283,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
     window.addEventListener('lanmind-sidebar-counts-change', update);
     return () => window.removeEventListener('lanmind-sidebar-counts-change', update);
   }, []);
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = useTaskToday();
   const archivedProjectIds = useMemo(
     () => new Set(projects.filter((p) => p.isArchived).map((p) => p.id)),
     [projects]
   );
-  const incompleteTasks = tasks.filter(
-    (task) =>
-      !task.parentTaskId &&
-      task.status !== 'completed' &&
-      task.status !== 'abandoned' &&
-      (!task.projectId || !archivedProjectIds.has(task.projectId))
+  const incompleteTasks = useMemo(
+    () =>
+      tasks.filter(
+        (task) =>
+          !task.parentTaskId &&
+          task.status !== 'completed' &&
+          task.status !== 'abandoned' &&
+          (!task.projectId || !archivedProjectIds.has(task.projectId)),
+      ),
+    [tasks, archivedProjectIds],
   );
+  const projectTaskCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const task of incompleteTasks) {
+      if (!task.projectId) continue;
+      counts.set(task.projectId, (counts.get(task.projectId) || 0) + 1);
+    }
+    return counts;
+  }, [incompleteTasks]);
   const navCount = (id: MainView) => {
     if (id === 'inbox') return incompleteTasks.length;
     if (id === 'today') return incompleteTasks.filter((task) => task.dueDate?.slice(0, 10) === todayKey || task.status === 'in_progress').length;
@@ -312,7 +325,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   return (
-    <aside className="app-sidebar sidebar-scroll-region flex-shrink-0 bg-surface border-r border-edge text-sub flex flex-col h-full select-none transition-all duration-300">
+    <aside className="app-sidebar sidebar-scroll-region flex-shrink-0 bg-surface border-r border-edge text-sub flex flex-col h-full select-none">
       {/* Navigation Sections */}
       <div className="sidebar-scroll flex-1 overflow-y-auto min-h-0 py-2 px-2 space-y-4">
         {/* Section 1: Work Items */}
@@ -347,9 +360,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }}
                   className="sidebar-nav-item flex w-full items-center justify-between px-3 py-1.5 text-xs font-medium transition-colors"
                 >
-                  <div className="flex items-center space-x-2.5">
-                    <Icon className="h-4 w-4" />
-                    <span>{nav.label}</span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{nav.label}</span>
                   </div>
                   {showTaskCounts && navCount(nav.id as MainView) > 0 && (
                     <span className="min-w-5 rounded-full bg-muted px-1.5 py-0.5 text-center text-caption font-mono tabular-nums text-sub">
@@ -414,12 +427,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         />
                         <span
                           className="h-2.5 w-2.5 flex-shrink-0 rounded-full shadow-soft"
-                          style={{ backgroundColor: p.color || '#3b82f6' }}
+                          style={{ backgroundColor: p.color || 'var(--accent)' }}
                         />
                         <span className="truncate font-medium" title={p.name}>{p.name}</span>
                       </button>
                       {showTaskCounts && (() => {
-                        const count = incompleteTasks.filter((task) => task.projectId === p.id).length;
+                        const count = projectTaskCounts.get(p.id) || 0;
                         return count > 0 ? (
                           <span className="min-w-5 rounded-full bg-muted px-1.5 py-0.5 text-center text-caption font-mono tabular-nums text-sub">
                             {count}
@@ -440,9 +453,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-xs text-quiet hover:bg-hover hover:text-main transition-colors group"
                   title={tr("common:sidebar.viewArchivedProjects")}
                 >
-                  <span className="flex items-center gap-2">
-                    <Archive className="h-3.5 w-3.5 text-quiet group-hover:text-warning transition-colors" />
-                    <span>{tr("common:sidebar.archivedProjects")}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Archive className="h-3.5 w-3.5 shrink-0 text-quiet group-hover:text-warning transition-colors" />
+                    <span className="truncate">{tr("common:sidebar.archivedProjects")}</span>
                   </span>
                   <span className="rounded-full bg-muted px-1.5 py-0.5 text-caption font-mono tabular-nums text-sub group-hover:text-warning">
                     {archivedProjects.length}
@@ -464,9 +477,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="sidebar-nav-item group flex w-full items-center justify-between px-3 py-1.5 text-xs font-medium transition-colors"
             title={tr('tasks:recycle.title')}
           >
-            <div className="flex items-center space-x-2.5">
-              <Trash2 className="h-4 w-4 transition-colors group-hover:text-danger" />
-              <span>{tr('tasks:recycle.title')}</span>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Trash2 className="h-4 w-4 shrink-0 transition-colors group-hover:text-danger" />
+              <span className="truncate">{tr('tasks:recycle.title')}</span>
             </div>
           </button>
         </div>

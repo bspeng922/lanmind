@@ -641,7 +641,10 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
 
       {/* 添加成员浮层弹窗 */}
       {showAddMemberModal && canManage && createPortal(
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in">
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in"
+          onClick={(e) => e.stopPropagation()}
+        >
           <div role="dialog" aria-modal="true" aria-label={tr('settings:workspaceSettings.addMember')} className="w-full max-w-sm rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4">
             <div className="flex items-center justify-between border-b border-edge pb-2.5">
               <h4 className="text-sm font-bold text-main flex items-center gap-2">
@@ -724,7 +727,10 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
       )}
       {/* 新建部门模态框 */}
       {createUnitModal.isOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
+          onClick={(e) => e.stopPropagation()}
+        >
           <div className="w-full max-w-md rounded-2xl border border-edge bg-surface p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-edge pb-3">
               <div className="flex items-center gap-2.5">

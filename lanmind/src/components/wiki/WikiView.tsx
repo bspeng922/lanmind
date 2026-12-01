@@ -19,7 +19,7 @@ import { getWorkspaceContext, sameWorkspace, scopedStorageKey } from "../../util
  * 落盘失败（存储被禁用）时保留内存副本，并在编辑器底栏提示。
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { tr, useLocale } from '../../i18n';
 import { WikiConfirmDialog } from './WikiConfirmDialog';
 import { WikiEmptyState } from './WikiEmptyState';
@@ -502,9 +502,10 @@ export const WikiView: React.FC<WikiViewProps> = ({
     [commitState, flushPending],
   );
 
+  const deferredQuery = useDeferredValue(query);
   const searchHits: WikiSearchHit[] = useMemo(
-    () => (query.trim() ? searchWiki(documents, query) : []),
-    [documents, query],
+    () => (deferredQuery.trim() ? searchWiki(documents, deferredQuery) : []),
+    [documents, deferredQuery],
   );
   const matchedIds = useMemo(
     () => new Set(searchHits.map((hit) => hit.document.id)),
@@ -546,9 +547,9 @@ export const WikiView: React.FC<WikiViewProps> = ({
 
         {documents.length === 0 ? (
           <WikiEmptyState onCreate={() => handleCreatePage(null)} />
-        ) : query.trim() ? (
+        ) : deferredQuery.trim() ? (
           <WikiSearchResults
-            query={query}
+            query={deferredQuery}
             hits={searchHits}
             pathOf={pathOf}
             onOpen={handleOpenFromSearch}

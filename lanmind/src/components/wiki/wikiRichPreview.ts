@@ -35,8 +35,44 @@ export function installWikiRichPreview(editor: Vditor): () => void {
     block.removeAttribute('data-wiki-rich-block');
     signatures.delete(block);
   };
+  const ensureHighlightStyle = () => {
+    if (typeof document === 'undefined' || document.getElementById('wiki-highlight-style')) return;
+    const style = document.createElement('style');
+    style.id = 'wiki-highlight-style';
+    style.textContent = '::highlight(wiki-underline){text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;color:inherit;}';
+    document.head.appendChild(style);
+  };
+
+  const updateUnderlineHighlights = () => {
+    const cssAny = typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: { set(name: string, val: unknown): void; delete(name: string): void } }) : undefined;
+    const HighlightCtor = typeof window !== 'undefined' ? (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight : undefined;
+    if (!cssAny?.highlights || !HighlightCtor) return;
+    ensureHighlightStyle();
+    const markers = Array.from(root.querySelectorAll<HTMLElement>('[data-type="html-inline"]'));
+    const ranges: Range[] = [];
+    const stack: HTMLElement[] = [];
+    for (const marker of markers) {
+      if (marker.closest('.wiki-rich-preview, .wiki-rich-source')) continue;
+      const tag = marker.textContent?.replace(/\u200b/g, '').trim().toLowerCase() || '';
+      if (tag === '<u>') {
+        stack.push(marker);
+      } else if (tag === '</u>' && stack.length > 0) {
+        const openMarker = stack.pop()!;
+        if (openMarker.parentElement === marker.parentElement) {
+          const range = document.createRange();
+          range.setStartAfter(openMarker);
+          range.setEndBefore(marker);
+          if (!range.collapsed) ranges.push(range);
+        }
+      }
+    }
+    if (ranges.length > 0) cssAny.highlights.set('wiki-underline', new HighlightCtor(...ranges));
+    else cssAny.highlights.delete('wiki-underline');
+  };
+
   const refresh = () => {
     frame = 0; if (disposed || editor.getCurrentMode() !== 'ir') return;
+    updateUnderlineHighlights();
     const selection = document.activeElement === root ? window.getSelection() : null;
     const anchor = selection?.anchorNode;
     root.querySelectorAll<HTMLElement>('[data-type="code-block"], [data-type="math-block"].vditor-ir__node, p[data-block], li[data-marker]').forEach(block => {
@@ -114,6 +150,8 @@ export function installWikiRichPreview(editor: Vditor): () => void {
   schedule();
   return () => {
     disposed = true; cancelAnimationFrame(frame); observer.disconnect(); session.dispose();
+    const cssAny = typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: { delete(name: string): void } }) : undefined;
+    cssAny?.highlights?.delete('wiki-underline');
     root.removeEventListener('click', reveal, true); root.removeEventListener('dblclick', reveal, true);
     root.removeEventListener('blur', schedule); root.removeEventListener('keyup', schedule); root.removeEventListener('mouseup', schedule);
   };

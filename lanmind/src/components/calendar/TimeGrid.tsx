@@ -299,13 +299,13 @@ export function TimeGrid({
   return (
     <div
       ref={scrollRef}
-      className="relative flex flex-1 min-h-0 w-full overflow-auto bg-canvas select-none"
+      className="relative flex flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden bg-canvas select-none"
+      style={{ scrollbarGutter: 'stable' }}
     >
       <div
         className="relative flex min-w-full flex-col"
         style={{
           height: `${24 * HOUR_HEIGHT}px`,
-          minWidth: days.length > 1 ? `${56 + days.length * 112}px` : undefined,
         }}
       >
         {/* Hour Grid Lines */}

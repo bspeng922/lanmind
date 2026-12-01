@@ -13,6 +13,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { tr, useLocale } from '../i18n';
+import { isComposingKeyboardEvent } from '../utils/keyboard';
 import {
   type Annotation,
   type FontSize,
@@ -223,7 +224,7 @@ export const ScreenshotSelection: React.FC<Props> = ({
   // Keyboard navigation & shortcuts
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (submittingRef.current) return;
+      if (submittingRef.current || isComposingKeyboardEvent(event)) return;
 
       if (event.key === 'Escape') {
         event.preventDefault();

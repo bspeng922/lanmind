@@ -13,6 +13,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock, Laptop, Search, X } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
+import { useTheme } from '../../context/ThemeContext';
 import {
   getCurrentTimeInZone,
   getDeviceTimezone,
@@ -38,6 +39,7 @@ export const WorkspaceTimezoneSelect: React.FC<WorkspaceTimezoneSelectProps> = (
   showTimePreview = true,
 }) => {
   const { locale } = useLocale();
+  const { currentTheme } = useTheme();
   const isZh = (locale || '').toLowerCase().startsWith('zh');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -261,6 +263,7 @@ export const WorkspaceTimezoneSelect: React.FC<WorkspaceTimezoneSelectProps> = (
             ref={menuRef}
             id={listboxId}
             role="listbox"
+            data-theme={currentTheme.id}
             style={{
               position: 'fixed',
               ...(menuPosition.bottom !== undefined

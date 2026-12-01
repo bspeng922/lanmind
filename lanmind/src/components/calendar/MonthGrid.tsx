@@ -92,9 +92,10 @@ export function MonthGrid({
     <div className="flex flex-1 min-h-0 flex-col bg-card/70 overflow-hidden">
       {/* Days of Week Header Bar */}
       <div
-        className={`grid shrink-0 grid-cols-7 bg-surface/80 border-b border-edge text-center text-xs font-semibold text-sub select-none ${
+        className={`grid shrink-0 grid-cols-7 overflow-y-auto bg-surface/80 border-b border-edge text-center text-xs font-semibold text-sub select-none ${
           compact ? 'py-1.5' : 'py-2'
         }`}
+        style={{ scrollbarGutter: 'stable' }}
       >
         {weekdayHeaders.map((header) => (
           <div key={header}>{header}</div>
@@ -104,7 +105,7 @@ export function MonthGrid({
       {/* 42-day matrix */}
       <div
         className="calendar-days-grid grid min-h-0 flex-1 grid-cols-7 gap-px overflow-y-auto bg-edge/40"
-        style={{ gridTemplateRows: `repeat(6, minmax(${minimumCellHeight}px, 1fr))` }}
+        style={{ gridTemplateRows: `repeat(6, minmax(${minimumCellHeight}px, 1fr))`, scrollbarGutter: 'stable' }}
       >
         {gridCells.map((cell, index) => {
           if (!cell.isCurrentMonth) {
@@ -148,7 +149,7 @@ export function MonthGrid({
                     aria-label={tr('calendar:calendarView.viewTasksFor', { value0: cell.dateStr })}
                     className={`text-xs font-bold ${
                       compact ? 'h-5 w-5' : 'h-6 w-6'
-                    } shrink-0 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                    } shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                       isToday
                         ? 'bg-accent text-on-accent shadow-sm'
                         : 'text-sub hover:bg-hover hover:text-main'
@@ -179,7 +180,7 @@ export function MonthGrid({
                   <button
                     type="button"
                     onClick={() => onOpenCreateTaskWithDate(cell.dateStr)}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 text-sub hover:text-info hover:bg-hover rounded transition-all"
+                    className="opacity-0 group-hover:opacity-100 p-0.5 text-sub hover:text-info hover:bg-hover rounded transition-[opacity,color,background-color]"
                     title={tr('calendar:calendarView.createATaskOnThisDate')}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -213,7 +214,7 @@ export function MonthGrid({
                         borderColor: style.borderColor,
                         color: style.color,
                       }}
-                      className={`flex h-5 shrink-0 items-center gap-1 overflow-hidden rounded border px-1.5 text-left text-[11px] leading-4 transition-all hover:brightness-95 active:scale-[0.99] ${
+                      className={`flex h-5 shrink-0 items-center gap-1 overflow-hidden rounded border px-1.5 text-left text-[11px] leading-4 transition-[filter,transform] hover:brightness-95 active:scale-[0.99] ${
                         completed ? 'line-through opacity-60' : ''
                       }`}
                     >

@@ -656,7 +656,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
     >
       <div className="relative flex h-[82vh] w-[1080px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题与关联项目栏 */}
-        <div className="flex items-center justify-between border-b border-edge bg-canvas/40 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-canvas/40 px-5 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/20 text-accent font-bold text-base">
               {group.avatar || '👥'}
@@ -723,9 +723,9 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
         )}
 
         {/* 主体：左右分栏布局 */}
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className="flex flex-1 flex-col md:flex-row min-h-0 overflow-hidden">
           {/* 左侧：组织架构与候选人员 */}
-          <div className="flex w-80 shrink-0 flex-col border-r border-edge bg-canvas/30 overflow-hidden">
+          <div className="flex w-full max-h-56 md:max-h-none md:w-80 shrink-0 flex-col border-b md:border-b-0 md:border-r border-edge bg-canvas/30 overflow-hidden">
             {/* 1. 顶部候选人与部门搜索框 */}
             <div className="border-b border-edge p-2.5 bg-surface/50">
               <div className="relative">

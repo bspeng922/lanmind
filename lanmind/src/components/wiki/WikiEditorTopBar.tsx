@@ -275,7 +275,7 @@ export const WikiEditorTopBar: React.FC<WikiEditorTopBarProps> = ({
       {/* 右侧：关联项目、保存发布、视图模式与更多菜单 */}
       <div className="wiki-topbar-actions flex shrink-0 items-center gap-2">
         {/* 关联项目 */}
-        <div className="w-40 hidden md:block">
+        <div className="w-28 sm:w-40 shrink-0">
           <ThemeSelect
             portal
             disabled={doc.isLocked}
@@ -371,7 +371,7 @@ export const WikiEditorTopBar: React.FC<WikiEditorTopBarProps> = ({
                   transition: 'none',
                   boxShadow: 'var(--popover-shadow)',
                 }}
-                className={`overflow-y-auto rounded-xl border border-edge bg-card p-1 shadow-popover shadow-2xl animate-in fade-in duration-100 divide-y divide-edge/60 scrollbar-thin ${
+                className={`overflow-y-auto rounded-xl border border-edge bg-card p-1 shadow-popover shadow-2xl divide-y divide-edge/60 scrollbar-thin ${
                   menuPos.placement === 'top' ? 'origin-bottom-right' : 'origin-top-right'
                 }`}
               >

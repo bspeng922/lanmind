@@ -1,5 +1,5 @@
 import { tr, useLocale } from "../i18n";
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { X, Search, Send, User as UserIcon, Users, Check } from 'lucide-react';
 import { LanChatMessage, LanChatGroup, User } from '../types';
 
@@ -52,6 +52,19 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
     return groups.filter((g) => g.name.toLowerCase().includes(q));
   }, [groups, searchQuery]);
 
+  useEffect(() => {
+    if (!isOpen || !message) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSending) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, message, isSending, onClose]);
+
   if (!isOpen || !message) return null;
 
   const handleConfirmForward = async () => {
@@ -70,7 +83,10 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="w-full max-w-md overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-edge/80 px-4 py-3">

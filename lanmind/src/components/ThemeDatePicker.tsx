@@ -75,8 +75,10 @@ export const ThemeDatePicker: React.FC<ThemeDatePickerProps> = ({
   }, []);
 
   const parsedValue = parseYMD(value);
-  const today = new Date();
-  const todayStr = formatYMD(today);
+  const { today, todayStr } = useMemo(() => {
+    const now = new Date();
+    return { today: now, todayStr: formatYMD(now) };
+  }, [isOpen, value]);
 
   // Month and year currently being viewed in calendar
   const [viewYear, setViewYear] = useState(() => parsedValue?.year ?? today.getFullYear());

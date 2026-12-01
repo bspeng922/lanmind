@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '../utils/motion';
 import { localizeMessage } from '../i18n/messages';
 import { currentLocale } from "../i18n/core";
 import { tr, useLocale } from "../i18n";
@@ -31,7 +32,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({ comments = [], users
     const node = commentRefs.current.get(id);
     if (!node) return;
     node.focus({ preventScroll: true });
-    node.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    node.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() });
   };
   const quoteContent = (quote: TaskCommentQuote) => <><span className="flex items-center gap-1.5 text-meta font-semibold text-sub"><Quote className="h-3 w-3 shrink-0" />{authorName(quote.authorId)}</span><span className="task-comment-quote-excerpt">{quote.content.replace(/\s+/g, ' ').slice(0, 240)}</span></>;
   const submit = async () => {

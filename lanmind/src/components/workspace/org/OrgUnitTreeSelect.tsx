@@ -242,6 +242,33 @@ export const OrgUnitTreeSelect: React.FC<OrgUnitTreeSelectProps> = ({
     triggerRef.current?.focus();
   };
 
+  // 搜索匹配索引：O(N) 自底向上传播匹配祖先节点
+  const matchedUnitIds = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return null;
+    const matched = new Set<string>();
+    const visited = new Set<string>();
+    const visit = (parentId: string | null): boolean => {
+      const childList = childrenMap.get(parentId) || [];
+      let anyMatched = false;
+      for (const unit of childList) {
+        if (visited.has(unit.id)) continue;
+        visited.add(unit.id);
+        const path = unitPathMap.get(unit.id) || unit.name;
+        const selfMatches =
+          unit.name.toLowerCase().includes(query) || path.toLowerCase().includes(query);
+        const childMatches = visit(unit.id);
+        if (selfMatches || childMatches) {
+          matched.add(unit.id);
+          anyMatched = true;
+        }
+      }
+      return anyMatched;
+    };
+    visit(null);
+    return matched;
+  }, [search, childrenMap, unitPathMap]);
+
   // 递归渲染树节点
   const renderTreeNodes = (parentId: string | null, depth: number): React.ReactNode => {
     const childList = childrenMap.get(parentId) || [];
@@ -250,27 +277,14 @@ export const OrgUnitTreeSelect: React.FC<OrgUnitTreeSelectProps> = ({
     const query = search.trim().toLowerCase();
 
     return childList.map((unit) => {
+      if (matchedUnitIds && !matchedUnitIds.has(unit.id)) {
+        return null;
+      }
+
       const hasChildren = parentUnitIds.has(unit.id);
       const isCollapsed = collapsedIds.has(unit.id);
       const isSelected = value === unit.id;
       const path = unitPathMap.get(unit.id) || unit.name;
-
-      // 搜索过滤匹配检查
-      const matchesSelf = !query || unit.name.toLowerCase().includes(query) || path.toLowerCase().includes(query);
-      // 检查子树是否有匹配
-      const checkDescendantsMatch = (id: string): boolean => {
-        const sub = childrenMap.get(id) || [];
-        return sub.some(
-          (c) =>
-            c.name.toLowerCase().includes(query) ||
-            checkDescendantsMatch(c.id)
-        );
-      };
-      const matchesSubtree = query ? checkDescendantsMatch(unit.id) : true;
-
-      if (query && !matchesSelf && !matchesSubtree) {
-        return null;
-      }
 
       return (
         <div key={unit.id} className="space-y-0.5">

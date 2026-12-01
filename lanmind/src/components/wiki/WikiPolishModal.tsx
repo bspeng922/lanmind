@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { Check, Copy, Loader2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
+import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { useTheme } from '../../context/ThemeContext';
 import { getWorkspaceContext, sameWorkspace, scopedStorageKey, type WorkspaceContext } from '../../utils/workspaceContext';
 import { aiError, parseModelKey, type Catalog } from '../ai/aiClient';
@@ -102,6 +103,7 @@ export function WikiPolishModal({ documentId, title, target, scope, onClose, onA
   useEffect(() => {
     if (settingsOpen) return;
     const keydown = (event: KeyboardEvent) => {
+      if (isComposingKeyboardEvent(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
       if (event.key === 'Escape') {
         // A model popup owns the first Escape; it closes at document bubble phase.

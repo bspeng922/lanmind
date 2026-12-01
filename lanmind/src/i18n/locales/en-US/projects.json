@@ -222,5 +222,7 @@
   "projectArchive.confirmTitle": "Are you sure you want to archive project \"{{name}}\"?",
   "projectArchive.confirmDescription": "Once archived, this project will be hidden from active projects in the sidebar. All historical tasks and data are preserved, and you can view or restore it anytime from \"Archived Projects\".",
   "projectArchive.failed": "Failed to archive project, please try again",
-  "projectArchive.confirmArchive": "Archive"
+  "projectArchive.confirmArchive": "Archive",
+  "projectArchive.readonlyBanner": "This project is archived and read-only. All historical work items and data remain intact.",
+  "projectToolbar.projectPeriod": "Project period"
 }

@@ -549,7 +549,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   >
                     <span className="flex flex-shrink-0 items-center gap-1">
                       {[template.primaryColor, template.accentColor, template.backgroundColor].map((color) => (
-                        <span key={color} className="h-3 w-3 border border-white/15" style={{ backgroundColor: color }} />
+                        <span key={color} className="h-3 w-3 border border-edge" style={{ backgroundColor: color }} />
                       ))}
                     </span>
                     <span className="min-w-0 flex-1 break-words text-xs text-sub">{BUILTIN_PPT_TEMPLATES.find((builtin) => builtin.id === template.id)?.name || template.name}</span>
@@ -572,30 +572,18 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
             </div>
           )}
 
-          {reportError && (
-            <div className="flex items-start gap-2 border-l-2 border-rose-500 bg-danger/10 p-2.5 text-xs leading-5 text-danger">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-              <span>{localizeMessage(reportError)}</span>
-            </div>
-          )}
-          {pptDownloadSuccess && (
-            <div className="flex items-start gap-2 border-l-2 border-emerald-500 bg-success/10 p-2.5 text-xs text-success">
-              <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
-              <span className="break-all">{localizeMessage(pptDownloadSuccess)}</span>
-            </div>
-          )}
         </aside>
 
         {/* Right Canvas Main */}
         <main className="report-studio-canvas flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-edge/80 bg-canvas lg:min-h-0">
           {reportError && (
-            <div className="flex items-start gap-2 border-b border-rose-500/30 bg-danger/10 px-5 py-2.5 text-xs leading-5 text-danger">
+            <div className="flex items-start gap-2 border-b border-danger/30 bg-danger/10 px-5 py-2.5 text-xs leading-5 text-danger">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
               <span>{localizeMessage(reportError)}</span>
             </div>
           )}
           {pptDownloadSuccess && (
-            <div className="flex items-start gap-2 border-b border-emerald-500/30 bg-success/10 px-5 py-2.5 text-xs text-success">
+            <div className="flex items-start gap-2 border-b border-success/30 bg-success/10 px-5 py-2.5 text-xs text-success">
               <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
               <span className="break-all">{localizeMessage(pptDownloadSuccess)}</span>
             </div>
@@ -630,7 +618,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-2">
                     {generatedReport.generationMode === 'fallback' && (
-                      <span className="border border-amber-500/30 px-1.5 py-0.5 text-caption text-warning">{tr("reports:lLMReportStudio.factsMode")}</span>
+                      <span className="border border-warning/30 px-1.5 py-0.5 text-caption text-warning">{tr("reports:lLMReportStudio.factsMode")}</span>
                     )}
                     <button
                       type="button"
@@ -657,7 +645,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     <button
                       type="button"
                       onClick={handleClearGeneratedReport}
-                      className="flex h-8 items-center justify-center gap-1.5 rounded border border-rose-500/30 bg-rose-500/10 px-3 text-xs text-danger transition-colors hover:border-rose-400/60 hover:bg-rose-500/20"
+                      className="flex h-8 items-center justify-center gap-1.5 rounded border border-danger/30 bg-danger/10 px-3 text-xs text-danger transition-colors hover:border-danger/60 hover:bg-danger/20"
                       title={tr("reports:lLMReportStudio.clearTheReportAndReturnToThe")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -668,7 +656,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                 <div className="min-h-0 flex-1 overflow-visible bg-surface/40 lg:overflow-y-auto">
                   {reportResultView === 'markdown' ? (
                     <article
-                      className="report-markdown markdown-body mx-auto max-w-4xl px-6 py-7 text-sm leading-7 text-sub sm:px-10 sm:py-9 [&_h1]:mb-5 [&_h1]:border-b [&_h1]:border-edge [&_h1]:pb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-main [&_h2]:mb-2 [&_h2]:mt-7 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-main [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-main [&_p]:my-2 [&_strong]:font-semibold [&_strong]:text-main [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-sky-500/50 [&_blockquote]:pl-4 [&_blockquote]:text-quiet [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_a]:text-info [&_a]:underline [&_a]:underline-offset-2"
+                      className="report-markdown markdown-body mx-auto max-w-4xl px-6 py-7 text-sm leading-7 text-sub sm:px-10 sm:py-9 [&_h1]:mb-5 [&_h1]:border-b [&_h1]:border-edge [&_h1]:pb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-main [&_h2]:mb-2 [&_h2]:mt-7 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-main [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-main [&_p]:my-2 [&_strong]:font-semibold [&_strong]:text-main [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-info/50 [&_blockquote]:pl-4 [&_blockquote]:text-quiet [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_a]:text-info [&_a]:underline [&_a]:underline-offset-2"
                       dangerouslySetInnerHTML={{ __html: reportMarkdownHtml }}
                     />
                   ) : (

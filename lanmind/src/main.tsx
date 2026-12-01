@@ -9,7 +9,9 @@ import './index.css';
 const startup = createAppStartup();
 const finishStartup = () => { void startup.finish(); };
 
-void Promise.all([initializeLocale(), initializeFeatures().catch(error => console.error('Feature initialization failed', error))]).then(() => {
+void initializeLocale();
+void initializeFeatures().catch(error => console.error('Feature initialization failed', error));
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App onStartupReady={finishStartup} />
@@ -17,5 +19,3 @@ createRoot(document.getElementById('root')!).render(
 );
 
 void startup.start();
-
-});

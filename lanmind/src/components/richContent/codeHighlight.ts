@@ -49,21 +49,7 @@ export const supportedCodeLanguages = [
 ];
 
 /** Commonly used programming languages and diagram engines shown in the editor's ``` hint list. */
-export const wikiCodeLanguages: string[] = [
-  // Built-in diagram & math engines (置顶常用图表与公式引擎)
-  'mermaid', 'plantuml', 'echarts', 'flowchart', 'markmap', 'mindmap', 'graphviz', 'math',
-  // Common programming languages
-  'javascript', 'typescript', 'python', 'java', 'c', 'cpp', 'csharp', 'go', 'rust', 'sql',
-  // Popular scripting, web, system & mobile languages
-  'html', 'css', 'json', 'yaml', 'bash', 'shell', 'powershell',
-  'php', 'ruby', 'kotlin', 'swift', 'scala', 'dart', 'r', 'lua', 'perl', 'matlab',
-  // Config, markup & documentation
-  'toml', 'ini', 'xml', 'scss', 'markdown', 'dockerfile', 'diff', 'graphql',
-  // Additional diagram & format engines
-  'latex', 'wavedrom', 'smiles', 'abc',
-  // Common short aliases
-  'js', 'ts', 'jsx', 'tsx', 'py', 'c++', 'cs', 'c#', 'golang', 'rs', 'sh', 'ps1', 'yml', 'md', 'docker',
-];
+export { wikiCodeLanguages } from './wikiCodeLanguages';
 
 export function codeLanguage(language: string): string {
   const value = language.trim().split(/\s+/)[0].toLowerCase(); return aliases[value] || value;

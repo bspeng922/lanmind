@@ -172,7 +172,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
         zIndex: 99999,
         transition: 'none',
       }}
-      className="min-w-64 rounded-xl border border-edge bg-surface/95 p-1.5 shadow-popover backdrop-blur-md animate-in fade-in duration-100 select-none origin-top-left"
+      className="min-w-64 rounded-xl border border-edge bg-elevated p-1.5 shadow-popover motion-safe:animate-in fade-in duration-100 select-none origin-top-left"
     >
       <div className="px-2.5 py-1.5">
         <div className="text-[10px] font-bold uppercase tracking-wider text-quiet">
@@ -236,7 +236,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   ) : null;
 
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
       <button
         ref={buttonRef}
         type="button"
