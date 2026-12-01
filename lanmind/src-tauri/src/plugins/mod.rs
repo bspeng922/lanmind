@@ -1,4 +1,5 @@
 //! Local plugin installation and LAN distribution are independent of workspace sync.
+mod chat;
 mod icons;
 pub mod package;
 pub(crate) mod runtime;

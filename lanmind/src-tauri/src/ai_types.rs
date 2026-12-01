@@ -293,6 +293,70 @@ fn chat_mode() -> String {
     "chat".into()
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_write_input_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_tokens: Option<u64>,
+}
+
+impl TokenUsage {
+    pub fn from_value(value: &Value) -> Option<Self> {
+        let count = |key: &str| value[key].as_u64();
+        let cache_read = count("cache_read_input_tokens");
+        let cache_write = count("cache_creation_input_tokens");
+        let usage = Self {
+            // Anthropic reports uncached input separately from cache reads and writes.
+            input_tokens: count("inputTokens")
+                .or_else(|| count("prompt_tokens"))
+                .or_else(|| {
+                    count("input_tokens").map(|input| {
+                        input.saturating_add(cache_read.unwrap_or(0))
+                            .saturating_add(cache_write.unwrap_or(0))
+                    })
+                }),
+            output_tokens: count("outputTokens")
+                .or_else(|| count("completion_tokens"))
+                .or_else(|| count("output_tokens")),
+            cached_input_tokens: count("cachedInputTokens")
+                .or_else(|| value["prompt_tokens_details"]["cached_tokens"].as_u64())
+                .or_else(|| count("prompt_cache_hit_tokens"))
+                .or(cache_read),
+            cache_write_input_tokens: count("cacheWriteInputTokens").or(cache_write),
+            total_tokens: count("totalTokens").or_else(|| count("total_tokens")),
+        };
+        (usage != Self::default()).then_some(usage)
+    }
+
+    fn deserialize_optional<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Self>, D::Error> {
+        Value::deserialize(deserializer).map(|value| Self::from_value(&value))
+    }
+
+    pub fn add(&mut self, usage: Self) {
+        for (total, count) in [
+            (&mut self.input_tokens, usage.input_tokens),
+            (&mut self.output_tokens, usage.output_tokens),
+            (&mut self.cached_input_tokens, usage.cached_input_tokens),
+            (&mut self.cache_write_input_tokens, usage.cache_write_input_tokens),
+            (&mut self.total_tokens, usage.total_tokens),
+        ] {
+            if let Some(count) = count {
+                *total = Some(total.unwrap_or(0).saturating_add(count));
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiRun {
@@ -315,8 +379,8 @@ pub struct AiRun {
     pub tool_calls: Vec<ToolCall>,
     #[serde(default)]
     pub artifacts: Vec<Value>,
-    #[serde(default)]
-    pub usage: Option<Value>,
+    #[serde(default, deserialize_with = "TokenUsage::deserialize_optional")]
+    pub usage: Option<TokenUsage>,
     #[serde(default)]
     pub context: Value,
 }
@@ -325,6 +389,54 @@ impl AiRun {
         is_active(&self.status)
     }
 }
+
+#[cfg(test)]
+mod token_usage_tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct StoredRun {
+        #[serde(default, deserialize_with = "TokenUsage::deserialize_optional")]
+        usage: Option<TokenUsage>,
+    }
+
+    #[test]
+    fn combines_reported_anthropic_rounds_without_counting_cache_twice_on_reload() {
+        let legacy = json!({"usage": {
+            "input_tokens": 32, "output_tokens": 7, "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 480
+        }});
+        let mut usage = serde_json::from_value::<StoredRun>(legacy).unwrap().usage.unwrap();
+        assert_eq!(usage.cached_input_tokens, Some(0));
+        usage.add(TokenUsage::from_value(&json!({
+            "input_tokens": 55, "output_tokens": 22, "cache_read_input_tokens": 480
+        })).unwrap());
+        let stored = serde_json::from_value::<StoredRun>(json!({"usage": usage})).unwrap();
+        assert_eq!(stored.usage, Some(usage.clone()));
+        assert_eq!(json!(usage), json!({
+            "inputTokens": 1047, "outputTokens": 29,
+            "cachedInputTokens": 480, "cacheWriteInputTokens": 480
+        }));
+    }
+
+    #[test]
+    fn reads_openai_compatible_cache_fields_and_ignores_unreported_usage() {
+        let usage = TokenUsage::from_value(&json!({
+            "prompt_tokens": 1000, "completion_tokens": 23, "total_tokens": 1023,
+            "prompt_tokens_details": {"cached_tokens": 700}, "prompt_cache_hit_tokens": 900
+        })).unwrap();
+        assert_eq!(json!(usage), json!({
+            "inputTokens": 1000, "outputTokens": 23, "cachedInputTokens": 700, "totalTokens": 1023
+        }));
+        let alias = TokenUsage::from_value(&json!({"prompt_cache_hit_tokens": 500})).unwrap();
+        assert_eq!(alias.cached_input_tokens, Some(500));
+        assert_eq!(alias.input_tokens, None);
+        for legacy in [json!({}), json!({"usage": null}), json!({"usage": {"unrecognized": 9}})] {
+            assert!(serde_json::from_value::<StoredRun>(legacy).unwrap().usage.is_none());
+        }
+    }
+}
+
 pub fn is_active(status: &str) -> bool {
     matches!(
         status,

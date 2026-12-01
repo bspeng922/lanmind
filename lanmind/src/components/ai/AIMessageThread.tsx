@@ -40,7 +40,7 @@ import {
   Pencil,
   RefreshCw,
 } from 'lucide-react';
-import { tr } from '../../i18n';
+import { formatNumber, tr } from '../../i18n';
 import type { User } from '../../types';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { ThemeSelect } from '../ThemeSelect';
@@ -49,6 +49,23 @@ import { AI, activeRun, aiError, type Artifact, type Message, type Run, type Run
 import { AskUserCard } from './AskUserCard';
 import { combineAskUserRequests, readAskUser, splitAskUserContent } from './askUser';
 import { AssistantMarkdown } from './AssistantMarkdown';
+
+const usageFields = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'cacheWriteInputTokens', 'totalTokens'] as const;
+const iconActionClass = 'ai-v2-action-btn min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
+
+function AIMessageUsage({ usage }: { usage: NonNullable<Run['usage']> }) {
+  const reported = usageFields.filter((field) => usage[field] !== undefined);
+  if (reported.length === 0) return null;
+  const label = tr('ai:usage.reported');
+  return (
+    <div role="group" aria-label={label} className="ms-auto flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-caption text-quiet select-text tabular-nums">
+      <span className="font-medium">{label}</span>
+      {reported.map((field) => (
+        <span key={field} className="whitespace-nowrap">{tr(`ai:usage.${field}`)} {formatNumber(usage[field]!)}</span>
+      ))}
+    </div>
+  );
+}
 
 interface AIMessageThreadProps {
   scrollRef: React.RefObject<HTMLDivElement | null>;
@@ -477,110 +494,116 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
 
               {message.error && <p className="ai-v2-error mt-2">{message.error}</p>}
 
-              <footer className="mt-2 flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
-                  className="ai-v2-action-btn"
-                  aria-label={tr('ai:v2.copy')}
-                  title={tr('ai:v2.copy')}
-                  onClick={() =>
-                    void handleSafe(async () => {
-                      await navigator.clipboard.writeText(message.content);
-                      setCopied(message.id);
-                      window.setTimeout(() => setCopied(''), 1800);
-                    })
-                  }
-                >
-                  {copied === message.id ? <Check size={13} className="text-success" /> : <Copy size={13} />}
-                </button>
-                {run && !busy && (
-                  <>
-                    <button
-                      type="button"
-                      className="ai-v2-action-btn"
-                      onClick={() =>
-                        void onSubmit({
-                          kind: 'retry',
-                          runId: run.id,
-                          userMessageId: run.userMessageId,
-                        })
-                      }
-                    >
-                      <RefreshCw size={12} />
-                      {tr('ai:v2.regenerate')}
-                    </button>
-                    {(run.finishReason === 'length' ||
-                      run.status === 'interrupted' ||
-                      run.error?.code === 'RUN_BUDGET_EXCEEDED') && (
+              <footer className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    className={iconActionClass}
+                    aria-label={tr('ai:v2.copy')}
+                    title={tr('ai:v2.copy')}
+                    onClick={() =>
+                      void handleSafe(async () => {
+                        await navigator.clipboard.writeText(message.content);
+                        setCopied(message.id);
+                        window.setTimeout(() => setCopied(''), 1800);
+                      })
+                    }
+                  >
+                    {copied === message.id ? <Check size={13} className="text-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                  </button>
+                  {run && !busy && (
+                    <>
                       <button
                         type="button"
-                        className="ai-v2-action-btn"
+                        className={iconActionClass}
+                        aria-label={tr('ai:v2.regenerate')}
+                        title={tr('ai:v2.regenerate')}
                         onClick={() =>
                           void onSubmit({
-                            kind: 'continue',
+                            kind: 'retry',
                             runId: run.id,
+                            userMessageId: run.userMessageId,
                           })
                         }
                       >
-                        {tr('ai:v2.continue')}
+                        <RefreshCw size={13} aria-hidden="true" />
                       </button>
-                    )}
-                  </>
-                )}
-                {versions.length > 1 && view && (
-                  <div className="w-28 shrink-0">
-                    <ThemeSelect
-                      portal
-                      value={message.id}
-                      disabled={busy}
-                      options={versions.map((version, index) => ({
-                        value: version.id,
-                        label: tr('ai:v2.version', { count: index + 1 }),
-                        tone: 'slate',
-                      }))}
-                      onChange={(val) =>
-                        void handleSafe(() =>
-                          onPatchConversation(view.conversation.id, {
-                            headMessageId: val,
-                          }),
-                        )
-                      }
-                      ariaLabel={tr('ai:v2.versions')}
-                    />
-                  </div>
-                )}
-                {onOpenCreateTask && (
-                  <button
-                    type="button"
-                    className="ai-v2-action-btn"
-                    onClick={() => {
-                      const title = extractTitleFromMarkdown(message.content, tr('ai:message.createWorkItem'));
-                      onOpenCreateTask(title, message.content);
-                    }}
-                  >
-                    <CheckSquare size={12} />
-                    {tr('ai:message.createWorkItem')}
-                  </button>
-                )}
-                {onOpenCreateWiki && (
-                  <button
-                    type="button"
-                    className="ai-v2-action-btn"
-                    onClick={async () => {
-                      const title = extractTitleFromMarkdown(message.content, tr('ai:message.saveToWiki'));
-                      await onOpenCreateWiki(message.content, title);
-                      setWikiSavedMessageId(message.id);
-                      setTimeout(() => {
-                        setWikiSavedMessageId((cur) => (cur === message.id ? '' : cur));
-                      }, 3000);
-                    }}
-                  >
-                    <BookOpen size={12} />
-                    {wikiSavedMessageId === message.id
-                      ? tr('ai:message.savedToWiki')
-                      : tr('ai:message.saveToWiki')}
-                  </button>
-                )}
+                      {(run.finishReason === 'length' ||
+                        run.status === 'interrupted' ||
+                        run.error?.code === 'RUN_BUDGET_EXCEEDED') && (
+                        <button
+                          type="button"
+                          className="ai-v2-action-btn"
+                          onClick={() =>
+                            void onSubmit({
+                              kind: 'continue',
+                              runId: run.id,
+                            })
+                          }
+                        >
+                          {tr('ai:v2.continue')}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {versions.length > 1 && view && (
+                    <div className="w-28 shrink-0">
+                      <ThemeSelect
+                        portal
+                        value={message.id}
+                        disabled={busy}
+                        options={versions.map((version, index) => ({
+                          value: version.id,
+                          label: tr('ai:v2.version', { count: index + 1 }),
+                          tone: 'slate',
+                        }))}
+                        onChange={(val) =>
+                          void handleSafe(() =>
+                            onPatchConversation(view.conversation.id, {
+                              headMessageId: val,
+                            }),
+                          )
+                        }
+                        ariaLabel={tr('ai:v2.versions')}
+                      />
+                    </div>
+                  )}
+                  {onOpenCreateTask && (
+                    <button
+                      type="button"
+                      className={iconActionClass}
+                      aria-label={tr('ai:message.createWorkItem')}
+                      title={tr('ai:message.createWorkItem')}
+                      onClick={() => {
+                        const title = extractTitleFromMarkdown(message.content, tr('ai:message.createWorkItem'));
+                        onOpenCreateTask(title, message.content);
+                      }}
+                    >
+                      <CheckSquare size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                  {onOpenCreateWiki && (
+                    <button
+                      type="button"
+                      className={iconActionClass}
+                      aria-label={tr(wikiSavedMessageId === message.id ? 'ai:message.savedToWiki' : 'ai:message.saveToWiki')}
+                      title={tr(wikiSavedMessageId === message.id ? 'ai:message.savedToWiki' : 'ai:message.saveToWiki')}
+                      onClick={() => void handleSafe(async () => {
+                        const title = extractTitleFromMarkdown(message.content, tr('ai:message.saveToWiki'));
+                        await onOpenCreateWiki(message.content, title);
+                        setWikiSavedMessageId(message.id);
+                        setTimeout(() => {
+                          setWikiSavedMessageId((cur) => (cur === message.id ? '' : cur));
+                        }, 3000);
+                      })}
+                    >
+                      {wikiSavedMessageId === message.id
+                        ? <Check size={13} className="text-success" aria-hidden="true" />
+                        : <BookOpen size={13} aria-hidden="true" />}
+                    </button>
+                  )}
+                </div>
+                {run?.usage && !activeRun(run) && <AIMessageUsage usage={run.usage} />}
               </footer>
             </article>
           );

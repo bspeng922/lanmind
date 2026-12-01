@@ -112,7 +112,13 @@ export interface Run {
   artifacts: Artifact[];
   finishReason: string | null;
   error?: { code: string; message: string } | null;
-  usage?: Record<string, number> | null;
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteInputTokens?: number;
+    totalTokens?: number;
+  } | null;
 }
 export interface View {
   conversation: Conversation;

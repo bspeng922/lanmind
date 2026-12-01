@@ -131,9 +131,35 @@ test('desktop export writes binary bytes and canceling a save does not create a 
     const write = calls.find(call => call.command === 'plugin:fs|write_file');
     return { word, pdf, commands: calls.map(call => call.command), writeBytes: write ? Array.from(new Uint8Array(write.args)) : [] };
   });
-  expect(result.word).toBe(true); expect(result.pdf).toBe(false);
+  expect(result.word).toEqual({ path: 'C:\\exports\\note.docx' }); expect(result.pdf).toBeNull();
   expect(result.commands.filter(command => command === 'plugin:fs|write_file')).toHaveLength(1);
   expect(result.writeBytes.slice(0, 2)).toEqual([80, 75]);
+});
+
+test('desktop Wiki export offers to open the actual destination folder', async ({ page }) => {
+  await page.goto('/tests/theme/wiki.html?locale=en-US');
+  await openWikiSource(page);
+  await page.evaluate(() => {
+    const trace: { command: string; args: unknown }[] = [];
+    Object.assign(window, {
+      isTauri: true,
+      exportCommands: trace,
+      __TAURI_INTERNALS__: { invoke: async (command: string, args: unknown) => {
+        trace.push({ command, args });
+        if (command === 'plugin:dialog|save') return 'D:\\Team exports\\Wiki export.zip';
+        return null;
+      } },
+    });
+  });
+  await page.getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Export page and attachments/ }).click();
+  const folder = page.getByRole('button', { name: 'Open containing folder' });
+  await expect(folder).toBeVisible();
+  await folder.click();
+  const trace = await page.evaluate(() => (window as any).exportCommands);
+  expect(trace.at(-1)).toMatchObject({ command: 'show_item_in_folder', args: { path: 'D:\\Team exports\\Wiki export.zip' } });
+  await page.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(folder).toHaveCount(0);
 });
 
 test('an unavailable image reports an export error without creating an incomplete document', async ({ page }) => {

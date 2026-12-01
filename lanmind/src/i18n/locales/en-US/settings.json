@@ -770,7 +770,8 @@
       "tasks.read": "Read tasks and related projects and states",
       "tasks.write": "Create and modify tasks",
       "wiki.read": "Read documents",
-      "wiki.write": "Create and modify documents"
+      "wiki.write": "Create and modify documents",
+      "ai.chat": "Send plugin-provided text to your configured AI provider for chat. Requests may incur usage charges."
     },
     "jobs": {
       "queued": "Queued",

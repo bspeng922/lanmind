@@ -15,6 +15,8 @@ pub(super) struct Session {
     pub theme: Value,
     pub denied: HashSet<String>,
     pub requests: HashSet<String>,
+    pub lifetime: CancellationToken,
+    pub chat_gate: Arc<tokio::sync::Mutex<()>>,
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +47,7 @@ pub fn method_capabilities(method: &str) -> Result<Vec<&'static str>> {
         "tasks.create" | "tasks.update" => vec!["tasks.read", "tasks.write"],
         "wiki.list" | "wiki.get" => vec!["wiki.read"],
         "wiki.create" | "wiki.update" => vec!["wiki.read", "wiki.write"],
+        "ai.chat" => vec!["ai.chat"],
         _ => return Err(fail("METHOD")),
     })
 }
@@ -110,7 +113,9 @@ impl Runtime {
                     .map(|(label, _)| label.clone())
                     .collect::<Vec<_>>();
                 for label in &labels {
-                    sessions.remove(label);
+                    if let Some(session) = sessions.remove(label) {
+                        session.lifetime.cancel();
+                    }
                 }
                 labels
             })
@@ -123,7 +128,15 @@ impl Runtime {
         let labels = self
             .sessions
             .lock()
-            .map(|mut sessions| sessions.drain().map(|(k, _)| k).collect::<Vec<_>>())
+            .map(|mut sessions| {
+                sessions
+                    .drain()
+                    .map(|(label, session)| {
+                        session.lifetime.cancel();
+                        label
+                    })
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default();
         for label in labels {
             self.close_session(app, &label);
@@ -137,7 +150,9 @@ impl Runtime {
     }
     fn forget_session(&self, app: &AppHandle, label: &str) {
         if let Ok(mut sessions) = self.sessions.lock() {
-            sessions.remove(label);
+            if let Some(session) = sessions.remove(label) {
+                session.lifetime.cancel();
+            }
         }
         if let Ok(mut pending) = self.permissions.lock() {
             pending.retain(|_, p| {
@@ -227,6 +242,8 @@ impl Runtime {
             theme: sanitized_theme.clone(),
             denied: HashSet::new(),
             requests: HashSet::new(),
+            lifetime: CancellationToken::new(),
+            chat_gate: Arc::default(),
         };
         let url = resource_url(&token, &p.manifest.entry)?;
         let profile = self.root.join("profiles").join(&token);
@@ -429,6 +446,9 @@ impl Runtime {
         }
         let (id, mut receiver) = {
             let mut pending = self.permissions.lock().map_err(|_| fail("STATE"))?;
+            if session.lifetime.is_cancelled() {
+                return Err(fail("SESSION"));
+            }
             if let Some((id, request)) = pending
                 .iter()
                 .find(|(_, p)| p.label == label && p.notice.capabilities == missing)
@@ -487,6 +507,40 @@ impl Runtime {
         } else {
             Err(fail("PERMISSION_DENIED"))
         }
+    }
+    async fn chat(&self, app: &AppHandle, label: &str, payload: Value) -> Result<Value> {
+        let request = chat::Request::parse(payload)?;
+        let session = self.session(label)?;
+        let _gate = session.chat_gate.try_lock().map_err(|_| fail("BUSY"))?;
+        let required = method_capabilities("ai.chat")?;
+        self.authorize(app, label, &required).await?;
+        if crate::app_interface_locked(app) {
+            return Err("APP_LOCKED".into());
+        }
+        let cancel = app
+            .state::<AppState>()
+            .ai
+            .legacy_cancellation()
+            .map_err(|_| fail("STATE"))?;
+        let config = {
+            let db = self.db.lock().map_err(|_| fail("STORAGE"))?;
+            chat_config(&db, &session, &required)?
+        };
+        let result = tokio::select! {
+            biased;
+            _ = session.lifetime.cancelled() => return Err(fail("SESSION")),
+            result = request.complete(&config, &cancel) => result?,
+        };
+        if crate::app_interface_locked(app) {
+            return Err("APP_LOCKED".into());
+        }
+        if cancel.is_cancelled() {
+            return Err(fail("CANCELLED"));
+        }
+        let db = self.db.lock().map_err(|_| fail("STORAGE"))?;
+        validate_authorized(&db, &session, &required)?;
+        db.require_feature("ai").map_err(business_error)?;
+        Ok(result)
     }
 }
 pub(super) fn resource_url(token: &str, entry: &str) -> Result<tauri::Url> {
@@ -728,6 +782,9 @@ pub async fn plugin_bridge(
             return Err(fail("DUPLICATE_REQUEST"));
         }
     }
+    if method == "ai.chat" {
+        return rt.chat(&app, &label, payload).await;
+    }
     rt.authorize(&app, &label, &required).await?;
     if crate::app_interface_locked(&app) {
         return Err("APP_LOCKED".into());
@@ -754,14 +811,14 @@ pub async fn plugin_bridge(
     result
 }
 
-pub(super) fn execute_authorized(
+fn validate_authorized(
     db: &Database,
     session: &Session,
-    method: &str,
-    payload: Value,
-    request_id: &str,
-) -> Result<Value> {
-    let required = method_capabilities(method)?;
+    required: &[&str],
+) -> Result<Installed> {
+    if session.lifetime.is_cancelled() {
+        return Err(fail("SESSION"));
+    }
     let plugin = validate_session(db, session)?;
     if required.iter().any(|c| {
         !plugin
@@ -776,6 +833,30 @@ pub(super) fn execute_authorized(
     if required.iter().any(|c| !grants.iter().any(|g| g == c)) {
         return Err(fail("PERMISSION"));
     }
+    Ok(plugin)
+}
+
+pub(super) fn chat_config(
+    db: &Database,
+    session: &Session,
+    required: &[&str],
+) -> Result<crate::models::LlmConfig> {
+    validate_authorized(db, session, required)?;
+    db.require_feature("ai").map_err(business_error)?;
+    db.ai_resolve_model("chat", None)
+        .map(|(_, _, config)| config)
+        .map_err(|_| fail("AI_MODEL_UNAVAILABLE"))
+}
+
+pub(super) fn execute_authorized(
+    db: &Database,
+    session: &Session,
+    method: &str,
+    payload: Value,
+    request_id: &str,
+) -> Result<Value> {
+    let required = method_capabilities(method)?;
+    let plugin = validate_authorized(db, session, &required)?;
     if method == "context.get" {
         return Ok(
             json!({"sdkVersion":1,"pluginKey":plugin.plugin_key,"workspaceId":session.scope.workspace_id,"workspaceName":db.workspace()?.1,"userId":session.scope.user_id,"locale":session.locale,"theme":session.theme}),

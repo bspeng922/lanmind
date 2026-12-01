@@ -16,7 +16,7 @@ pub const MAX_PACKAGE: u64 = 100 * 1024 * 1024;
 pub const MAX_UNPACKED: u64 = 300 * 1024 * 1024;
 const MAX_METADATA: u64 = 256 * 1024;
 pub const SIGNING_CONTEXT: &[u8] = b"lanmind-web-plugin-v1\0";
-pub const CAPABILITIES: [&str; 4] = ["tasks.read", "tasks.write", "wiki.read", "wiki.write"];
+pub const CAPABILITIES: [&str; 5] = ["tasks.read", "tasks.write", "wiki.read", "wiki.write", "ai.chat"];
 pub type Result<T> = std::result::Result<T, String>;
 pub fn fail(code: &str) -> String {
     format!("PLUGIN_{code}")

@@ -37,6 +37,7 @@ import { localizedError, tr, useLocale } from '../i18n';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
+import { OpenExportFolderButton } from './common/OpenExportFolderButton';
 
 interface SettingsExportPanelProps {
   projects: Project[];
@@ -61,7 +62,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
 
   const [isExporting, setIsExporting] = useState(false);
   const exporting = useRef(false);
-  const [exportMessage, setExportMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [exportMessage, setExportMessage] = useState<{ text: string; type: 'success' | 'error'; path?: string } | null>(null);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
 
   const [exportHistory, setExportHistory] = useState<TaskExportHistoryEntry[]>([]);
@@ -238,6 +239,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
           format: selectedFormat,
         }),
         type: 'success',
+        path,
       });
     } catch (error) {
       if (sameWorkspace(workspace)) setExportMessage({
@@ -261,7 +263,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
       {exportMessage && (
         <div
           role={exportMessage.type === 'error' ? 'alert' : 'status'}
-          className={`flex items-center gap-2 rounded-xl border p-3 text-xs ${
+          className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 text-xs ${
             exportMessage.type === 'success'
               ? 'border-success/30 bg-success/10 text-success'
               : 'border-danger/30 bg-danger/10 text-danger'
@@ -273,6 +275,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
             <AlertCircle className="w-4 h-4 shrink-0" />
           )}
           <span>{exportMessage.text}</span>
+          <OpenExportFolderButton path={exportMessage.path} />
         </div>
       )}
 

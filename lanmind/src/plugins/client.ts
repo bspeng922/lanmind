@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { tr } from '../i18n';
 
-export type PluginCapability = 'tasks.read' | 'tasks.write' | 'wiki.read' | 'wiki.write';
+export type PluginCapability = 'tasks.read' | 'tasks.write' | 'wiki.read' | 'wiki.write' | 'ai.chat';
 export interface PluginManifest {
   schemaVersion: 2; runtime: 'web'; id: string; version: string;
   name: Record<string, string>; description: Record<string, string>; defaultLocale: string;

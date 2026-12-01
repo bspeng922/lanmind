@@ -5,6 +5,7 @@ import { tr } from '../../../src/i18n';
 import type { User } from '../../../src/types';
 import { useFeatures } from '../../../src/modules/state';
 import { ThemeSelect } from '../../../src/components/ThemeSelect';
+import { OpenExportFolderButton } from '../../../src/components/common/OpenExportFolderButton';
 import { defaultPolicy, folderPath, useVault, vaultError, type PasswordPolicy, type RecipientKey, type VaultClient, type VaultEntry, type VaultFolder, type VaultList } from '../client';
 import { Button, Check, Field, FolderSelect, Modal, inputClass, textareaClass } from './ui';
 import { RecoveryKeyModal } from './RecoveryKeyModal';
@@ -597,7 +598,7 @@ export function TransferPanel({
   const [scope, setScope] = useState('all');
   const [preview, setPreview] = useState<any>(null);
   const [skipDuplicates, setSkip] = useState(true);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ message: string; path?: string } | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({
     name: 'name',
     url: 'url',
@@ -610,7 +611,7 @@ export function TransferPanel({
   const payload = { path, format, password, currentPassword, mapping, skipDuplicates, fileHash: preview?.fileHash };
   const clearPreview = () => {
     setPreview(null);
-    setNotice('');
+    setNotice(null);
   };
 
   const formatOptions = useMemo(() => [
@@ -648,7 +649,7 @@ export function TransferPanel({
                 primary
                 onClick={() => void run(async () => {
                   const result = await client.call('import', payload);
-                  setNotice(tr('vault:importDone', { count: result.added }));
+                  setNotice({ message: tr('vault:importDone', { count: result.added }) });
                   setPreview(null);
                 })}
               >
@@ -664,7 +665,7 @@ export function TransferPanel({
                   ...payload,
                   ...(format === 'ssh' || scope === 'selected' ? { ids } : scope === 'visible' ? { ids: visibleIds } : {}),
                 });
-                setNotice(tr('vault:exportDone', { count: result.count, excluded: result.excludedSsh }));
+                setNotice({ message: tr('vault:exportDone', { count: result.count, excluded: result.excludedSsh }), path });
                 setCurrent('');
                 setPassword('');
                 setPath('');
@@ -804,7 +805,12 @@ export function TransferPanel({
         )}
 
         <ErrorLine error={error} />
-        {notice && <p role="status" className="text-xs text-accent font-semibold">{notice}</p>}
+        {notice && (
+          <div role="status" className="flex flex-wrap items-center gap-2 text-xs font-semibold text-accent">
+            <span>{notice.message}</span>
+            <OpenExportFolderButton path={notice.path} />
+          </div>
+        )}
       </div>
     </Modal>
   );

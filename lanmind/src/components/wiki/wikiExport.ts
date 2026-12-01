@@ -2,8 +2,8 @@
  * wikiExport — Dedicated export utility for Wiki documents.
  *
  * CALLING SPEC:
- *   const success = await exportWikiDocument(doc, projectName);
- *   const success = await exportAllWikiDocuments(docs, projects);
+ *   const saved = await exportWikiDocument(doc, projectName);
+ *   const saved = await exportAllWikiDocuments(docs, projects);
  *
  * TOOL CONTRACT:
  *   - Builds clean Markdown documents with title header, metadata, and body
@@ -15,9 +15,7 @@
  *   - Deterministic and pure; no class state
  */
 
-import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import { saveExportFile } from '../../utils/saveExportFile';
 import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
 import { ZipArchive } from '../../utils/zipUtils';
 import { isWikiAssetUrl, normalizeWikiAssetPath } from './wikiAssetHelper';
@@ -75,7 +73,7 @@ function collectMarkdownAssetPaths(markdown: string): Map<string, string> {
 export async function exportWikiDocument(
   doc: WikiDocument,
   projectName?: string
-): Promise<boolean> {
+) {
   const content = canonicalizeWikiAssetUrls(doc.content);
   const paths = collectMarkdownAssetPaths(content);
   const zip = new ZipArchive();
@@ -206,9 +204,9 @@ async function addWikiAssets(zip: ZipArchive, paths: Map<string, string>): Promi
 export async function exportAllWikiDocuments(
   documents: WikiDocument[],
   projects: WikiProjectOption[] = []
-): Promise<boolean> {
+) {
   if (!documents || documents.length === 0) {
-    return false;
+    return null;
   }
 
   const projectMap = new Map(projects.map((p) => [p.id, p.name]));
@@ -246,30 +244,19 @@ export async function exportAllWikiDocuments(
   return saveBinaryExport(zipBytes, `LanMind-Wiki-Export-${todayStr}`, 'zip', 'application/zip');
 }
 
-async function saveBinaryExport(bytes: Uint8Array, title: string, extension: string, mime: string): Promise<boolean> {
+function saveBinaryExport(bytes: Uint8Array, title: string, extension: string, mime: string) {
   const filename = (sanitizeAssetFileName(title) || '未命名文档') + '.' + extension;
-  if (isTauri()) {
-    const selected = await save({ defaultPath: filename, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
-    if (!selected) return false;
-    await writeFile(selected, bytes);
-    return true;
-  }
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  const anchor = document.createElement('a');
-  anchor.href = url; anchor.download = filename;
-  document.body.append(anchor); anchor.click(); anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  return true;
+  return saveExportFile(bytes, filename, mime);
 }
 
 /** Export a PDF file directly without opening the system print dialog. */
-export async function exportWikiPdf(doc: WikiDocument, projectName?: string): Promise<boolean> {
+export async function exportWikiPdf(doc: WikiDocument, projectName?: string) {
   const { buildWikiPdf } = await import('./wikiRichExport');
   return saveBinaryExport(await buildWikiPdf(doc, projectName), doc.title, 'pdf', 'application/pdf');
 }
 
 /** Export a genuine, editable Office Open XML document. */
-export async function exportWikiWord(doc: WikiDocument, projectName?: string): Promise<boolean> {
+export async function exportWikiWord(doc: WikiDocument, projectName?: string) {
   const { buildWikiDocx } = await import('./wikiRichExport');
   return saveBinaryExport(await buildWikiDocx(doc, projectName), doc.title, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }

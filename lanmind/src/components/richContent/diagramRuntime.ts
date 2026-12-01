@@ -1,4 +1,6 @@
 import { tr } from '../../i18n';
+import { saveExportFile } from '../../utils/saveExportFile';
+import { showExportSaved } from '../../utils/toast';
 import { drawDiagram, type DiagramDrawing } from './engines';
 
 interface State { key: string; ready: Promise<void>; dispose(): void }
@@ -45,9 +47,8 @@ async function downloadDrawing(preview: HTMLElement, name: string) {
   const canvas = preview.querySelector('canvas');
   const blob = canvas ? await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Image export failed'))))
     : new Blob([snapshotSvg(preview)], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob); const link = document.createElement('a');
-  link.href = url; link.download = `${name}.${canvas ? 'png' : 'svg'}`; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const saved = await saveExportFile(blob, `${name}.${canvas ? 'png' : 'svg'}`, blob.type);
+  if (saved?.path) showExportSaved(saved.path);
 }
 
 function mount(figure: HTMLElement, dark: boolean, exportMode: boolean, key: string): State {

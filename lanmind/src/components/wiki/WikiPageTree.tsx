@@ -12,7 +12,7 @@
  */
 
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
-import { showToast } from '../../utils/toast';
+import { showExportSaved, showToast } from '../../utils/toast';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -365,7 +365,8 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
     if (documents.length === 0 || isExportingAll) return;
     setIsExportingAll(true);
     try {
-      await exportAllWikiDocuments(documents);
+      const saved = await exportAllWikiDocuments(documents);
+      if (saved) showExportSaved(saved.path);
     } catch (err) {
       console.error('Failed to export all wiki documents:', err);
       showToast(tr('wiki:wikiEditor.exportFailed'), 'error');

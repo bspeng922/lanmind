@@ -11,17 +11,23 @@ test('the SDK survives native initialization order, propagates errors and never 
   const window = { addEventListener: events.addEventListener.bind(events), dispatchEvent: events.dispatchEvent.bind(events) };
   vm.runInNewContext(fs.readFileSync(new URL('../src-tauri/src/plugins/sdk.js', import.meta.url), 'utf8'), { window, document, CustomEvent });
   assert.equal(Object.isFrozen(window.LanMind.tasks), true);
+  assert.equal(Object.isFrozen(window.LanMind.ai), true);
   assert.equal(Object.getOwnPropertyDescriptor(window, 'LanMind').writable, false);
   const context = { workspaceId: 'one', locale: 'en-US', theme: { id: 'light', colors: { '--bg-canvas': '#fff' } } };
+  const completion = { text: 'Hello', finishReason: 'stop', usage: { inputTokens: 5 } };
   const calls = [];
   // The SDK is injected before __TAURI_INTERNALS__ becomes available.
   const pendingContext = window.LanMind.context.get();
   window.__TAURI_INTERNALS__ = { invoke: async (command, payload) => {
     calls.push({ command, ...payload });
     if (payload.method === 'tasks.update') throw 'PLUGIN_VERSION_CONFLICT';
+    if (payload.method === 'ai.chat') return completion;
     return context;
   } };
   assert.equal(await pendingContext, context);
+  const chat = { messages: [{ role: 'user', content: 'Say hello' }], maxOutputTokens: 20 };
+  assert.equal(await window.LanMind.ai.chat(chat), completion);
+  assert.equal(calls.find(call => call.method === 'ai.chat').payload, chat);
   await assert.rejects(window.LanMind.tasks.update({ taskId: 'task', expectedVersion: 1, patch: { title: 'Update' } }), error => error.code === 'PLUGIN_VERSION_CONFLICT');
   assert.equal(calls.filter(call => call.method === 'tasks.update').length, 1);
   const appearance = new Promise(resolve => events.addEventListener('lanmind:context', event => resolve(event.detail), { once: true }));

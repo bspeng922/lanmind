@@ -40,7 +40,7 @@ export function packageWebPlugin({ input, key, output }) {
   };
   walk(root);
   if (!Object.hasOwn(inventory, template.entry) || !template.entry.endsWith('.html')) throw new Error('The HTML entry must be included in the package');
-  for (const capability of template.capabilities ?? []) if (!['tasks.read', 'tasks.write', 'wiki.read', 'wiki.write'].includes(capability)) throw new Error(`Unknown capability: ${capability}`);
+  for (const capability of template.capabilities ?? []) if (!['tasks.read', 'tasks.write', 'wiki.read', 'wiki.write', 'ai.chat'].includes(capability)) throw new Error(`Unknown capability: ${capability}`);
   for (const domain of ['tasks', 'wiki']) if (template.capabilities?.includes(`${domain}.write`) && !template.capabilities.includes(`${domain}.read`)) throw new Error(`${domain}.write also requires ${domain}.read`);
   const manifest = Buffer.from(JSON.stringify({ ...template, files: inventory }));
   if (manifest.length > 256 * 1024) throw new Error('Manifest exceeds 256 KiB');

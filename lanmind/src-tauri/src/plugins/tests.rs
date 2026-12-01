@@ -282,6 +282,7 @@ fn plugin_bridge_whitelist_and_navigation_reject_privileged_or_external_access()
         "vault_api",
         "tasks.delete",
         "wiki.delete",
+        "ai.agent",
         "invoke",
     ] {
         assert!(runtime::method_capabilities(method).is_err());
@@ -313,6 +314,82 @@ fn plugin_bridge_whitelist_and_navigation_reject_privileged_or_external_access()
     );
 }
 
+#[tokio::test]
+async fn plugin_chat_uses_the_granted_default_model_and_returns_reported_usage() {
+    use axum::{http::HeaderMap, routing::post, Json, Router};
+    use crate::ai_types::ModelRef;
+
+    let db = Database::open(Path::new(":memory:")).unwrap();
+    db.initialize_plugins().unwrap();
+    let mut plugin = installed(signed("hello", "1.0.0", 1));
+    let scope = db.workspace_context().unwrap();
+    let session = runtime::Session {
+        plugin_key: plugin.plugin_key.clone(),
+        sha256: plugin.sha256.clone(),
+        scope: scope.clone(),
+        locale: "en-US".into(),
+        theme: Value::Null,
+        denied: Default::default(),
+        requests: Default::default(),
+        lifetime: Default::default(),
+        chat_gate: Default::default(),
+    };
+    let required = runtime::method_capabilities("ai.chat").unwrap();
+    assert_eq!(required, ["ai.chat"]);
+    db.save_plugin(&plugin).unwrap();
+    assert_eq!(runtime::chat_config(&db, &session, &required).err().unwrap(), fail("PERMISSION"));
+    plugin.manifest.capabilities.push("ai.chat".into());
+    db.save_plugin(&plugin).unwrap();
+    assert_eq!(runtime::chat_config(&db, &session, &required).err().unwrap(), fail("PERMISSION"));
+    db.conn.execute(
+        "INSERT INTO plugin_grants VALUES(?,?,?,?)",
+        rusqlite::params![plugin.plugin_key, scope.workspace_id, scope.user_id, "ai.chat"],
+    ).unwrap();
+    assert_eq!(runtime::chat_config(&db, &session, &required).err().unwrap(), fail("AI_MODEL_UNAVAILABLE"));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let router = Router::new().route("/v1/chat/completions", post(
+        |headers: HeaderMap, Json(body): Json<Value>| async move {
+            assert_eq!(headers["authorization"], "Bearer fixture-model-key");
+            assert_eq!(body["model"], "default-chat");
+            assert_eq!(body["max_tokens"], 128);
+            assert!(body.get("tools").is_none());
+            assert_eq!(body["messages"][0], json!({"role":"user","content":"Hello"}));
+            Json(json!({
+                "choices":[{"message":{"content":"Hello back"},"finish_reason":"stop"}],
+                "usage":{"prompt_tokens":12,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}
+            }))
+        }
+    ));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let connection = db.save_ai_connection(serde_json::from_value(json!({
+        "name":"Fixture chat", "providerType":"vllm", "baseUrl":base_url,
+        "credentialChange":{"action":"replace","value":"fixture-model-key"},
+        "parameters":{"maxOutputTokens":128},
+        "models":[{"id":"","remoteModelId":"default-chat","displayName":"Default chat","parameters":{}}]
+    })).unwrap()).unwrap();
+    db.ai_set_default("chat", &ModelRef {
+        connection_id: connection.id,
+        model_entry_id: connection.models[0].id.clone(),
+    }).unwrap();
+    assert!(chat::Request::parse(json!({"messages":[{"role":"tool","content":"rejected"}]})).is_err());
+    assert!(chat::Request::parse(json!({"messages":[{"role":"user","content":"Hello","tool_calls":[]}]})).is_err());
+    let request = chat::Request::parse(json!({"messages":[{"role":"user","content":"Hello"}],"maxOutputTokens":256})).unwrap();
+    let config = runtime::chat_config(&db, &session, &required).unwrap();
+    let result = request.complete(&config, &CancellationToken::new()).await.unwrap();
+    assert_eq!(result, json!({
+        "text":"Hello back", "finishReason":"stop",
+        "usage":{"inputTokens":12,"outputTokens":5,"cachedInputTokens":0}
+    }));
+    assert!(db.ai_conversations().unwrap().is_empty());
+    db.set_feature_enabled("ai", false).unwrap();
+    assert_eq!(runtime::chat_config(&db, &session, &required).err().unwrap(), fail("FEATURE_DISABLED"));
+    session.lifetime.cancel();
+    assert_eq!(runtime::chat_config(&db, &session, &required).err().unwrap(), fail("SESSION"));
+    server.abort();
+}
+
 #[test]
 fn plugin_business_writes_require_grants_versions_and_current_workspace_and_are_audited() {
     let db = Database::open(Path::new(":memory:")).unwrap();
@@ -328,6 +405,8 @@ fn plugin_business_writes_require_grants_versions_and_current_workspace_and_are_
         theme: Value::Null,
         denied: Default::default(),
         requests: Default::default(),
+        lifetime: Default::default(),
+        chat_gate: Default::default(),
     };
     assert_eq!(
         runtime::execute_authorized(
@@ -730,6 +809,8 @@ fn plugin_wiki_access_obeys_grants_versions_locks_and_module_switches() {
         theme: Value::Null,
         denied: Default::default(),
         requests: Default::default(),
+        lifetime: Default::default(),
+        chat_gate: Default::default(),
     };
     let call = |method, payload, request| {
         runtime::execute_authorized(&db, &session, method, payload, request)

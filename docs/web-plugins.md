@@ -37,25 +37,63 @@ GitHub 的 Code → Download ZIP 或 Source code 归档可以直接导入：插�
 
 ## SDK 1
 
-宿主在插件脚本执行前注入只读的 `window.LanMind`。所有方法返回 Promise；失败的 Error 包含稳定的 `code`，例如 `PLUGIN_PERMISSION_DENIED`、`PLUGIN_VERSION_CONFLICT`、`PLUGIN_FEATURE_DISABLED` 或 `PLUGIN_SESSION`。不会自动重试写操作。
+宿主在插件脚本执行前注入只读的 `window.LanMind`，`window.LanMind.version` 为 `1`。所有方法返回 Promise。失败的 Error 包含可供插件分支处理的 `code`，例如 `PLUGIN_PERMISSION_DENIED`、`PLUGIN_VERSION_CONFLICT`、`PLUGIN_FEATURE_DISABLED`、`PLUGIN_SESSION` 和 `PLUGIN_ARGUMENTS`。宿主不会自动重试写操作。
 
-| 方法 | 参数与行为 |
-| --- | --- |
-| `context.get()` | 当前插件、工作区基本信息、用户 ID、语言和主题 |
-| `storage.get(key)` / `set(key, value)` / `delete(key)` | 插件、工作区、用户三者隔离的 JSON KV；单值最多 1 MiB，合计最多 10 MiB |
-| `projects.list()` / `states.list()` | 当前用户可访问的项目和状态，要求 `tasks.read` |
-| `tasks.list({ keyword?, projectId?, assigneeId?, offset?, limit? })` | 当前用户可见任务；沿用宿主业务工具的筛选参数与分页，返回 `items` 等信息 |
-| `tasks.get(taskId)` | 读取任务和版本，要求 `tasks.read` |
-| `tasks.create({ title, description?, projectId?, assigneeId?, ... })` | 创建任务，默认当前用户的个人任务，要求任务读写权限 |
-| `tasks.update({ taskId, expectedVersion, patch })` | 修改任务；冲突时重新读取并由插件用户重新决定，不能盲目覆盖 |
-| `wiki.list({ keyword?, projectId?, parentId?, offset?, limit? })` | 可见文档元信息，要求 `wiki.read` |
-| `wiki.get(pageId)` 或 `wiki.get({ pageId, offset?, length? })` | 读取文档正文和版本；正文默认分段返回，检查 `nextOffset` |
-| `wiki.create({ title, content, parentId?, projectId? })` | 创建文档，要求文档读写权限 |
-| `wiki.update({ pageId, expectedVersion, title?, content? })` | 增量修改文档；不能绕过页面锁和版本检查 |
+| 方法 | 清单权限 | 返回值与说明 |
+| --- | --- | --- |
+| `context.get()` | 无 | `{ sdkVersion, pluginKey, workspaceId, workspaceName, userId, locale, theme }` |
+| `storage.get(key)` / `set(key, value)` / `delete(key)` | 无 | 插件、工作区、用户三者隔离的 JSON KV，单值最多 1 MiB，合计最多 10 MiB。键不存在时 `get` 返回 `null` |
+| `projects.list()` / `states.list()` | `tasks.read` | 可访问的项目数组 / 状态数组，写入任务时可使用其中的 ID |
+| `tasks.list(filters?)` | `tasks.read` | `{ items, total, offset, limit, labels }`。筛选键为 `keyword`、`projectId`、`assigneeId`、`parentTaskId`、`stateId`、`stateGroup`、`priority`、`dueFrom`、`dueTo`、`offset`、`limit`。日期筛选采用 `YYYY-MM-DD` |
+| `tasks.get(taskId)` | `tasks.read` | 任务对象，含 `id`、`version` 和 `labels` |
+| `tasks.create({ title, description?, projectId?, assigneeId?, stateId?, parentTaskId?, ... })` | `tasks.read`、`tasks.write` | `{ task, labels }`。默认创建当前用户的个人任务 |
+| `tasks.update({ taskId, expectedVersion, patch })` | `tasks.read`、`tasks.write` | `{ task, nextTask?, labels }`。使用 `tasks.get` 返回的版本，`patch` 只传要修改的字段。循环任务推进时可能返回后续任务 |
+| `wiki.list({ keyword?, projectId?, parentId?, offset?, limit? }?)` | `wiki.read` | `{ items, total, offset, limit }`。可按关键词查找，返回页面元信息 |
+| `wiki.get(pageId)` 或 `wiki.get({ pageId, offset?, length? })` | `wiki.read` | 页面对象，含 `version`、分段 Markdown `content`、`offset`、`totalCharacters`、`nextOffset`。偏移量按 Unicode 字符计，默认读取 12,000、最多 30,000 字符，`nextOffset: null` 表示已读完 |
+| `wiki.create({ title, content, parentId?, projectId? })` | `wiki.read`、`wiki.write` | `{ page }`。`content` 使用 Markdown，最多 500,000 字符 |
+| `wiki.update({ pageId, expectedVersion, title?, content? })` | `wiki.read`、`wiki.write` | `{ page }`。至少传入标题或正文，宿主检查页面锁和版本 |
+| `ai.chat({ messages, maxOutputTokens? })` | `ai.chat` | `{ text, finishReason, usage? }`。使用当前工作区的默认聊天模型，生成完成后返回文本 |
 
-业务参数及返回值复用宿主 MCP 业务工具的结构，但仅映射上述白名单，不提供任意工具调用、删除、成员管理、文件系统或密码库访问。
+列表的 `offset` 从 `0` 开始，单页默认 100 条、最多 200 条，可按 `offset + items.length` 继续读取。发生 `PLUGIN_VERSION_CONFLICT` 时，先重新读取，再请用户确认是否提交修改。
 
-插件可声明 `tasks.read`、`tasks.write`、`wiki.read`、`wiki.write`；声明写权限必须同时声明对应读权限。安装不会授予这些权限。首次调用时，宿主主窗口显示插件名称、当前工作区和需要的能力，用户允许后才继续调用。拒绝后本次运行不再重复询问，可重新打开插件再申请。
+声明 `tasks.read` 和 `tasks.write` 后，插件可使用以下方式读取并提交用户确认过的任务标题：
+
+```js
+const task = await window.LanMind.tasks.get(taskId);
+const result = await window.LanMind.tasks.update({
+  taskId: task.id,
+  expectedVersion: task.version,
+  patch: { title: confirmedTitle },
+});
+```
+
+可直接运行的示例位于 [`lanmind/examples/plugins/hello-web`](../lanmind/examples/plugins/hello-web)。
+
+### 大模型对话
+
+在清单的 `capabilities` 中加入 `"ai.chat"`。该方法是 SDK 1 的可选能力，可以用 `typeof window.LanMind.ai?.chat === "function"` 检查宿主是否支持。
+
+```js
+const { text, finishReason, usage } = await window.LanMind.ai.chat({
+  messages: [
+    { role: "system", content: "用三条要点回答。" },
+    { role: "user", content: "如何整理会议纪要？" },
+  ],
+  maxOutputTokens: 800,
+});
+```
+
+- `messages` 由插件提供和管理，支持 `system`、`user`、`assistant` 三种角色。每条 `content` 为非空纯文本，最多 128 条，正文合计最多 128 KiB（UTF-8），最后一条须为 `user`。
+- `maxOutputTokens` 可取 1 到 16,384。宿主同时应用模型配置中的输出上限。两处均未指定时默认 4,096。
+- `finishReason` 是模型返回的结束原因，例如 `stop` 或 `length`。`usage` 只包含模型服务报告的 Token 字段：`inputTokens`、`outputTokens`、`cachedInputTokens`、`cacheWriteInputTokens`、`totalTokens`。服务未报告可识别字段时省略 `usage`。
+- 每个插件窗口同时处理一项请求。并发调用返回 `PLUGIN_BUSY`，AI 模块停用返回 `PLUGIN_FEATURE_DISABLED`，默认模型不可用返回 `PLUGIN_AI_MODEL_UNAVAILABLE`，模型请求失败返回 `PLUGIN_AI_PROVIDER`。关闭会话会终止宿主等待响应。
+- 宿主将请求中的文本发送给用户配置的模型服务。API 地址和凭据由宿主管理。接口仅进行文本对话，插件需要自行保留历史。请求不会写入主应用的 AI 对话列表。
+
+### 权限
+
+声明 `tasks.write` 或 `wiki.write` 时必须同时声明对应读权限。权限在首次调用时申请。宿主主窗口显示插件名称、当前工作区和需要的能力，用户允许后才继续调用。拒绝后可重新打开插件再申请。
+
+模型和凭据管理、Agent 与 MCP 调度、即时聊天、文件系统、删除、成员管理和密码库由宿主窗口管理。系统设置中为外部客户端提供的 MCP 服务使用独立授权。
 
 授权按插件身份、工作区和用户保存，可在插件详情撤销。升级保留仍声明的已有授权，新增能力需要重新申请；更换工作区、用户、锁定应用、停用或撤权都会使运行会话失效。数据权限、工作区成员资格、模块启停和写入版本在每次原生调用时重新检查。
 

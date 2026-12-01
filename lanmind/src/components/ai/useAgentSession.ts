@@ -76,7 +76,7 @@ export function useAgentSession({
   const manuallySelectedModel = useRef('');
   const [skills, setSkills] = useState<string[]>([]);
   const [mcp, setMcp] = useState<string[]>([]);
-  const [roots, setRoots] = useState<string[]>([]);
+  const [selectedRootIds, setRoots] = useState<string[]>([]);
   const [allowCreate, setAllowCreate] = useState(false);
 
   const [query, setQuery] = useState('');
@@ -97,6 +97,11 @@ export function useAgentSession({
 
   const currentRun = view?.runs.find(activeRun);
   const busy = !!currentRun || submitting;
+  const roots = useMemo(
+    () => selectedRootIds.filter((id) => data.roots.some((root) => root.id === id)),
+    [data.roots, selectedRootIds],
+  );
+  const needsRootGrant = !loading && mode === 'files' && selectedRootIds.length > 0 && roots.length === 0;
 
   const refreshList = useMemo(
     () =>
@@ -412,7 +417,7 @@ export function useAgentSession({
       if (sending.current || currentRun) return false;
       const { inputValue, draftText = '', draftAttachments = [] } = opts;
       if (!inputValue && !draftText.trim() && !draftAttachments.length && !pending.current) return false;
-      if (needsToolTest && !pending.current) return false;
+      if (needsRootGrant || (needsToolTest && !pending.current)) return false;
       sending.current = true;
       setSubmitting(true);
       setError('');
@@ -460,6 +465,15 @@ export function useAgentSession({
             pending.current = null;
             setToolTestRejectedModel(rejectedModel ? modelKey(rejectedModel) : model);
           } else {
+            if (typeof e === 'object' && e && 'code' in e && e.code === 'ROOT_NOT_AUTHORIZED') {
+              pending.current = null;
+              const currentRoots = await AI.call<Root[]>('roots').catch(() => null);
+              if (!alive.current || (scope && !sameWorkspace(scope))) return false;
+              if (currentRoots) {
+                setData((d) => ({ ...d, roots: currentRoots }));
+                return false;
+              }
+            }
             setError(aiError(e));
           }
         }
@@ -469,7 +483,7 @@ export function useAgentSession({
         if (alive.current) setSubmitting(false);
       }
     },
-    [create, currentRun, mcp, mode, model, needsToolTest, refreshList, refreshView, roots, skills],
+    [create, currentRun, mcp, mode, model, needsRootGrant, needsToolTest, refreshList, refreshView, roots, skills],
   );
 
   const patch = useCallback(
@@ -539,12 +553,12 @@ export function useAgentSession({
         const root = await AI.call<Root>('root.grant', { path, allowCreate });
         setData((d) => ({ ...d, roots: [root, ...d.roots.filter((r) => r.id !== root.id)] }));
         setRoots((list) => {
-          const next = list.includes(root.id) ? list : [...list, root.id];
+          const next = [...list.filter((id) => id !== root.id && data.roots.some((item) => item.id === id)), root.id];
           if (activeIdRef.current) saveConversationConfig(activeIdRef.current, { roots: next });
           return next;
         });
       }),
-    [allowCreate, handle],
+    [allowCreate, data.roots, handle],
   );
 
   const handleRevokeRoot = useCallback(
@@ -592,6 +606,7 @@ export function useAgentSession({
     searchMatches,
     error,
     needsToolTest,
+    needsRootGrant,
     setError,
     loading,
     submitting,

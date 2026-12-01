@@ -55,6 +55,7 @@ interface AIComposerProps {
   currentRun?: Run;
   error: string;
   needsToolTest: boolean;
+  needsRootGrant: boolean;
   hasPendingRetry: boolean;
   showScrollBottom: boolean;
   onScrollBottom: () => void;
@@ -107,6 +108,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
   currentRun,
   error,
   needsToolTest,
+  needsRootGrant,
   hasPendingRetry,
   showScrollBottom,
   onScrollBottom,
@@ -211,7 +213,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
   };
 
   const triggerSubmit = async () => {
-    if (busy || extracting || needsToolTest || (!draft.trim() && !attachments.length) || !model) return;
+    if (busy || extracting || needsToolTest || needsRootGrant || (!draft.trim() && !attachments.length) || !model) return;
     const sent = await onSubmitDraft(draft, attachments);
     if (sent) {
       setDraft('');
@@ -240,6 +242,14 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
               </button>
             </div>
           )}
+        </div>
+      )}
+      {needsRootGrant && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface px-3 py-2 text-xs text-sub">
+          <p role="status">{tr('ai:v2.rootGrantExpired')}</p>
+          <button type="button" className="ai-v2-btn" disabled={busy} onClick={() => void onGrantRoot()}>
+            {tr('ai:v2.reauthorizeRoot')}
+          </button>
         </div>
       )}
       {needsToolTest && (
@@ -677,7 +687,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 type="button"
                 className="theme-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 aria-label={tr('ai:v2.send')}
-                disabled={busy || extracting || needsToolTest || (!draft.trim() && !attachments.length) || !model}
+                disabled={busy || extracting || needsToolTest || needsRootGrant || (!draft.trim() && !attachments.length) || !model}
                 onClick={() => void triggerSubmit()}
               >
                 <ArrowUp size={14} />

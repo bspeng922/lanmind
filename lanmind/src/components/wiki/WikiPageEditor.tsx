@@ -43,6 +43,7 @@ import { WikiOutlineNavigator } from './WikiOutlineNavigator';
 import { WikiEditorTopBar, EditorMode } from './WikiEditorTopBar';
 import { ThemeSelectOption } from '../ThemeSelect';
 import { exportWikiDocument, exportWikiWord, exportWikiPdf } from './wikiExport';
+import { showExportSaved } from '../../utils/toast';
 import { recordRevisionSnapshot, recordWikiDocumentChange } from './wikiHistoryStore';
 import { getWorkspaceContext, sameWorkspace, scopedStorageKey, type WorkspaceContext } from '../../utils/workspaceContext';
 import { wikiPolishClient } from './wikiPolish';
@@ -120,6 +121,11 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     setSuccessToast(msg);
     window.setTimeout(() => setSuccessToast(null), 2500);
   }, []);
+
+  const notifyExport = (saved: { path: string | null } | null, message: string) => {
+    if (saved?.path) showExportSaved(saved.path, message);
+    else if (saved) showToast(message);
+  };
 
   // 本地草稿与改动脏标记
   const [titleDraft, setTitleDraft] = useState(doc.title);
@@ -397,7 +403,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      if (saved) showToast(tr('wiki:wikiEditor.exportSuccess'));
+      notifyExport(saved, tr('wiki:wikiEditor.exportSuccess'));
     } catch (e) {
       console.error('Failed to export markdown:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);
@@ -414,7 +420,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      if (saved) showToast('已成功导出 Word 文档');
+      notifyExport(saved, tr('wiki:wikiEditor.wordExported'));
     } catch (e) {
       console.error('Failed to export word:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);
@@ -431,7 +437,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      if (saved) showToast(tr('wiki:wikiEditor.pdfExported'));
+      notifyExport(saved, tr('wiki:wikiEditor.pdfExported'));
     } catch (e) {
       console.error('Failed to export pdf:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);

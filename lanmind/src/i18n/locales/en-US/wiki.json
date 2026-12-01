@@ -220,6 +220,7 @@
   "wikiEditor.exportWord": "Export as Word (.docx)",
   "wikiEditor.exportFailed": "Export failed. Check the images or attachments and try again.",
   "wikiEditor.pdfExported": "PDF exported",
+  "wikiEditor.wordExported": "Word document exported",
   "wikiEditor.exportPdf": "Export as PDF",
   "wikiEditor.deletePage": "Delete page",
   "wikiEditor.standardWidth": "Standard width",

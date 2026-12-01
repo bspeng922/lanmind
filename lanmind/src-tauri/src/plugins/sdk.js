@@ -21,6 +21,7 @@
     projects: Object.freeze({ list: () => call('projects.list') }),
     states: Object.freeze({ list: () => call('states.list') }),
     wiki: Object.freeze({ list: (args = {}) => call('wiki.list', args), get: args => call('wiki.get', typeof args === 'string' ? { pageId: args } : args), create: args => call('wiki.create', args), update: args => call('wiki.update', args) }),
+    ai: Object.freeze({ chat: args => call('ai.chat', args) }),
   });
   Object.defineProperty(window, 'LanMind', { value: api, writable: false, configurable: false });
   document.addEventListener('DOMContentLoaded', () => { void apply().catch(() => {}); }, { once: true });

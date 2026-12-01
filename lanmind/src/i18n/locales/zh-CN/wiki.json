@@ -220,6 +220,7 @@
   "wikiEditor.exportWord": "导出为 Word (.docx)",
   "wikiEditor.exportFailed": "导出失败，请检查图片或附件后重试",
   "wikiEditor.pdfExported": "已成功导出 PDF",
+  "wikiEditor.wordExported": "已导出 Word 文档",
   "wikiEditor.exportPdf": "导出为 PDF",
   "wikiEditor.deletePage": "删除页面",
   "wikiEditor.standardWidth": "标准宽度",

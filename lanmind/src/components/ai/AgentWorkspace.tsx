@@ -420,6 +420,7 @@ export const AgentWorkspace: React.FC<Props> = ({
             currentRun={s.currentRun}
             error={s.error}
             needsToolTest={s.needsToolTest}
+            needsRootGrant={s.needsRootGrant}
             hasPendingRetry={s.hasPendingRetry}
             showScrollBottom={showScrollBottom}
             onScrollBottom={() => scrollToBottom(true)}

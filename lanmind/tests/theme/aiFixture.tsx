@@ -27,6 +27,7 @@ export const state = {
   views: new Map<string, View>(),
   all: new Map<string, Message[]>(),
   requests: [] as RunRequest[],
+  conversions: [] as { type: 'task' | 'wiki'; title: string | undefined; content: string | undefined }[],
   connectionRequests: [] as { action: string; payload: Record<string, unknown> }[],
   deferConnectionAction: null as "connection.save" | "connection.discover" | null,
   releaseConnectionAction: null as ((error?: string) => void) | null,
@@ -179,6 +180,12 @@ export function initializeAIFixture(isolationUser?: string) {
       case "roots":
         result = data.roots;
         break;
+      case "root.grant": {
+        const root = { id: id("root"), path: p.path, allowCreate: p.allowCreate, expires: "app_exit" };
+        data.roots.push(root);
+        result = root;
+        break;
+      }
       case "conversation.create": {
         const conv: Conversation = {
           id: id("conv"),
@@ -277,6 +284,9 @@ export function initializeAIFixture(isolationUser?: string) {
             throw { code: "CAPABILITY_REQUIRED", message: "请先在模型设置中通过工具调用测试" };
           }
         }
+        if (request.rootIds.some((id) => !data.roots.some((root) => root.id === id))) {
+          throw { code: "ROOT_NOT_AUTHORIZED", message: "The folder grant has expired" };
+        }
         state.requests.push(request);
         const all = state.all.get(request.conversationId)!;
         const runId = id("run");
@@ -335,6 +345,7 @@ export function initializeAIFixture(isolationUser?: string) {
           toolCalls: [],
           artifacts: [],
           finishReason: "stop",
+          usage: user.content.includes('report token usage') ? { inputTokens: 1234, outputTokens: 57, cachedInputTokens: 0 } : undefined,
         };
         view.runs.unshift(run);
         view.conversation.headMessageId = message.id;
@@ -627,6 +638,8 @@ export const AIFixture: React.FC<{ user: User }> = ({ user }) => {
         projects={[]}
         currentUser={user}
         workspaceId="fixture-ai"
+        onOpenCreateTask={(title, content) => { state.conversions.push({ type: 'task', title, content }); }}
+        onOpenCreateWiki={(content, title) => { state.conversions.push({ type: 'wiki', title, content }); }}
       />
       {/* Test helper button for automated test suites */}
       <button

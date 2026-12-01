@@ -41,6 +41,8 @@ import { WIKI_SAVE_EVENT, wikiSaveBlocked, wikiSaveError, resetWikiQueue, rememb
 import type { WikiDocument, WikiState } from './wikiTypes';
 import { useWikiProjects } from './useWikiProjects';
 import type { User } from '../../types';
+import { saveExportFile } from '../../utils/saveExportFile';
+import { showExportSaved, showToast } from '../../utils/toast';
 
 const SAVE_DEBOUNCE = 350;
 
@@ -581,7 +583,15 @@ export const WikiView: React.FC<WikiViewProps> = ({
 
       {saveError && <div role="alert" className="mx-4 my-3 shrink-0 rounded-lg border border-subtle bg-surface p-3 text-xs text-main shadow-soft">
         <p>{tr('wiki:persistence.conflict')}</p><p className="mt-1 text-sub">{saveError}</p>
-          <button className="mt-2 underline" onClick={() => { const blob = new Blob([JSON.stringify(currentDraft(), null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'wiki-draft.json'; a.click(); URL.revokeObjectURL(url); }}>{tr('wiki:persistence.exportDraft')}</button>
+          <button type="button" className="mt-2 underline" onClick={async () => {
+            try {
+              const blob = new Blob([JSON.stringify(currentDraft(), null, 2)], { type: 'application/json' });
+              const saved = await saveExportFile(blob, 'wiki-draft.json', blob.type);
+              if (saved?.path) showExportSaved(saved.path);
+            } catch {
+              showToast(tr('common:fileTransfer.couldNotSaveFile'), 'error');
+            }
+          }}>{tr('wiki:persistence.exportDraft')}</button>
         <button className="ml-4 underline" onClick={() => void reloadAfterConflict()}>{tr('wiki:persistence.reload')}</button>
       </div>}
       <WikiConfirmDialog

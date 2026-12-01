@@ -781,7 +781,9 @@ async fn execute(
         {
             let mut data = active.data.lock().map_err(|_| "运行状态不可用")?;
             data.run.finish_reason = Some(completion.finish.clone());
-            data.run.usage = completion.usage.clone();
+            if let Some(usage) = completion.usage.as_ref().and_then(TokenUsage::from_value) {
+                data.run.usage.get_or_insert_with(TokenUsage::default).add(usage);
+            }
             data.message.model_content = Some(if completion.calls.is_empty() {
                 completion.text.clone()
             } else {

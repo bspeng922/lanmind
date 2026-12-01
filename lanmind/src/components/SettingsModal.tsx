@@ -60,6 +60,7 @@ import { ModelProvidersPanel } from './ai/ModelProvidersPanel';
 import { ScheduleSettingsPanel } from './ai/ScheduleSettingsPanel';
 import { SettingsCleanupPanel } from './SettingsCleanupPanel';
 import { SettingsExportPanel } from './SettingsExportPanel';
+import { OpenExportFolderButton } from './common/OpenExportFolderButton';
 import { SettingsImportPanel } from './SettingsImportPanel';
 import { DEFAULT_SHORTCUTS, type ShortcutItem } from './ShortcutModal';
 import { FeatureManagementPanel } from './settings/FeatureManagementPanel';
@@ -609,9 +610,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {activeTab === 'imports' ? tr('settings:settingsModal.chooseALanmindTaskDataFile') : tr('settings:settingsModal.saveVisibleTasks')}
           </p>
           {svc.dataResult?.operation === (activeTab === 'imports' ? 'import' : 'export') && (
-            <p role={svc.dataResult.success ? 'status' : 'alert'} className={svc.dataResult.success ? 'text-xs text-success' : 'text-xs text-danger'}>
-              {localizeMessage(svc.dataResult.message)}
-            </p>
+            <div role={svc.dataResult.success ? 'status' : 'alert'} className={`flex flex-wrap items-center gap-2 text-xs ${svc.dataResult.success ? 'text-success' : 'text-danger'}`}>
+              <span>{localizeMessage(svc.dataResult.message)}</span>
+              <OpenExportFolderButton path={svc.dataResult.path} />
+            </div>
           )}
         </div>
       )}

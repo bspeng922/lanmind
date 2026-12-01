@@ -4434,28 +4434,17 @@ async fn save_file_to_path(
 
 #[tauri::command]
 fn show_item_in_folder(path: String) -> Result<(), String> {
+    let path = std::path::Path::new(&path);
+    let directory = if path.is_dir() { Some(path) } else { path.parent() }
+        .filter(|directory| directory.is_absolute() && directory.is_dir())
+        .ok_or("Directory unavailable")?;
     #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer")
-            .arg(format!("/select,{}", path.replace('/', "\\")))
-            .spawn();
-    }
+    let mut command = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open")
-            .arg("-R")
-            .arg(&path)
-            .spawn();
-    }
+    let mut command = std::process::Command::new("open");
     #[cfg(target_os = "linux")]
-    {
-        let p = std::path::Path::new(&path);
-        let dir = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
-        let _ = std::process::Command::new("xdg-open")
-            .arg(dir)
-            .spawn();
-    }
-    Ok(())
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(directory).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -24,6 +24,7 @@ import {
 } from '../types';
 import { ApiService } from '../services/api';
 import { exportPresentationToPPTX } from '../services/pptExport';
+import { OpenExportFolderButton } from './common/OpenExportFolderButton';
 import { ThemeSelect } from './ThemeSelect';
 import { ThemeDatePicker } from './ThemeDatePicker';
 import { ReportTaskList } from './ReportTaskList';
@@ -104,7 +105,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   const [presentationPlan, setPresentationPlan] = useState<GeneratedPresentation | null>(null);
   const [reportError, setReportError] = useState('');
   const [copiedSuccess, setCopiedSuccess] = useState(false);
-  const [pptDownloadSuccess, setPptDownloadSuccess] = useState('');
+  const [pptDownloadSuccess, setPptDownloadSuccess] = useState<{ message: string; path: string | null } | null>(null);
 
   const [pptTemplates, setPptTemplates] = useState<PPTTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('tpl-executive');
@@ -215,7 +216,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   const handleGeneratePPT = async () => {
     setLoading(true);
     setReportError('');
-    setPptDownloadSuccess('');
+    setPptDownloadSuccess(null);
     try {
       setPresentationPlan(await requestPresentationPlan());
     } catch (error) {
@@ -230,10 +231,13 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     if (!selectedTemplate || !presentationPlan) return;
     setLoading(true);
     setReportError('');
-    setPptDownloadSuccess('');
+    setPptDownloadSuccess(null);
     try {
       const result = await exportPresentationToPPTX(presentationPlan, selectedTemplate);
-      setPptDownloadSuccess(result.savedPath ? tr("reports:lLMReportStudio.pptxSavedTo", { value0: result.savedPath }) : tr("reports:lLMReportStudio.pptxGeneratedDownloadStarted"));
+      setPptDownloadSuccess({
+        path: result.savedPath,
+        message: result.savedPath ? tr("reports:lLMReportStudio.pptxSavedTo", { value0: result.savedPath }) : tr("reports:lLMReportStudio.pptxGeneratedDownloadStarted"),
+      });
     } catch (error) {
       console.error('Failed to export PPTX file', error);
       setReportError(error instanceof Error ? error.message : tr("reports:lLMReportStudio.couldNotExportPptxPleaseTryAgain"));
@@ -247,7 +251,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     setPresentationPlan(null);
     setReportResultView('markdown');
     setCopiedSuccess(false);
-    setPptDownloadSuccess('');
+    setPptDownloadSuccess(null);
     setReportError('');
   };
 
@@ -306,7 +310,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     setGeneratedReport(null);
     setPresentationPlan(null);
     setReportError('');
-    setPptDownloadSuccess('');
+    setPptDownloadSuccess(null);
   };
 
   const changePeriodPreset = (nextPreset: ReportPeriodPreset) => {
@@ -317,7 +321,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     setGeneratedReport(null);
     setPresentationPlan(null);
     setReportError('');
-    setPptDownloadSuccess('');
+    setPptDownloadSuccess(null);
   };
 
   return (
@@ -418,7 +422,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                 setSelectedProjectId(value);
                 setGeneratedReport(null);
                 setPresentationPlan(null);
-                setPptDownloadSuccess('');
+                setPptDownloadSuccess(null);
               }}
               options={[
                 { value: '', label: tr("reports:lLMReportStudio.allTasksRelatedToMe") },
@@ -441,7 +445,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   setPeriodPreset(null);
                   setGeneratedReport(null);
                   setPresentationPlan(null);
-                  setPptDownloadSuccess('');
+                  setPptDownloadSuccess(null);
                 }}
                 placeholder={tr("reports:lLMReportStudio.startDate")}
               />
@@ -459,7 +463,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   setPeriodPreset(null);
                   setGeneratedReport(null);
                   setPresentationPlan(null);
-                  setPptDownloadSuccess('');
+                  setPptDownloadSuccess(null);
                 }}
                 placeholder={tr("reports:lLMReportStudio.endDate")}
               />
@@ -542,7 +546,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     onClick={() => {
                       setSelectedTemplateId(template.id);
                       setPresentationPlan(null);
-                      setPptDownloadSuccess('');
+                      setPptDownloadSuccess(null);
                     }}
                     data-active={selectedTemplateId === template.id}
                     className="report-studio-template flex w-full items-center gap-3 rounded border border-edge bg-surface px-2.5 py-2 text-left transition-colors hover:border-subtle"
@@ -583,9 +587,10 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
             </div>
           )}
           {pptDownloadSuccess && (
-            <div className="flex items-start gap-2 border-b border-success/30 bg-success/10 px-5 py-2.5 text-xs text-success">
+            <div role="status" className="flex flex-wrap items-center gap-2 border-b border-success/30 bg-success/10 px-5 py-2.5 text-xs text-success">
               <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
-              <span className="break-all">{localizeMessage(pptDownloadSuccess)}</span>
+              <span className="break-all">{localizeMessage(pptDownloadSuccess.message)}</span>
+              <OpenExportFolderButton path={pptDownloadSuccess.path} />
             </div>
           )}
           {activeTab === 'report' ? (

@@ -3,6 +3,94 @@ import { test, expect as baseExpect } from "@playwright/test";
 const expect = baseExpect.configure({ timeout: 10_000 });
 const route = "/tests/theme/index.html?view=ai-agent&locale=en-US";
 
+test("shows only reported token fields after a reply ends", async ({ page }) => {
+  await page.goto(route);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const reported = page.getByRole("group", { name: "Reported tokens" });
+  await prompt.fill("no usage data");
+  await prompt.press("Enter");
+  await expect(page.getByText("Answer 1: code 42. no usage data")).toBeVisible();
+  await expect(reported).toHaveCount(0);
+
+  await prompt.fill("report token usage");
+  await prompt.press("Enter");
+  await expect(reported).toContainText("Input 1,234");
+  await expect(reported).toContainText("Output 57");
+  await expect(reported).toContainText("Cache read 0");
+  await expect(reported).not.toContainText("Cache write");
+  await expect(reported).not.toContainText("Total");
+  const footer = reported.locator("xpath=ancestor::footer");
+  const regenerate = footer.getByRole("button", { name: "Regenerate", exact: true });
+  await expect(regenerate).toHaveText("");
+  const buttonBox = (await regenerate.boundingBox())!;
+  const usageBox = (await reported.boundingBox())!;
+  expect(usageBox.x).toBeGreaterThan(buttonBox.x + buttonBox.width);
+  expect(Math.abs(usageBox.y + usageBox.height / 2 - buttonBox.y - buttonBox.height / 2)).toBeLessThan(2);
+});
+
+test("shows icon-only reply conversions directly alongside the other actions", async ({ page }) => {
+  await page.goto(route);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("Prepare a launch checklist");
+  await prompt.press("Enter");
+  const reply = page.locator('[data-message-role="assistant"]').filter({ hasText: "Answer 1" });
+  const workItem = reply.getByRole("button", { name: "Turn into a work item" });
+  const wiki = reply.getByRole("button", { name: "Save to Wiki" });
+  await expect(reply.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
+  await expect(workItem).toBeVisible();
+  await expect(workItem).toHaveText("");
+  await expect(wiki).toBeVisible();
+  await expect(wiki).toHaveText("");
+  await workItem.press("Enter");
+  await wiki.press("Enter");
+  const conversions = await page.evaluate(() => (window as any).__aiFixture.conversions);
+  expect(conversions.map((entry: { type: string; content: string }) => [entry.type, entry.content])).toEqual([
+    ["task", "Answer 1: code 42. Prepare a launch checklist"],
+    ["wiki", "Answer 1: code 42. Prepare a launch checklist"],
+  ]);
+});
+
+test("keeps the draft and replaces an expired file Agent grant", async ({ page }) => {
+  await page.goto(route);
+  await page.evaluate(() => {
+    (window as any).__TAURI_INTERNALS__ = {
+      invoke: async (command: string) => {
+        if (command === "plugin:dialog|open") return "C:/fixture/project";
+        throw Error(`Unexpected command: ${command}`);
+      },
+    };
+  });
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("option", { name: "File Agent", exact: true }).click();
+  const authorize = page.getByRole("button", { name: "Authorize local folder", exact: true });
+  await authorize.click();
+  const selectFolder = page.getByRole("button", { name: "Authorize Folder", exact: true });
+  await selectFolder.click();
+  await expect(authorize).toHaveText("1");
+  await authorize.press("Escape");
+  await expect(selectFolder).toHaveCount(0);
+  const expiredId = await page.evaluate(() => {
+    const roots = (window as any).__aiFixture.data.roots;
+    return roots.pop().id;
+  });
+
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("Keep this file Agent draft");
+  await prompt.press("Enter");
+  await expect(page.getByText("The previous folder grant has expired.", { exact: false })).toBeVisible();
+  await expect(prompt).toHaveValue("Keep this file Agent draft");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: "Authorize folder again", exact: true }).click();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(page.locator('[data-message-role="user"]')).toHaveText(/Keep this file Agent draft/);
+  const used = await page.evaluate(() => (window as any).__aiFixture.requests.map((request: any) => request.rootIds));
+  expect(used).toHaveLength(1);
+  expect(used[0]).toHaveLength(1);
+  expect(used[0][0]).not.toBe(expiredId);
+});
+
 test("expired tool tests keep drafts intact and allow sending in Chat", async ({ page }) => {
   await page.goto(route);
   const mode = page.getByRole("button", { name: "Chat", exact: true });

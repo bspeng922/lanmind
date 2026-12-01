@@ -37,7 +37,7 @@ export function useSettingsServices({
   const [autostartLoading, setAutostartLoading] = useState(false);
   const [autostartError, setAutostartError] = useState('');
   const [dataOperation, setDataOperation] = useState<'import' | 'export' | null>(null);
-  const [dataResult, setDataResult] = useState<{ operation: 'import' | 'export'; success: boolean; message: string } | null>(null);
+  const [dataResult, setDataResult] = useState<{ operation: 'import' | 'export'; success: boolean; message: string; path?: string } | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
   const [showCompletedDesktopTasks, setShowCompletedDesktopTasks] = useState<boolean>(
@@ -220,10 +220,12 @@ export function useSettingsServices({
       });
       if (!selected || (scope && !sameWorkspace(scope))) return;
       const result = await ApiService.exportTasks(selected, currentUserId);
+      if (scope && !sameWorkspace(scope)) return;
       setDataResult({
         operation: 'export',
         success: true,
         message: tr('settings:settingsModal.exportedTasksVisibleToYourAccount', { value0: result.exportedCount }),
+        path: selected,
       });
     } catch (error) {
       setDataResult({ operation: 'export', success: false, message: error instanceof Error ? error.message : String(error) });

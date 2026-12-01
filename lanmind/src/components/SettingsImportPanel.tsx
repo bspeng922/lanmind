@@ -43,6 +43,7 @@ import { createId } from '../utils/createId';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
+import { showExportSaved, showToast } from '../utils/toast';
 import { GROUP_TO_LEGACY_STATUS } from '../utils/workItemState';
 import {
   MigrationLog,
@@ -126,7 +127,7 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
     content: string,
     mimeType: string,
     dialogTitle?: string
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     if (isTauri()) {
       const ext = filename.split('.').pop() || 'txt';
       const selected = await save({
@@ -135,10 +136,10 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
         filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
       });
       if (!selected) {
-        return false;
+        return null;
       }
       await ApiService.saveTextFile(selected, content);
-      return true;
+      return selected;
     }
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -147,14 +148,19 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
-    return true;
+    return null;
   };
 
   const handleDownloadSample = async (type: 'CSV' | 'JSON') => {
     const filename = type === 'CSV' ? 'lanmind_sample_tasks.csv' : 'lanmind_sample_tasks.json';
     const content = type === 'CSV' ? SAMPLE_CSV_CONTENT : SAMPLE_JSON_CONTENT;
     const mime = type === 'CSV' ? 'text/csv;charset=utf-8;' : 'application/json;charset=utf-8;';
-    await saveFile(filename, content, mime, tr('settings:importSettings.downloadTemplate'));
+    try {
+      const path = await saveFile(filename, content, mime, tr('settings:importSettings.downloadTemplate'));
+      if (path) showExportSaved(path);
+    } catch {
+      showToast(tr('common:fileTransfer.couldNotSaveFile'), 'error');
+    }
   };
 
   const handleResetWizard = () => {

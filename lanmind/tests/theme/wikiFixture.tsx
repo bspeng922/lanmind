@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '../../src/context/ThemeContext';
 import { setLocalePreference, type LocalePreference } from '../../src/i18n';
 import { WikiView } from '../../src/components/wiki/WikiView';
+import { AppToastHost } from '../../src/components/AppToastHost';
 import { ApiService } from '../../src/services/api';
 import { setWorkspaceContext } from '../../src/utils/workspaceContext';
 import '../../src/index.css';
@@ -40,5 +41,6 @@ function WikiFixture() {
     <div className="flex min-h-0 flex-1" key={`${scope.workspaceId}:${scope.userId}:${scope.revision}`}>
       <WikiView workspaceId={scope.workspaceId} />
     </div>
+    <AppToastHost />
   </div>;
 }

@@ -12,12 +12,13 @@ test('packaging signs exact metadata, includes only declared files and produces 
   try {
     const key = path.join(directory, 'publisher.pem'); generatePluginKey(key);
     const input = path.join(directory, 'source'); fs.mkdirSync(input);
-    fs.writeFileSync(path.join(input, 'manifest.json'), JSON.stringify({ schemaVersion: 2, runtime: 'web', id: 'example', version: '1.0.0', name: { 'en-US': 'Example' }, description: {}, defaultLocale: 'en-US', sdkVersion: 1, minHostVersion: '0.2.1', entry: 'index.html', capabilities: [] }));
+    fs.writeFileSync(path.join(input, 'manifest.json'), JSON.stringify({ schemaVersion: 2, runtime: 'web', id: 'example', version: '1.0.0', name: { 'en-US': 'Example' }, description: {}, defaultLocale: 'en-US', sdkVersion: 1, minHostVersion: '0.2.1', entry: 'index.html', capabilities: ['ai.chat'] }));
     fs.writeFileSync(path.join(input, 'index.html'), '<!doctype html><h1>Hello</h1>');
     const output = path.join(directory, 'example.lmpk'); const result = packageWebPlugin({ input, key, output });
     const files = unzipSync(fs.readFileSync(output)); const metadata = JSON.parse(Buffer.from(files['manifest.json']).toString()); const signature = JSON.parse(Buffer.from(files['signature.json']).toString());
     assert.equal(verify(null, Buffer.concat([Buffer.from('lanmind-web-plugin-v1\0'), files['manifest.json']]), createPublicKey(fs.readFileSync(key)), Buffer.from(signature.signature, 'base64')), true);
     assert.equal(metadata.files['index.html'], createHash('sha256').update(files['index.html']).digest('hex'));
+    assert.deepEqual(metadata.capabilities, ['ai.chat']);
     assert.equal(Object.keys(files).length, 3); assert.equal(result.publisherId.length, 64);
     const another = packageWebPlugin({ input, key, output: path.join(directory, 'again.lmpk') }); assert.equal(result.sha256, another.sha256);
     assert.throws(() => packageWebPlugin({ input, key, output }), /EEXIST/);
