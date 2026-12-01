@@ -1,5 +1,6 @@
 import { openWikiSource } from './wikiEditorHelpers';
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 test.setTimeout(90_000);
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Markdown body', exact: true });
@@ -63,13 +64,17 @@ test('history previews resolve images and downloadable attachments with Chinese 
   await expect(image).toHaveAttribute('src', /^blob:/);
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
   await expect(preview.getByRole('img', { name: '旧版插图', exact: true })).toHaveAttribute('src', /^blob:/);
-  const attachment = preview.getByRole('link', { name: '📎 附件说明.txt', exact: true });
+  const attachment = preview.getByRole('link', { name: '附件说明.txt', exact: true });
   await expect(attachment).toHaveAttribute('href', /^blob:/);
   await expect(attachment).toHaveAttribute('download', '附件说明.txt');
   expect(await attachment.evaluate(async (node: HTMLAnchorElement) => (await fetch(node.href)).text())).toBe('Historical attachment');
-  const special = preview.getByRole('link', { name: '📎 计划(最终)#100%.txt', exact: true });
+  const special = preview.getByRole('link', { name: '计划(最终)#100%.txt', exact: true });
   await expect(special).toHaveAttribute('download', '计划(最终)#100%.txt');
-  expect(await special.evaluate(async (node: HTMLAnchorElement) => (await fetch(node.href)).text())).toBe('Special filename');
+  const pendingDownload = page.waitForEvent('download');
+  await special.click();
+  const download = await pendingDownload;
+  expect(download.suggestedFilename()).toBe('计划(最终)#100%.txt');
+  expect(await readFile((await download.path())!, 'utf8')).toBe('Special filename');
   const external = preview.getByRole('link', { name: 'External asset', exact: true });
   await expect(external).toHaveAttribute('href', /^https:\/\/example\.invalid\//);
   await expect(external).not.toHaveAttribute('download');

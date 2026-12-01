@@ -236,8 +236,7 @@
 .workspace-dialog-header h2 { overflow-wrap: anywhere; }
 .workspace-dialog-body { overscroll-behavior: contain; scrollbar-gutter: stable; }
 .workspace-settings-panel { container: workspace-settings / inline-size; min-inline-size: 0; block-size: auto; }
-.workspace-settings-tabs { flex-wrap: wrap; }
-.workspace-settings-tabs > button { min-inline-size: 0; max-inline-size: 100%; flex-wrap: wrap; padding-inline: var(--space-3); }
+.workspace-settings-tabs > button { padding-inline: var(--space-3); }
 .workspace-basics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4); }
 .workspace-organization { display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); min-block-size: 26rem; }
 .workspace-organization-tree { inline-size: auto; min-inline-size: 0; }

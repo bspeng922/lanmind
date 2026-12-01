@@ -131,7 +131,7 @@ for (const theme of ['light', 'dark']) {
         await fitsHorizontally(page.locator('.wiki-topbar'));
         await expect(page.locator('[data-wiki-canvas]')).toBeInViewport();
       } else {
-        await page.getByRole('button', { name: /用户与组织/ }).click();
+        await page.getByRole('tab', { name: /用户与组织/ }).click();
         await page.addStyleTag({ content: ':root { font-size: 200%; }' });
         await fitsHorizontally(page.locator('.workspace-settings-panel'));
         await fitsHorizontally(page.locator('.workspace-organization'));

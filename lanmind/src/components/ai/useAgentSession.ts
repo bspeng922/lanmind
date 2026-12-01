@@ -73,6 +73,7 @@ export function useAgentSession({
   const activeIdRef = useRef<string | null>(null);
   const [mode, setMode] = useState('chat');
   const [model, setModel] = useState('');
+  const manuallySelectedModel = useRef('');
   const [skills, setSkills] = useState<string[]>([]);
   const [mcp, setMcp] = useState<string[]>([]);
   const [roots, setRoots] = useState<string[]>([]);
@@ -85,6 +86,7 @@ export function useAgentSession({
   const viewRef = useRef<View | null>(null);
   viewRef.current = view;
   const [error, setError] = useState('');
+  const [toolTestRejectedModel, setToolTestRejectedModel] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -151,6 +153,7 @@ export function useAgentSession({
       const isSame = activeIdRef.current === id;
       activeIdRef.current = id;
       setActiveId(id);
+      if (!isSame) manuallySelectedModel.current = '';
       saveLastActiveAiConversationId(id);
       if (!isSame) onActiveConversationChangeRef.current?.(id);
       setError('');
@@ -179,6 +182,7 @@ export function useAgentSession({
       const result = await AI.bootstrap();
       if (!alive.current) return;
       setData(result);
+      setToolTestRejectedModel('');
       setExtensionsLoaded(true);
       setLoading(false);
       const targetId = targetConversationId ?? initialConversationId ?? getLastActiveAiConversationId();
@@ -228,9 +232,8 @@ export function useAgentSession({
     setMcp((selected) => (selected.every((id) => enabledMcp.has(id)) ? selected : selected.filter((id) => enabledMcp.has(id))));
   }, [data.extensions, extensionsLoaded, skills, mcp]);
 
-  useEffect(() => {
-    const purpose = mode === 'chat' ? 'chat' : 'agent';
-    const available = data.catalog.connections
+  const availableModels = useMemo(
+    () => data.catalog.connections
       .filter((c) => c.enabled && c.bound)
       .flatMap((c) =>
         c.models
@@ -240,20 +243,39 @@ export function useAgentSession({
             modelEntryId: m.id,
             hasTools: m.capabilities.tools === true && m.capabilities.configRevision === c.configRevision,
           })),
-      );
+      ),
+    [data.catalog],
+  );
+  const selectedModel = availableModels.find(item => modelKey(item) === model);
+  const needsToolTest = !loading && mode !== 'chat' && Boolean(
+    selectedModel && (!selectedModel.hasTools || toolTestRejectedModel === model),
+  );
+
+  const changeMode = (nextMode: string) => {
+    if (nextMode !== mode) manuallySelectedModel.current = '';
+    setMode(nextMode);
+  };
+  const changeModel = (nextModel: string) => {
+    manuallySelectedModel.current = nextModel;
+    setModel(nextModel);
+  };
+
+  useEffect(() => {
+    const purpose = mode === 'chat' ? 'chat' : 'agent';
+    const verified = mode === 'chat' ? [] : availableModels.filter(item => item.hasTools);
+    const available = verified.length ? verified : availableModels;
     const targetConvId = activeId ?? activeIdRef.current;
     const savedConfig = targetConvId ? getSavedConversationConfig(targetConvId) : null;
     const savedModelRef = savedConfig?.model ? parseModelKey(savedConfig.model) : null;
     const currentModelRef = model ? parseModelKey(model) : null;
-    const currentValid = currentModelRef && available.some((item) => modelKey(item) === modelKey(currentModelRef));
+    if (manuallySelectedModel.current === model && selectedModel) return;
     const chosen =
       [
         savedModelRef,
         view?.conversation.models[purpose],
-        currentValid ? currentModelRef : null,
+        currentModelRef,
         data.catalog.defaults[purpose],
         data.catalog.defaults.chat,
-        mode !== 'chat' ? available.find((a) => a.hasTools) : null,
         available[0],
       ].find((ref) => ref && available.some((item) => modelKey(item) === modelKey(ref))) ?? available[0];
     if (chosen) {
@@ -268,7 +290,9 @@ export function useAgentSession({
     view?.conversation.models.agent?.connectionId,
     view?.conversation.models.agent?.modelEntryId,
     mode,
-    data.catalog,
+    data.catalog.defaults,
+    availableModels,
+    selectedModel,
     model,
   ]);
 
@@ -388,6 +412,7 @@ export function useAgentSession({
       if (sending.current || currentRun) return false;
       const { inputValue, draftText = '', draftAttachments = [] } = opts;
       if (!inputValue && !draftText.trim() && !draftAttachments.length && !pending.current) return false;
+      if (needsToolTest && !pending.current) return false;
       sending.current = true;
       setSubmitting(true);
       setError('');
@@ -429,14 +454,22 @@ export function useAgentSession({
         await refreshList();
         return true;
       } catch (e) {
-        if (alive.current) setError(aiError(e));
+        if (alive.current && (!scope || sameWorkspace(scope))) {
+          if (typeof e === 'object' && e && 'code' in e && e.code === 'CAPABILITY_REQUIRED') {
+            const rejectedModel = pending.current?.modelRef;
+            pending.current = null;
+            setToolTestRejectedModel(rejectedModel ? modelKey(rejectedModel) : model);
+          } else {
+            setError(aiError(e));
+          }
+        }
         return false;
       } finally {
         sending.current = false;
         if (alive.current) setSubmitting(false);
       }
     },
-    [create, currentRun, mcp, mode, model, refreshList, refreshView, roots, skills],
+    [create, currentRun, mcp, mode, model, needsToolTest, refreshList, refreshView, roots, skills],
   );
 
   const patch = useCallback(
@@ -480,7 +513,7 @@ export function useAgentSession({
 
   const handleSaveEdit = useCallback(
     async (message: Message, newContent: string) => {
-      if (!newContent || busy) return;
+      if (!newContent || busy || needsToolTest) return;
       await handle(async () => {
         await AI.call('message.patch', {
           conversationId: viewRef.current?.conversation.id,
@@ -495,7 +528,7 @@ export function useAgentSession({
         });
       });
     },
-    [busy, handle, runSubmit],
+    [busy, handle, needsToolTest, runSubmit],
   );
 
   const handleGrantRoot = useCallback(
@@ -543,9 +576,9 @@ export function useAgentSession({
     activeId,
     activeIdRef,
     mode,
-    setMode,
+    changeMode,
     model,
-    setModel,
+    changeModel,
     skills,
     setSkills,
     mcp,
@@ -558,6 +591,7 @@ export function useAgentSession({
     setQuery,
     searchMatches,
     error,
+    needsToolTest,
     setError,
     loading,
     submitting,

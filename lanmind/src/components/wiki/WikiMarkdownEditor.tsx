@@ -546,7 +546,7 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
           markdown: { mark: true, autoSpace: false, fixTermTypo: false, toc: false, footnotes: false, callout: false, inlineMath: false, mathBlockPreview: false, codeBlockPreview: false, sanitize: true },
           theme: { current: 'light', path: `${import.meta.env.BASE_URL}vendor/vditor/dist/css/content-theme` },
           hljs: { enable: true, style: 'github', lineNumber: false, langs: wikiCodeLanguages } as any,
-          transform: () => renderWikiMarkdown(valueRef.current),
+          transform: () => renderWikiMarkdown(valueRef.current, true),
           parse: element => {
             // Shared previews own these blocks. Never start Vditor's remote renderers.
             element.querySelectorAll('code[class]').forEach(code => {

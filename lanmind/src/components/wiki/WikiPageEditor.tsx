@@ -397,9 +397,10 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      if (saved) showToast('已成功导出 Markdown');
+      if (saved) showToast(tr('wiki:wikiEditor.exportSuccess'));
     } catch (e) {
       console.error('Failed to export markdown:', e);
+      showToast(tr('wiki:wikiEditor.exportFailed'), true);
     } finally {
       setIsExportingMarkdown(false);
     }

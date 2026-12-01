@@ -270,6 +270,13 @@ export function initializeAIFixture(isolationUser?: string) {
           );
           break;
         }
+        if (request.mode !== "chat" && request.modelRef) {
+          const connection = data.catalog.connections.find(item => item.id === request.modelRef?.connectionId);
+          const model = connection?.models.find(item => item.id === request.modelRef?.modelEntryId);
+          if (!model?.capabilities.tools || model.capabilities.configRevision !== connection?.configRevision) {
+            throw { code: "CAPABILITY_REQUIRED", message: "请先在模型设置中通过工具调用测试" };
+          }
+        }
         state.requests.push(request);
         const all = state.all.get(request.conversationId)!;
         const runId = id("run");

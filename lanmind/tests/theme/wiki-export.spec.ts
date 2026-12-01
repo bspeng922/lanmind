@@ -9,6 +9,57 @@ const mammoth = require('mammoth') as typeof import('mammoth');
 
 test.setTimeout(90_000);
 
+test('single-page ZIP exports Markdown with referenced assets and safe relative links', async ({ page }) => {
+  await page.goto('/tests/theme/wiki.html?view=workspace-isolation&theme=light&locale=en-US', { waitUntil: 'domcontentloaded' });
+  await openWikiSource(page);
+  await page.getByRole('textbox', { name: 'Page title', exact: true }).fill('ZIP 测试');
+  const markdown = await page.evaluate(async () => {
+    const assetStorePath = '/src/components/wiki/wikiAssetStore.ts';
+    const { saveWikiAsset, encodeWikiAssetPath } = await import(assetStorePath);
+    const image = await saveWikiAsset(new Blob([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1])], { type: 'image/png' }), '图片 #1.png');
+    const attachment = await saveWikiAsset(new Blob(['附件内容']), '计划(最终)#100%.txt');
+    const imagePath = encodeWikiAssetPath(image.assetPath);
+    const attachmentPath = encodeWikiAssetPath(attachment.assetPath);
+    return [
+      `![图片](${imagePath})`,
+      `[附件](<${attachmentPath}>)`,
+      `[引用附件][download]`,
+      '',
+      `[download]: ${attachmentPath}`,
+      '',
+      `\`${imagePath}\``,
+      '',
+      '```text',
+      attachmentPath,
+      '```',
+      '',
+      '[外链](https://example.invalid/file.txt)',
+    ].join('\n');
+  });
+  const body = page.getByRole('textbox', { name: 'Markdown body', exact: true });
+  await body.fill(markdown);
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Export page and attachments (ZIP)', exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('ZIP_测试.zip');
+  const zip = await JSZip.loadAsync(await readFile((await download.path())!));
+  const markdownFile = zip.file('ZIP_测试.md');
+  expect(markdownFile).toBeTruthy();
+  expect(zip.files['assets/']?.dir).toBe(true);
+  const exportedMarkdown = await markdownFile!.async('string');
+  expect(exportedMarkdown).toContain('![图片](assets/');
+  expect(exportedMarkdown).toContain('[附件](<assets/');
+  expect(exportedMarkdown).toContain('[download]: assets/');
+  expect(exportedMarkdown).toContain('https://example.invalid/file.txt');
+  expect(exportedMarkdown).toContain(`\`${markdown.match(/\x60([^\x60]+)\x60/)?.[1]}\``);
+  expect(exportedMarkdown).toContain(markdown.match(/```text\n([^\n]+)\n```/)?.[1]);
+  const assets = Object.entries(zip.files).filter(([name, entry]) => name.startsWith('assets/') && !entry.dir);
+  expect(assets).toHaveLength(2);
+  const contents = await Promise.all(assets.map(async ([, entry]) => entry.async('uint8array')));
+  expect(contents.map(bytes => Buffer.from(bytes).toString()).sort()).toEqual(['附件内容', Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1]).toString()]);
+});
+
 test('Word and PDF downloads contain real documents, Chinese text, tables and pictures', async ({ page }, testInfo) => {
   await page.goto('/tests/theme/wiki.html?locale=en-US&theme=dark');
   await openWikiSource(page);

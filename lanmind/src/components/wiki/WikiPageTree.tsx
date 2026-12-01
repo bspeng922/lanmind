@@ -36,7 +36,7 @@ import {
 import { tr, useLocale } from '../../i18n';
 import type { WikiDocument } from './wikiTypes';
 import { copyWikiReference } from './wikiLinks';
-import { exportWikiDocument, exportAllWikiDocuments } from './wikiExport';
+import { exportAllWikiDocuments } from './wikiExport';
 
 interface WikiPageTreeProps {
   documents: WikiDocument[];
@@ -368,6 +368,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
       await exportAllWikiDocuments(documents);
     } catch (err) {
       console.error('Failed to export all wiki documents:', err);
+      showToast(tr('wiki:wikiEditor.exportFailed'), 'error');
     } finally {
       setIsExportingAll(false);
     }

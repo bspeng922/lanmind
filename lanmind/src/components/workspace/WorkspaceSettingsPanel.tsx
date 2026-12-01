@@ -12,7 +12,7 @@
  *   />
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
 import { ApiService } from '../../services/api';
+import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import type {
   LocalDirectory,
   LocalOrgMember,
@@ -72,7 +73,8 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   onLocalDirectoryChange,
 }) => {
   useLocale();
-  const [activeTab, setActiveTab] = useState<'general' | 'users'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'users' | 'dissolve'>('general');
+  const tabsId = useId();
   const [name, setName] = useState(workspace?.name ?? '');
   const [timezone, setTimezone] = useState(workspace?.timezone ?? '');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -388,6 +390,15 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
     return <p className="text-xs text-quiet">{tr('settings:workspaceSettings.title')}</p>;
   }
 
+  const isOwner = workspace.ownerId === currentUser.id;
+  const visibleTab = activeTab === 'dissolve' && !isOwner ? 'general' : activeTab;
+  const tabs = [
+    { id: 'general', label: 'settings:workspaceSettings.tabGeneral', Icon: Building2 },
+    { id: 'users', label: 'settings:workspaceSettings.tabUsersOrg', Icon: Users },
+    { id: 'dissolve', label: 'settings:workspaceSettings.tabDissolve', Icon: ShieldCheck },
+  ] as const;
+  const visibleTabs = isOwner ? tabs : tabs.slice(0, 2);
+
   return (
     <div className="workspace-settings-panel flex flex-col space-y-4">
       {/* 消息通知 */}
@@ -404,41 +415,53 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
         </div>
       )}
 
-      {/* Tabs 导航头 */}
-      <div className="workspace-settings-tabs flex border-b border-edge gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={() => setActiveTab('general')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
-            activeTab === 'general'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-sub hover:text-main'
-          }`}
-        >
-          <Building2 className="h-4 w-4" />
-          <span>{tr('settings:workspaceSettings.tabGeneral')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('users')}
-          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition-colors ${
-            activeTab === 'users'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-sub hover:text-main'
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          <span>{tr('settings:workspaceSettings.tabUsersOrg')}</span>
-          <span className="rounded-full bg-canvas px-1.5 py-0.2 text-caption text-quiet font-mono border border-edge">
-            {members.length}
-          </span>
-        </button>
+      <div className="workspace-settings-tabs sidebar-scroll flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-edge" role="tablist" aria-label={tr('settings:workspaceSettings.title')}>
+        {visibleTabs.map(({ id, label, Icon }, index) => (
+          <button
+            key={id}
+            id={`${tabsId}-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={visibleTab === id}
+            tabIndex={visibleTab === id ? 0 : -1}
+            onClick={() => setActiveTab(id)}
+            onKeyDown={(event) => {
+              if (isComposingKeyboardEvent(event.nativeEvent)) return;
+              const { key } = event;
+              const last = visibleTabs.length - 1;
+              let next: number;
+              switch (key) {
+                case 'ArrowLeft': next = index === 0 ? last : index - 1; break;
+                case 'ArrowRight': next = index === last ? 0 : index + 1; break;
+                case 'Home': next = 0; break;
+                case 'End': next = last; break;
+                default: return;
+              }
+              event.preventDefault();
+              const nextTab = visibleTabs[next].id;
+              setActiveTab(nextTab);
+              document.getElementById(`${tabsId}-${nextTab}`)?.focus();
+            }}
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-xs font-semibold text-sub transition-colors ${
+              id === 'dissolve'
+                ? 'hover:text-danger aria-selected:border-danger aria-selected:text-danger'
+                : 'hover:text-main aria-selected:border-accent aria-selected:text-accent'
+            }`}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            <span>{tr(label)}</span>
+            {id === 'users' && (
+              <span className="rounded-full bg-canvas px-1.5 py-0.2 text-caption text-quiet font-mono border border-edge" aria-hidden="true">
+                {members.length}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
 
       {/* TAB 1: 常规设置 (网格双卡片布局，彻底优化留白) */}
-      {activeTab === 'general' && (
-        <div className="space-y-4 animate-in fade-in duration-150">
+      {visibleTab === 'general' && (
+        <div role="tabpanel" aria-labelledby={`${tabsId}-general`} tabIndex={0} className="space-y-4 animate-in fade-in duration-150">
           <div className="workspace-basics-grid">
             {/* 卡片 1: 工作区基本属性 */}
             <div className="flex flex-col justify-between rounded-2xl border border-edge bg-surface p-4 shadow-2xs space-y-4">
@@ -580,8 +603,8 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
         </div>
       )}
 
-      {activeTab === 'general' && workspace.ownerId === currentUser.id && (
-        <section className="rounded-xl border border-danger/30 bg-surface p-4">
+      {visibleTab === 'dissolve' && (
+        <section role="tabpanel" aria-labelledby={`${tabsId}-dissolve`} tabIndex={0} className="rounded-xl border border-danger/30 bg-surface p-4">
           <h4 className="text-xs font-semibold text-danger">{tr('settings:workspaceSettings.dangerZone')}</h4>
           <p className="mt-2 text-xs leading-5 text-sub">{tr('settings:workspaceSettings.dissolveDescription')}</p>
           <button type="button" onClick={() => setDissolveOpen(true)} className="mt-3 rounded-lg border border-danger/40 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
@@ -589,7 +612,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
           </button>
         </section>
       )}
-      {dissolveOpen && workspace.ownerId === currentUser.id && (
+      {dissolveOpen && isOwner && (
         <WorkspaceDissolveDialog key={`${workspace.id}:${workspace.name}`} workspace={workspace} currentUserId={currentUser.id} onCancel={() => setDissolveOpen(false)} onDissolved={next => {
           setDissolveOpen(false);
           onWorkspaceUpdated?.(next);
@@ -597,8 +620,8 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
       )}
 
       {/* TAB 2: 用户与组织架构 (一体化左树右人工作台) */}
-      {activeTab === 'users' && (
-        <div className="workspace-organization rounded-xl border border-edge bg-surface animate-in fade-in duration-150">
+      {visibleTab === 'users' && (
+        <div role="tabpanel" aria-labelledby={`${tabsId}-users`} tabIndex={0} className="workspace-organization rounded-xl border border-edge bg-surface animate-in fade-in duration-150">
           {/* 左侧组织架构树 (占 240px) */}
           <div className="workspace-organization-tree sidebar-scroll border-r border-edge bg-canvas/30 p-4 flex flex-col">
             <WorkspaceOrgTree

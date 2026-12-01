@@ -34,6 +34,10 @@ function candidates(path: string): string[] {
         return [path];
     }
 }
+export function encodeWikiAssetPath(path: string): string {
+    return path.split('/').map(part => encodeURIComponent(part)
+        .replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16)}`)).join('/');
+}
 function serverUrl(path: string): string {
     const clean = candidates(path).at(-1)!.split('/').map(part => encodeURIComponent(part)).join('/');
     const share = publicShare();
@@ -121,7 +125,7 @@ function cacheUrl(path: string, blob: Blob, scope: string): string {
         return cached.url;
     const url = URL.createObjectURL(blob);
     objectUrlCache.set(key, { url, path });
-    canonicalUrls.set(url, path);
+    canonicalUrls.set(url, encodeWikiAssetPath(path));
     return url;
 }
 /** Release detached preview URLs without interrupting mounted editors or exports. */

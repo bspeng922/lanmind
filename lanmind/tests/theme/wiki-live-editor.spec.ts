@@ -75,6 +75,52 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('the underline toolbar styles the selected text and preserves it in Markdown', async ({ page }) => {
+  await page.goto('/tests/theme/wiki.html?view=workspace-isolation&theme=light&locale=en-US');
+  await openWikiSource(page);
+  await body(page).fill('Style this text');
+  await live(page).click();
+  await body(page).focus();
+  await page.locator('.vditor-ir p').evaluate(element => {
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(element);
+  });
+  await page.locator('[data-type="wiki-underline"]').click();
+  await expect.poll(() => page.evaluate(() => {
+    const highlight = CSS.highlights?.get('wiki-underline');
+    return highlight ? Array.from(highlight).map(range => range.toString()).join('') : '';
+  })).toContain('Style this text');
+  const paragraph = page.locator('.vditor-ir p');
+  await page.evaluate(() => { window.getSelection()?.removeAllRanges(); });
+  const decorated = await paragraph.screenshot();
+  await page.evaluate(() => { CSS.highlights.delete('wiki-underline'); });
+  expect(await paragraph.screenshot()).not.toEqual(decorated);
+  await body(page).press('Control+s');
+  expect((await doc(page)).content).toContain('<u>Style this text</u>');
+  await openWikiSource(page);
+  await expect(body(page)).toHaveValue(/<u>Style this text<\/u>/);
+});
+
+test('underlined text stays editable in WebViews without the CSS Highlight API', async ({ page }) => {
+  await page.addInitScript(() => { Reflect.deleteProperty(window, 'Highlight'); });
+  await page.goto('/tests/theme/wiki.html?view=workspace-isolation&theme=light&locale=en-US');
+  await openWikiSource(page);
+  await body(page).fill('Before <u>underlined</u> after');
+  await live(page).click();
+  const underlined = page.locator('.wiki-underline-fallback');
+  await expect(underlined).toHaveText('underlined');
+  await expect(underlined).toHaveCSS('text-decoration-line', 'underline');
+  await body(page).focus();
+  await underlined.evaluate(element => {
+    window.getSelection()!.collapse(element.firstChild!, 5);
+  });
+  await page.keyboard.insertText('X');
+  await body(page).press('Control+s');
+  expect((await doc(page)).content).toContain('Before <u>underXlined</u> after');
+  await openWikiSource(page);
+  await expect(body(page)).toHaveValue(/<u>underXlined<\/u>/);
+});
+
 test('source undo and redo survive round trips through inline editing', async ({ page }) => {
   await page.goto('/tests/theme/wiki.html?locale=en-US&theme=light');
   await openWikiSource(page);

@@ -18,11 +18,14 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeFile } from '@tauri-apps/plugin-fs';
-import { ApiService } from '../../services/api';
+import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
 import { ZipArchive } from '../../utils/zipUtils';
+import { isWikiAssetUrl, normalizeWikiAssetPath } from './wikiAssetHelper';
+import { renderWikiMarkdown } from './wikiMarkdown';
 import {
+  canonicalizeWikiAssetUrls,
+  encodeWikiAssetPath,
   getWikiAssetBlob,
-  getAllWikiAssets,
   sanitizeAssetFileName,
 } from './wikiAssetStore';
 import type { WikiDocument, WikiProjectOption } from './wikiTypes';
@@ -52,86 +55,34 @@ export function formatWikiMarkdown(doc: WikiDocument, projectName?: string): str
   return `# ${title}\n\n${metaBlock}${doc.content}`;
 }
 
-function collectMarkdownAssetPaths(markdown: string): string[] {
-  const matches = markdown.match(/assets\/[^\s)"'<>?#]+/g) || [];
-  const unique = new Set<string>();
-  for (const raw of matches) {
-    try {
-      unique.add(decodeURIComponent(raw.replace(/%(?![\da-f]{2})/gi, '%25')));
-    } catch {
-      unique.add(raw);
+function collectMarkdownAssetPaths(markdown: string): Map<string, string> {
+  const template = document.createElement('template');
+  template.innerHTML = renderWikiMarkdown(markdown);
+  const paths = new Map<string, string>();
+  for (const node of template.content.querySelectorAll('img[src], a[href]')) {
+    const url = node.getAttribute(node.tagName === 'IMG' ? 'src' : 'href')!;
+    if (!isWikiAssetUrl(url)) continue;
+    const path = normalizeWikiAssetPath(url);
+    if (path.split('/').some(part => !part || part === '.' || part === '..' || /[\\:\u0000-\u001f]/.test(part))) {
+      throw new Error(`Invalid Wiki attachment path: ${url}`);
     }
+    paths.set(path, url.split(/[?#]/)[0]);
   }
-  return Array.from(unique);
+  return paths;
 }
 
-/**
- * Export a single Wiki document. Bundles a ZIP with 'assets/' when attachments are referenced,
- * or writes a standalone '.md' file when there are no attachments.
- */
+/** Export a single Wiki document and its attachments in one ZIP file. */
 export async function exportWikiDocument(
   doc: WikiDocument,
   projectName?: string
 ): Promise<boolean> {
-  const markdownContent = formatWikiMarkdown(doc, projectName);
-  const referencedAssets = collectMarkdownAssetPaths(markdownContent);
-
-  if (referencedAssets.length > 0) {
-    const zip = new ZipArchive();
-    const mdFilename = getWikiMarkdownFilename(doc);
-    zip.addFile(mdFilename, markdownContent, doc.updatedAt ? new Date(doc.updatedAt) : new Date());
-    const allStoredAssets = await getAllWikiAssets();
-    for (const assetPath of referencedAssets) {
-      let blob = allStoredAssets.get(assetPath);
-      if (!blob) blob = (await getWikiAssetBlob(assetPath)) || undefined;
-      if (blob) zip.addFile(assetPath, blob);
-    }
-    const zipBytes = await zip.generateAsync();
-    const zipName = `${sanitizeAssetFileName(doc.title) || '未命名文档'}.zip`;
-    if (isTauri()) {
-      const selected = await save({
-        title: '导出 Wiki 页面及附件目录 (assets/)',
-        defaultPath: zipName,
-        filters: [{ name: 'ZIP 压缩包 (*.zip)', extensions: ['zip'] }],
-      });
-      if (!selected) return false;
-      await writeFile(selected, zipBytes);
-      return true;
-    }
-    const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
-    const url = URL.createObjectURL(zipBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = zipName;
-    a.click();
-    URL.revokeObjectURL(url);
-    return true;
-  }
-
-  const defaultFilename = getWikiMarkdownFilename(doc);
-
-  if (isTauri()) {
-    const selected = await save({
-      title: '导出 Wiki 页面为 Markdown',
-      defaultPath: defaultFilename,
-      filters: [{ name: 'Markdown (*.md)', extensions: ['md', 'markdown'] }],
-    });
-    if (!selected) {
-      return false;
-    }
-    await ApiService.saveTextFile(selected, markdownContent);
-    return true;
-  }
-
-  // Web fallback
-  const blob = new Blob([markdownContent], { type: 'text/markdown;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = defaultFilename;
-  a.click();
-  URL.revokeObjectURL(url);
-  return true;
+  const content = canonicalizeWikiAssetUrls(doc.content);
+  const paths = collectMarkdownAssetPaths(content);
+  const zip = new ZipArchive();
+  const markdown = formatWikiMarkdown({ ...doc, content: adjustAssetPathsForDepth(content, 0, paths) }, projectName);
+  zip.addFile(getWikiMarkdownFilename(doc), markdown, doc.updatedAt ? new Date(doc.updatedAt) : new Date());
+  await addWikiAssets(zip, paths);
+  return saveBinaryExport(await zip.generateAsync(), doc.title, 'zip', 'application/zip');
 }
 
 /**
@@ -203,11 +154,50 @@ function resolveDocExportPath(
  * Depth 1: '../assets/...'
  * Depth 2: '../../assets/...'
  */
-function adjustAssetPathsForDepth(content: string, depth: number): string {
-  if (depth === 0) return content;
+function adjustAssetPathsForDepth(content: string, depth: number, paths: Map<string, string>): string {
+  if (!paths.size) return content;
   const prefix = '../'.repeat(depth);
-  // Match standard markdown links to assets/
-  return content.replace(/(\]\()assets\//g, `$1${prefix}assets/`);
+  const entity = document.createElement('textarea');
+  const rewrite = (url: string) => {
+    const unescaped = url.replace(/\\([!-/:-@[-\x60{-~])/g, '$1').replace(/&(?:#\d+|#x[\da-f]+|\w+);/gi, value => {
+      entity.innerHTML = value;
+      return entity.value;
+    });
+    if (!isWikiAssetUrl(unescaped)) return url;
+    const path = normalizeWikiAssetPath(unescaped);
+    if (!paths.has(path)) return url;
+    return prefix + encodeWikiAssetPath(path) + (unescaped.match(/[?#].*$/)?.[0] || '');
+  };
+
+  const fence = /^ {0,3}(~{3,}|`{3,})[^\r\n]*\r?\n[\s\S]*?(?:^ {0,3}\1[~`]*[ \t]*(?=\r?$)|(?![\s\S]))/;
+  const codeSpan = /(?<ticks>`+)(?!`)[^`]*\k<ticks>(?!`)/;
+  const markdownLink = /(\]\([ \t]*|^ {0,3}\[[^\r\n\]]+\]:[ \t]*)(<[^>\r\n]*>|(?:\\[^\r\n]|\([^()\s]*\)|[^\s()<>])+)/;
+  const htmlTag = /<[a-z][^<>\r\n]*>/;
+  const pattern = new RegExp([fence, codeSpan, markdownLink, htmlTag].map(part => part.source).join('|'), 'gim');
+  return content.replace(pattern, (match, _fence, _ticks, opener?: string, destination?: string) => {
+    if (opener && destination) {
+      if (destination.startsWith('<')) return opener + '<' + rewrite(destination.slice(1, -1)) + '>';
+      return opener + rewrite(destination);
+    }
+    if (/^<[a-z]/i.test(match)) {
+      return match.replace(/(\s(?:href|src)\s*=\s*)(["'])(.*?)\2/gi, (original, attribute, quote, url) => {
+        const updated = rewrite(url);
+        return updated === url ? original : attribute + quote + updated.replace(/&/g, '&amp;') + quote;
+      });
+    }
+    return match;
+  });
+}
+
+async function addWikiAssets(zip: ZipArchive, paths: Map<string, string>): Promise<void> {
+  zip.addFile('assets/', '');
+  const scope = getWorkspaceContext();
+  for (const [path, url] of paths) {
+    const blob = await getWikiAssetBlob(url);
+    if (scope && !sameWorkspace(scope)) throw new Error('Workspace changed');
+    if (!blob) throw new Error(`Wiki attachment is unavailable: ${path}`);
+    zip.addFile(path, blob);
+  }
 }
 
 /**
@@ -234,62 +224,26 @@ export async function exportAllWikiDocuments(
 
   const pathMemo = new Map<string, { folderPath: string; filePath: string; depth: number }>();
   const zip = new ZipArchive();
-  const referencedAssets = new Set<string>();
+  const referencedAssets = new Map<string, string>();
 
   // 1. Process documents and write markdown files
   for (const doc of documents) {
     const { filePath, depth } = resolveDocExportPath(doc, docsMap, childrenMap, pathMemo);
     const projectName = doc.projectId ? projectMap.get(doc.projectId) : undefined;
-    const baseMarkdown = formatWikiMarkdown(doc, projectName);
-
-    // Collect all asset references: (assets/...)
-    collectMarkdownAssetPaths(baseMarkdown).forEach((match) => referencedAssets.add(match));
-
-    // Rewrites relative paths so any reader like Obsidian or VSCode resolves properly
-    const adjustedContent = adjustAssetPathsForDepth(baseMarkdown, depth);
+    const content = canonicalizeWikiAssetUrls(doc.content);
+    const paths = collectMarkdownAssetPaths(content);
+    for (const [path, url] of paths) referencedAssets.set(path, url);
+    const adjustedContent = formatWikiMarkdown({ ...doc, content: adjustAssetPathsForDepth(content, depth, paths) }, projectName);
     zip.addFile(filePath, adjustedContent, doc.updatedAt ? new Date(doc.updatedAt) : new Date());
   }
 
   // 2. Load and add all referenced assets into the root assets/ folder
-  const allStoredAssets = await getAllWikiAssets();
-  for (const assetPath of referencedAssets) {
-    let blob = allStoredAssets.get(assetPath);
-    if (!blob) {
-      blob = await getWikiAssetBlob(assetPath) || undefined;
-    }
-    if (blob) {
-      zip.addFile(assetPath, blob);
-    }
-  }
+  await addWikiAssets(zip, referencedAssets);
 
   // 3. Generate ZIP binary
   const zipBytes = await zip.generateAsync();
   const todayStr = new Date().toISOString().slice(0, 10);
-  const defaultZipName = `LanMind-Wiki-Export-${todayStr}.zip`;
-
-  // 4. Save to filesystem or trigger browser download
-  if (isTauri()) {
-    const selected = await save({
-      title: '导出全部 Wiki 文档 (保留原始目录结构与附件)',
-      defaultPath: defaultZipName,
-      filters: [{ name: 'ZIP 压缩包 (*.zip)', extensions: ['zip'] }],
-    });
-    if (!selected) {
-      return false;
-    }
-    await writeFile(selected, zipBytes);
-    return true;
-  }
-
-  // Web environment fallback
-  const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
-  const url = URL.createObjectURL(zipBlob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = defaultZipName;
-  a.click();
-  URL.revokeObjectURL(url);
-  return true;
+  return saveBinaryExport(zipBytes, `LanMind-Wiki-Export-${todayStr}`, 'zip', 'application/zip');
 }
 
 async function saveBinaryExport(bytes: Uint8Array, title: string, extension: string, mime: string): Promise<boolean> {

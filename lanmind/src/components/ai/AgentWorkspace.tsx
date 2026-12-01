@@ -98,7 +98,7 @@ export const AgentWorkspace: React.FC<Props> = ({
             displayName: m.displayName || m.remoteModelId,
             connectionName: c.name,
             brandMeta,
-            hasTools: m.capabilities.tools === true,
+            hasTools: m.capabilities.tools === true && m.capabilities.configRevision === c.configRevision,
           };
         }
       }
@@ -419,15 +419,16 @@ export const AgentWorkspace: React.FC<Props> = ({
             submitting={s.submitting}
             currentRun={s.currentRun}
             error={s.error}
+            needsToolTest={s.needsToolTest}
             hasPendingRetry={s.hasPendingRetry}
             showScrollBottom={showScrollBottom}
             onScrollBottom={() => scrollToBottom(true)}
             onChangeMode={(nextMode) => {
-              s.setMode(nextMode);
+              s.changeMode(nextMode);
               if (s.activeIdRef.current) saveConversationConfig(s.activeIdRef.current, { mode: nextMode });
             }}
             onChangeModel={(val) => {
-              s.setModel(val);
+              s.changeModel(val);
               if (s.activeIdRef.current) saveConversationConfig(s.activeIdRef.current, { model: val });
               if (s.view?.conversation.id) {
                 const purpose = s.mode === 'chat' ? 'chat' : 'agent';
@@ -469,6 +470,7 @@ export const AgentWorkspace: React.FC<Props> = ({
               s.clearPendingRetry();
               s.setError('');
             }}
+            onOpenModelSettings={() => setSettings(true)}
             onSetError={s.setError}
           />
         </div>

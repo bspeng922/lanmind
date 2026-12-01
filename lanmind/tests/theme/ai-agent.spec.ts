@@ -2,6 +2,51 @@ import { test, expect as baseExpect } from "@playwright/test";
 // Browser runs refresh every five seconds; leave room for a complete poll.
 const expect = baseExpect.configure({ timeout: 10_000 });
 const route = "/tests/theme/index.html?view=ai-agent&locale=en-US";
+
+test("expired tool tests keep drafts intact and allow sending in Chat", async ({ page }) => {
+  await page.goto(route);
+  const mode = page.getByRole("button", { name: "Chat", exact: true });
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await expect(mode).toBeVisible();
+  await page.evaluate(() => {
+    for (const connection of (window as any).__aiFixture.data.catalog.connections) connection.configRevision++;
+  });
+  await page.getByRole("button", { name: "Models and Agent settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Models and Agent settings" });
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await prompt.fill("Keep this draft");
+  await mode.click();
+  await page.getByRole("option", { name: "Workspace Agent", exact: true }).click();
+  await expect(page.getByText("The selected model needs to pass the tool-calling test", { exact: false })).toBeVisible();
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toBeDisabled();
+  await expect(prompt).toHaveValue("Keep this draft");
+  await page.getByRole("button", { name: "Switch to Chat", exact: true }).click();
+  await expect(prompt).toHaveValue("Keep this draft");
+  await send.click();
+  await expect(page.getByText("Answer 1: code 42.", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__aiFixture.requests.map((request: any) => request.mode))).toEqual(["chat"]);
+});
+
+test("a tool test that expires before sending offers Chat without retrying the Agent request", async ({ page }) => {
+  await page.goto(route);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("option", { name: "Workspace Agent", exact: true }).click();
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await prompt.fill("Keep this Agent draft");
+  await expect(send).toBeEnabled();
+  await page.evaluate(() => {
+    for (const connection of (window as any).__aiFixture.data.catalog.connections) connection.configRevision++;
+  });
+  await send.click();
+  await page.getByRole("button", { name: "Switch to Chat", exact: true }).click();
+  await expect(prompt).toHaveValue("Keep this Agent draft");
+  await send.click();
+  await expect(page.getByText("Answer 1: code 42.", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__aiFixture.requests.map((request: any) => request.mode))).toEqual(["chat"]);
+});
+
 test("groups duplicate model IDs, keeps two turns and preserves answer versions", async ({
   page,
 }) => {

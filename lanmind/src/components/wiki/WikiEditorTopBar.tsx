@@ -304,12 +304,10 @@ export const WikiEditorTopBar: React.FC<WikiEditorTopBarProps> = ({
           type="button"
           onClick={onPublish}
           disabled={doc.isLocked}
-          className={`flex h-7 w-7 items-center justify-center rounded-lg transition-all ${
+          className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
             isPublishedJustNow
-              ? 'bg-success/15 text-success border border-success/30'
-              : isDirty
-                ? 'bg-accent text-on-accent shadow-soft hover:opacity-95 hover:scale-105 active:scale-95'
-                : 'bg-input/60 text-quiet border border-subtle/80 hover:text-main'
+              ? 'border-success/30 bg-success/15 text-success'
+              : 'border-subtle/80 bg-input/60 text-sub hover:bg-hover hover:text-main'
           }`}
           title={
             isPublishedJustNow
@@ -321,7 +319,7 @@ export const WikiEditorTopBar: React.FC<WikiEditorTopBarProps> = ({
           aria-label={tr('wiki:wikiEditor.publishAriaLabel')}
         >
           {isPublishedJustNow ? (
-            <Check className="h-3.5 w-3.5 text-success" />
+            <Check className="h-3.5 w-3.5" />
           ) : (
             <Save className="h-3.5 w-3.5" />
           )}

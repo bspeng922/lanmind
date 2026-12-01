@@ -9,10 +9,11 @@ import '../richContent/rich-content.css';
 
 /** Preview DOM is never part of Markdown, clipboard serialization or Lute's input. */
 export function stripWikiRichPreviews(html: string): string {
-  if (!html.includes('wiki-rich-')) return html;
+  if (!html.includes('wiki-rich-') && !html.includes('wiki-underline-fallback')) return html;
   const template = document.createElement('template'); template.innerHTML = html;
   template.content.querySelectorAll('.wiki-rich-preview').forEach(node => node.remove());
   template.content.querySelectorAll('.wiki-rich-source').forEach(node => node.replaceWith(...Array.from(node.childNodes)));
+  template.content.querySelectorAll('.wiki-underline-fallback').forEach(node => node.replaceWith(...Array.from(node.childNodes)));
   return template.innerHTML;
 }
 
@@ -28,6 +29,8 @@ export function installWikiRichPreview(editor: Vditor): () => void {
   lute.SpinVditorIRDOM = html => spin(stripWikiRichPreviews(html));
   const session = createRichContentSession(root);
   const signatures = new WeakMap<Element, string>();
+  const highlights = typeof CSS !== 'undefined' && typeof Highlight !== 'undefined' &&
+    CSS.supports('selector(::highlight(wiki-underline))') ? CSS.highlights : undefined;
   let frame = 0; let disposed = false;
   const unwrap = (block: HTMLElement) => {
     block.querySelectorAll(':scope > .wiki-rich-preview').forEach(node => node.remove());
@@ -35,39 +38,61 @@ export function installWikiRichPreview(editor: Vditor): () => void {
     block.removeAttribute('data-wiki-rich-block');
     signatures.delete(block);
   };
-  const ensureHighlightStyle = () => {
-    if (typeof document === 'undefined' || document.getElementById('wiki-highlight-style')) return;
-    const style = document.createElement('style');
-    style.id = 'wiki-highlight-style';
-    style.textContent = '::highlight(wiki-underline){text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;color:inherit;}';
-    document.head.appendChild(style);
-  };
-
   const updateUnderlineHighlights = () => {
-    const cssAny = typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: { set(name: string, val: unknown): void; delete(name: string): void } }) : undefined;
-    const HighlightCtor = typeof window !== 'undefined' ? (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight : undefined;
-    if (!cssAny?.highlights || !HighlightCtor) return;
-    ensureHighlightStyle();
-    const markers = Array.from(root.querySelectorAll<HTMLElement>('[data-type="html-inline"]'));
-    const ranges: Range[] = [];
-    const stack: HTMLElement[] = [];
-    for (const marker of markers) {
-      if (marker.closest('.wiki-rich-preview, .wiki-rich-source')) continue;
+    const pairs: [HTMLElement, HTMLElement][] = [];
+    const stacks = new Map<Element, HTMLElement[]>();
+    for (const marker of root.querySelectorAll<HTMLElement>('[data-type="html-inline"]')) {
+      const parent = marker.parentElement;
+      if (!parent || marker.closest('.wiki-rich-preview, .wiki-rich-source')) continue;
       const tag = marker.textContent?.replace(/\u200b/g, '').trim().toLowerCase() || '';
       if (tag === '<u>') {
+        const stack = stacks.get(parent) || [];
         stack.push(marker);
-      } else if (tag === '</u>' && stack.length > 0) {
-        const openMarker = stack.pop()!;
-        if (openMarker.parentElement === marker.parentElement) {
-          const range = document.createRange();
-          range.setStartAfter(openMarker);
-          range.setEndBefore(marker);
-          if (!range.collapsed) ranges.push(range);
-        }
+        stacks.set(parent, stack);
+      } else if (tag === '</u>') {
+        const opening = stacks.get(parent)?.pop();
+        if (opening) pairs.push([opening, marker]);
       }
     }
-    if (ranges.length > 0) cssAny.highlights.set('wiki-underline', new HighlightCtor(...ranges));
-    else cssAny.highlights.delete('wiki-underline');
+    if (highlights) {
+      const ranges = pairs.map(([opening, closing]) => {
+        const range = document.createRange();
+        range.setStartAfter(opening);
+        range.setEndBefore(closing);
+        return range;
+      });
+      if (ranges.length) highlights.set('wiki-underline', new Highlight(...ranges));
+      else highlights.delete('wiki-underline');
+      return;
+    }
+
+    const kept = new Set<Node>();
+    for (const [opening, closing] of pairs) {
+      const wrapper = opening.nextSibling;
+      if (wrapper instanceof HTMLElement && wrapper.classList.contains('wiki-underline-fallback') &&
+          wrapper.nextSibling === closing) kept.add(wrapper);
+    }
+    const stale = Array.from(root.querySelectorAll<HTMLElement>('.wiki-underline-fallback')).filter(node => !kept.has(node));
+    const missing = pairs.filter(([opening, closing]) => opening.nextSibling !== closing && !kept.has(opening.nextSibling!));
+    if (!stale.length && !missing.length) return;
+
+    // Moving text nodes keeps their identity. Restore text offsets if the browser moves
+    // the selection to a parent while a node is being wrapped or unwrapped.
+    const selection = document.activeElement === root ? window.getSelection() : null;
+    const anchor = selection?.anchorNode;
+    const focus = selection?.focusNode;
+    const anchorOffset = selection?.anchorOffset ?? 0;
+    const focusOffset = selection?.focusOffset ?? 0;
+    stale.forEach(node => node.replaceWith(...Array.from(node.childNodes)));
+    for (const [opening, closing] of missing) {
+      const wrapper = document.createElement('span');
+      wrapper.className = 'wiki-underline-fallback';
+      while (opening.nextSibling && opening.nextSibling !== closing) wrapper.append(opening.nextSibling);
+      opening.after(wrapper);
+    }
+    if (anchor instanceof Text && focus instanceof Text && root.contains(anchor) && root.contains(focus)) {
+      selection?.setBaseAndExtent(anchor, anchorOffset, focus, focusOffset);
+    }
   };
 
   const refresh = () => {
@@ -96,7 +121,7 @@ export function installWikiRichPreview(editor: Vditor): () => void {
         source = code.textContent || '';
         if (signatures.get(block) === JSON.stringify([language, source]) && block.querySelector(':scope > .wiki-rich-preview')) return;
         html = ['math', 'latex', 'tex'].includes(language) ? `<div class="rich-math-display">${sanitizeRichHtml(renderMath(source, true))}</div>`
-          : renderWikiMarkdown(`\`\`\`${language}\n${source}\n\`\`\``);
+          : renderWikiMarkdown(`\`\`\`${language}\n${source}\n\`\`\``, true);
       }
       const signature = JSON.stringify([language, source]);
       unwrap(block);
@@ -125,7 +150,8 @@ export function installWikiRichPreview(editor: Vditor): () => void {
         });
         const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = tr('wiki:wikiEditor.copyCode');
         copy.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); void Promise.resolve().then(() => navigator.clipboard.writeText(source)).catch(() => { copy.textContent = tr('common:richContent.actionFailed'); }); });
-        preview.querySelector('.rich-code-header')?.append(copy);
+        copy.className = 'wiki-live-code-copy';
+        preview.querySelector('.rich-code-block')?.append(copy);
       }
       block.append(preview); signatures.set(block, signature);
     });
@@ -139,7 +165,7 @@ export function installWikiRichPreview(editor: Vditor): () => void {
   const reveal = (event: MouseEvent) => {
     const target = event.target as HTMLElement;
     const preview = target.closest<HTMLElement>('.wiki-rich-preview');
-    if (!preview || target.closest('button, a') || (event.type === 'click' && preview.querySelector('.rich-diagram, .rich-code-block'))) return;
+    if (!preview || target.closest('button, a, summary') || (event.type === 'click' && preview.querySelector('.rich-diagram, .rich-code-block'))) return;
     const block = preview.parentElement!; unwrap(block);
     const range = document.createRange(); const code = block.querySelector('code'); range.selectNodeContents(code || block); range.collapse(false);
     root.focus(); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
@@ -150,8 +176,7 @@ export function installWikiRichPreview(editor: Vditor): () => void {
   schedule();
   return () => {
     disposed = true; cancelAnimationFrame(frame); observer.disconnect(); session.dispose();
-    const cssAny = typeof CSS !== 'undefined' ? (CSS as unknown as { highlights?: { delete(name: string): void } }) : undefined;
-    cssAny?.highlights?.delete('wiki-underline');
+    highlights?.delete('wiki-underline');
     root.removeEventListener('click', reveal, true); root.removeEventListener('dblclick', reveal, true);
     root.removeEventListener('blur', schedule); root.removeEventListener('keyup', schedule); root.removeEventListener('mouseup', schedule);
   };

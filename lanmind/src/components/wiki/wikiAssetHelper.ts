@@ -14,7 +14,11 @@
 
 import { tr } from '../../i18n';
 import { downloadFile } from '../../utils/fileTransfer';
-import { saveWikiAsset, getWikiAssetBlob, getWikiAssetUrl } from './wikiAssetStore';
+import { showToast } from '../../utils/toast';
+import { isTauri } from '@tauri-apps/api/core';
+import { save } from '@tauri-apps/plugin-dialog';
+import { writeFile } from '@tauri-apps/plugin-fs';
+import { canonicalizeWikiAssetUrls, saveWikiAsset, getWikiAssetBlob, getWikiAssetUrl, encodeWikiAssetPath } from './wikiAssetStore';
 
 const WIKI_ASSET_PATTERN = /^\/?(?:\.\.?\/)*assets\//;
 
@@ -37,28 +41,42 @@ export function extractWikiAssetFileName(rawPathOrName: string, labelText?: stri
   const normalized = normalizeWikiAssetPath(rawPathOrName);
   const base = normalized.split('/').pop() || normalized;
   const stripped = base.replace(/^asset_[a-zA-Z0-9-]+_/, '');
+  if (isWikiAssetUrl(rawPathOrName) && stripped) return stripped;
   return cleanLabel || stripped || base || 'attachment';
 }
 
 export async function downloadWikiAsset(rawUrl: string, suggestedName?: string): Promise<boolean> {
   if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
-  if (isWikiAssetUrl(trimmed)) {
-    const assetPath = normalizeWikiAssetPath(trimmed);
-    const fileName = extractWikiAssetFileName(assetPath, suggestedName);
-    const blob = await getWikiAssetBlob(assetPath);
-    if (!blob) return false;
-    const objectUrl = URL.createObjectURL(blob);
-    try {
-      await downloadFile(objectUrl, fileName);
-      return true;
-    } finally {
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-    }
-  }
+  const trimmed = canonicalizeWikiAssetUrls(rawUrl.trim());
   const fileName = extractWikiAssetFileName(trimmed, suggestedName);
-  await downloadFile(trimmed, fileName);
-  return true;
+  try {
+    if (!isWikiAssetUrl(trimmed)) return Boolean(await downloadFile(trimmed, fileName));
+    const blob = await getWikiAssetBlob(trimmed.split(/[?#]/)[0]);
+    if (!blob) throw new Error('Wiki attachment is unavailable');
+    if (isTauri()) {
+      const destination = await save({
+        defaultPath: fileName,
+        title: tr('common:fileTransfer.saveFile', { value0: fileName }),
+      });
+      if (!destination) return false;
+      await writeFile(destination, new Uint8Array(await blob.arrayBuffer()));
+      return true;
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    return true;
+  } catch (error) {
+    console.error('Could not download Wiki attachment', error);
+    showToast(tr('wiki:wikiEditor.attachmentDownloadFailed', { name: fileName }), 'error');
+    return false;
+  }
 }
 
 export function clipboardFiles(data: DataTransfer): File[] {
@@ -71,7 +89,7 @@ export async function wikiFilesMarkdown(files: File[]): Promise<string> {
   for (const file of files) {
     const { assetPath, fileName } = await saveWikiAsset(file, file.name);
     const label = fileName.replace(/[\\[\]]/g, '\\$&');
-    const destination = assetPath.split('/').map(part => encodeURIComponent(part).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16)}`)).join('/');
+    const destination = encodeWikiAssetPath(assetPath);
     snippets.push(file.type.startsWith('image/') ? `![${label}](${destination})` : `[${label}](${destination})`);
   }
   return `\n${snippets.join('\n\n')}\n`;
@@ -84,11 +102,10 @@ export async function hydrateWikiAssets(root: HTMLElement, allowDetached = false
     const marker = node.querySelector(':scope > .vditor-ir__marker--link');
     const raw = marker?.textContent?.replace(/\u200b/g, '').trim() || '';
     if (!isWikiAssetUrl(raw)) return;
-    const assetPath = normalizeWikiAssetPath(raw);
     const labelEl = node.querySelector<HTMLElement>(':scope > .vditor-ir__link');
-    const fileName = extractWikiAssetFileName(assetPath, labelEl?.textContent || '');
+    const fileName = extractWikiAssetFileName(raw, labelEl?.textContent || '');
     node.setAttribute('data-wiki-asset', 'true');
-    node.setAttribute('data-wiki-asset-path', assetPath);
+    node.setAttribute('data-wiki-asset-path', raw);
     node.setAttribute('data-wiki-asset-name', fileName);
     node.setAttribute('title', tr('wiki:wikiEditor.downloadAttachmentHint') || 'Ctrl + 单击下载附件');
   });
@@ -97,12 +114,12 @@ export async function hydrateWikiAssets(root: HTMLElement, allowDetached = false
     const attribute = node.tagName === 'IMG' ? 'src' : 'href';
     const raw = node.getAttribute(attribute) || '';
     if (!isWikiAssetUrl(raw)) return;
-    const assetPath = raw.replace(/^(?:\.\.?\/)+/, '');
+    node.setAttribute('data-wiki-asset-path', raw);
+    const assetPath = raw.replace(/^(?:\.\.?\/)+/, '').split(/[?#]/)[0];
 
     if (node.tagName === 'A') {
       const fileName = extractWikiAssetFileName(assetPath, node.textContent || '');
       node.setAttribute('data-wiki-asset', 'true');
-      node.setAttribute('data-wiki-asset-path', normalizeWikiAssetPath(assetPath));
       node.setAttribute('data-wiki-asset-name', fileName);
       if (!node.hasAttribute('download')) {
         node.setAttribute('download', fileName);

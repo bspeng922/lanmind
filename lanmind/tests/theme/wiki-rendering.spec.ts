@@ -82,11 +82,26 @@ for (const theme of ['light', 'dark']) {
     });
     expect(spacing.top).toBeLessThanOrEqual(5);
     expect(spacing.bottom).toBeLessThanOrEqual(5);
+    const summary = block.locator('summary');
+    const previewCode = block.locator('.rich-code-block pre');
+    await summary.click();
+    await expect(previewCode).toBeHidden();
+    await summary.press('Enter');
+    await expect(previewCode).toBeVisible();
     await block.locator('pre').last().dblclick();
     await expect(page.locator('[data-type="code-block"] > pre > code')).toBeVisible();
     await page.getByRole('textbox', { name: 'Page title', exact: true }).focus();
     await openWikiSource(page);
     await expect(body(page)).toHaveValue(markdown);
+    await page.goto(`/tests/theme/rich.html?theme=${theme}`);
+    await page.waitForFunction(() => typeof (window as any).setRichContent === 'function');
+    await page.evaluate(value => (window as any).setRichContent(value), markdown);
+    const reading = page.getByTestId('wiki').locator('.rich-code-block');
+    await expect(reading.locator('pre')).toBeVisible();
+    await reading.locator('summary').click();
+    await expect(reading.locator('pre')).toBeHidden();
+    await reading.locator('summary').click();
+    await expect(reading.locator('pre')).toBeVisible();
   });
 }
 

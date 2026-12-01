@@ -46,6 +46,7 @@ interface ProcessedZipEntry {
   dosTime: number;
   dosDate: number;
   offset: number;
+  directory: boolean;
 }
 
 function dateToDos(date: Date): { dosTime: number; dosDate: number } {
@@ -108,6 +109,7 @@ export class ZipArchive {
         dosTime,
         dosDate,
         offset: currentOffset,
+        directory: entry.name.endsWith('/'),
       };
       processed.push(item);
 
@@ -158,7 +160,7 @@ export class ZipArchive {
       view.setUint16(32, 0, true);         // Comment length
       view.setUint16(34, 0, true);         // Disk number start
       view.setUint16(36, 0, true);         // Internal file attributes
-      view.setUint32(38, 0, true);         // External file attributes
+      view.setUint32(38, item.directory ? 0x10 : 0, true); // DOS directory attribute
       view.setUint32(42, item.offset, true); // Relative offset of local header
 
       header.set(item.nameBytes, 46);

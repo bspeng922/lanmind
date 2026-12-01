@@ -3,7 +3,13 @@ import { expect, test } from '@playwright/test';
 for (const theme of ['light', 'dark']) {
   test(`${theme}: dissolution requires exact name, cancellation preserves parent settings, and success switches workspace`, async ({ page }) => {
     await page.goto(`/tests/theme/index.html?view=workspace-dissolution&theme=${theme}&locale=zh-CN`);
-    const trigger = page.getByRole('button', { name: '解散工作区', exact: true });
+    const dissolveTab = page.getByRole('tab', { name: '解散工作区', exact: true });
+    await expect(dissolveTab).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByRole('button', { name: '解散工作区', exact: true })).toHaveCount(0);
+    await page.getByRole('tab', { selected: true }).press('End');
+    await expect(dissolveTab).toBeFocused();
+    await expect(dissolveTab).toHaveAttribute('aria-selected', 'true');
+    const trigger = page.getByRole('tabpanel', { name: '解散工作区' }).getByRole('button', { name: '解散工作区', exact: true });
     await trigger.click();
     const dialog = page.getByRole('alertdialog', { name: '解散工作区' });
     const input = dialog.getByRole('textbox');
@@ -36,12 +42,14 @@ for (const role of ['admin', 'member']) {
   test(`${role} cannot see workspace dissolution`, async ({ page }) => {
     await page.goto(`/tests/theme/index.html?view=workspace-dissolution&role=${role}&locale=zh-CN`);
     await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('tab', { name: '解散工作区', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '解散工作区', exact: true })).toHaveCount(0);
   });
 }
 
 test('failed dissolution keeps confirmation and allows retry', async ({ page }) => {
   await page.goto('/tests/theme/index.html?view=workspace-dissolution&fail=1&locale=en-US');
+  await page.getByRole('tab', { name: 'Dissolve workspace', exact: true }).click();
   await page.getByRole('button', { name: 'Dissolve Workspace', exact: true }).click();
   const dialog = page.getByRole('alertdialog');
   await dialog.getByRole('textbox').fill('Design Team');
@@ -58,6 +66,7 @@ test('failed dissolution keeps confirmation and allows retry', async ({ page }) 
 
 test('pending dissolution prevents duplicate submission and dismissal', async ({ page }) => {
   await page.goto('/tests/theme/index.html?view=workspace-dissolution&defer=1&locale=en-US');
+  await page.getByRole('tab', { name: 'Dissolve workspace', exact: true }).click();
   await page.getByRole('button', { name: 'Dissolve Workspace', exact: true }).click();
   const dialog = page.getByRole('alertdialog');
   await dialog.getByRole('textbox').fill('Design Team');
@@ -75,6 +84,7 @@ test('pending dissolution prevents duplicate submission and dismissal', async ({
 test('English narrow layout keeps confirmation controls within the viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto('/tests/theme/index.html?view=workspace-dissolution&locale=en-US&theme=dark');
+  await page.getByRole('tab', { name: 'Dissolve workspace', exact: true }).click();
   await page.getByRole('button', { name: 'Dissolve Workspace', exact: true }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();

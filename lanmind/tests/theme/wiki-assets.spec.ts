@@ -101,3 +101,49 @@ test('Wiki attachment caches isolate workspaces and users, release URLs and keep
     expect(result.publicExportCount).toBe(0);
     expect(result.publicWriteRejected).toBe(true);
 });
+
+test('desktop attachment downloads save stored bytes without fetching an object URL', async ({ page }) => {
+    await page.route('**/api/wiki/assets/**', route => route.fulfill({ json: { ok: true } }));
+    await page.goto('/tests/theme/wiki.html');
+    const result = await page.evaluate(async () => {
+        const storePath = '/src/components/wiki/wikiAssetStore.ts';
+        const helperPath = '/src/components/wiki/wikiAssetHelper.ts';
+        const { encodeWikiAssetPath, saveWikiAsset } = await import(storePath);
+        const { downloadWikiAsset } = await import(helperPath);
+        const filename = '计划(最终)#100%.txt';
+        const { assetPath } = await saveWikiAsset(new Blob([Uint8Array.of(0, 128, 255)]), filename);
+        const path = encodeWikiAssetPath(assetPath);
+        const saveNames: string[] = [];
+        const writes: number[][] = [];
+        const desktop = window as Window & { isTauri?: boolean; __TAURI_INTERNALS__?: unknown };
+        const fetchOriginal = window.fetch;
+        window.fetch = (url, ...args) => {
+            if (String(url).startsWith('blob:')) return Promise.reject(new TypeError('Failed to fetch'));
+            return fetchOriginal(url, ...args);
+        };
+        desktop.isTauri = true;
+        desktop.__TAURI_INTERNALS__ = {
+            invoke: async (command: string, args: Uint8Array | { options: { defaultPath: string } }) => {
+                if (command === 'plugin:dialog|save' && 'options' in args) {
+                    saveNames.push(args.options.defaultPath);
+                    return saveNames.length === 1 ? `C:\\exports\\${filename}` : null;
+                }
+                if (command === 'plugin:fs|write_file' && args instanceof Uint8Array) writes.push(Array.from(args));
+                return null;
+            },
+        };
+        try {
+            return { saved: await downloadWikiAsset(path, '查看附件'), cancelled: await downloadWikiAsset(path), saveNames, writes };
+        } finally {
+            delete desktop.__TAURI_INTERNALS__;
+            delete desktop.isTauri;
+            window.fetch = fetchOriginal;
+        }
+    });
+    expect(result).toEqual({
+        saved: true,
+        cancelled: false,
+        saveNames: ['计划(最终)#100%.txt', '计划(最终)#100%.txt'],
+        writes: [[0, 128, 255]],
+    });
+});

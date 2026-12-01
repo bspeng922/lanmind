@@ -232,7 +232,8 @@ export const AI = {
         throw new Error("工作区已切换 / Workspace changed");
       return result;
     } catch (error) {
-      throw new Error(aiError(error));
+      const code = typeof error === "object" && error && "code" in error ? error.code : undefined;
+      throw Object.assign(new Error(aiError(error)), { code });
     }
   },
   async bootstrap(): Promise<Bootstrap> {

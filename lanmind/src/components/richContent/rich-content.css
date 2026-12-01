@@ -52,3 +52,7 @@
 .rich-code-header button:hover { color: var(--text-main); background: var(--bg-hover); }
 .rich-content .rich-code-block > pre { margin: 0; padding: 8px 12px 10px; border: 0; border-radius: 0; overflow-x: auto; white-space: pre; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .rich-content .rich-code-block > pre > code { padding: 0; background: transparent; font: inherit; }
+.wiki-page-preview u { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.rich-content details.rich-code-block > summary { display: list-item; list-style-position: inside; cursor: pointer; }
+.rich-content details.rich-code-block:not([open]) > summary { border-bottom: 0; }
+.rich-content details.rich-code-block > summary:focus-visible { outline-offset: -2px; }

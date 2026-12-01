@@ -40,7 +40,7 @@ test.describe('Generate High-Definition UI Preview Screenshots', () => {
     await expect(page.getByText('工作区设置与组织架构')).toBeVisible();
 
     // Switch to Users and Org tab
-    const orgTab = page.getByRole('button', { name: /用户与组织/i });
+    const orgTab = page.getByRole('tab', { name: /用户与组织/i });
     if (await orgTab.isVisible()) {
       await orgTab.click();
     }
