@@ -7669,10 +7669,14 @@ mod tests {
             json!({"stateGroup": "completed"}),
             json!({"progress": 100}),
         ];
+        let due_on = Utc::now().date_naive() + chrono::Duration::days(2);
+        let next_on = due_on.succ_opt().unwrap();
+        let next_due = format!("{next_on}T09:00");
+        let next_reminder = format!("{next_on}T08:45");
         for request in requests {
             let mut value = task_value("Daily task", None, &operator);
-            value["dueDate"] = json!("2026-12-01T09:00");
-            value["reminderTime"] = json!("2026-12-01T08:45");
+            value["dueDate"] = json!(format!("{due_on}T09:00"));
+            value["reminderTime"] = json!(format!("{due_on}T08:45"));
             value["recurrence"] = json!("daily");
             let created = db.create_task(value, &operator).unwrap();
             let result = db
@@ -7680,8 +7684,8 @@ mod tests {
                 .unwrap();
             assert_eq!(result.task.state_group.as_deref(), Some("completed"));
             let next = result.next_task.unwrap();
-            assert_eq!(next.due_date.as_deref(), Some("2026-12-02T09:00"));
-            assert_eq!(next.reminder_time.as_deref(), Some("2026-12-02T08:45"));
+            assert_eq!(next.due_date.as_deref(), Some(next_due.as_str()));
+            assert_eq!(next.reminder_time.as_deref(), Some(next_reminder.as_str()));
             assert!(db
                 .update_task_with_recurrence(&created.id, request, &operator, None)
                 .unwrap()
