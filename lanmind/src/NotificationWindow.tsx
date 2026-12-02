@@ -62,6 +62,7 @@ const isTauriEnv = (): boolean =>
   Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
 
 const TICK_INTERVAL_MS = 50;
+const isTestReminder = (item: DesktopNotification) => item.kind === 'reminder' && item.id.startsWith('test:');
 
 export function NotificationWindow() {
   const { locale } = useLocale();
@@ -238,8 +239,12 @@ export function NotificationWindow() {
     if (requestedTheme) {
       setThemeId(requestedTheme);
     }
+    const testReminder = isTestReminder(payload);
+    if (testReminder) setIsSnoozeOpen(false);
     setNotifications((prev) => {
       if (prev.some((n) => n.id === payload.id)) return prev;
+      if (testReminder) return [payload, ...prev.filter((item) => !isTestReminder(item)).slice(0, 49)];
+      if (prev.length === 50 && isTestReminder(prev[0])) return [prev[0], ...prev.slice(2), payload];
       return [...prev, payload].slice(-50);
     });
     try {

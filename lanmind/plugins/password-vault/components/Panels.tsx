@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { AlertCircle, AlertTriangle, ArrowDownUp, Check as CheckIcon, Copy, Edit3, Eye, EyeOff, History, KeyRound, Lock, Plus, RefreshCw, RotateCw, Settings, Share2, Shield, Sparkles, Trash2, Upload, User as UserIcon } from 'lucide-react';
 import { tr } from '../../../src/i18n';
@@ -6,6 +6,7 @@ import type { User } from '../../../src/types';
 import { useFeatures } from '../../../src/modules/state';
 import { ThemeSelect } from '../../../src/components/ThemeSelect';
 import { OpenExportFolderButton } from '../../../src/components/common/OpenExportFolderButton';
+import { EXPORT_NOTICE_DURATION_MS } from '../../../src/utils/toast';
 import { defaultPolicy, folderPath, useVault, vaultError, type PasswordPolicy, type RecipientKey, type VaultClient, type VaultEntry, type VaultFolder, type VaultList } from '../client';
 import { Button, Check, Field, FolderSelect, Modal, inputClass, textareaClass } from './ui';
 import { RecoveryKeyModal } from './RecoveryKeyModal';
@@ -599,6 +600,15 @@ export function TransferPanel({
   const [preview, setPreview] = useState<any>(null);
   const [skipDuplicates, setSkip] = useState(true);
   const [notice, setNotice] = useState<{ message: string; path?: string } | null>(null);
+  const [exportHasFocus, setExportHasFocus] = useState(false);
+  const filePicker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!notice?.path || exportHasFocus) return;
+    const timer = window.setTimeout(() => {
+      setNotice((current) => current === notice ? null : current);
+    }, EXPORT_NOTICE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice, exportHasFocus]);
   const [mapping, setMapping] = useState<Record<string, string>>({
     name: 'name',
     url: 'url',
@@ -665,6 +675,7 @@ export function TransferPanel({
                   ...payload,
                   ...(format === 'ssh' || scope === 'selected' ? { ids } : scope === 'visible' ? { ids: visibleIds } : {}),
                 });
+                setExportHasFocus(false);
                 setNotice({ message: tr('vault:exportDone', { count: result.count, excluded: result.excludedSsh }), path });
                 setCurrent('');
                 setPassword('');
@@ -736,7 +747,7 @@ export function TransferPanel({
           </Field>
         )}
 
-        <div className="flex items-center gap-3">
+        <div ref={filePicker} className="flex items-center gap-3">
           <Button
             disabled={busy}
             onClick={() => void run(async () => {
@@ -806,9 +817,17 @@ export function TransferPanel({
 
         <ErrorLine error={error} />
         {notice && (
-          <div role="status" className="flex flex-wrap items-center gap-2 text-xs font-semibold text-accent">
+          <div
+            role="status"
+            onFocus={() => setExportHasFocus(true)}
+            onBlur={() => setExportHasFocus(false)}
+            className="flex flex-wrap items-center gap-2 text-xs font-semibold text-accent"
+          >
             <span>{notice.message}</span>
-            <OpenExportFolderButton path={notice.path} />
+            <OpenExportFolderButton path={notice.path} onOpened={(button) => {
+              if (document.activeElement === button) filePicker.current?.querySelector('button')?.focus();
+              setNotice((current) => current === notice ? null : current);
+            }} />
           </div>
         )}
       </div>

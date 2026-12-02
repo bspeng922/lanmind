@@ -15,7 +15,7 @@
  */
 
 import './ai/ai-v2.css';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import {
   Bot,
@@ -54,13 +54,13 @@ import {
   type NotificationSoundTone,
 } from '../utils/notificationSound';
 import { getStoredRestDays, setStoredRestDays } from '../utils/restDays';
+import { clearExportNotice } from '../utils/toast';
 import { AgentSettingsPanel } from './ai/AgentSettingsPanel';
 import { AI, type Catalog } from './ai/aiClient';
 import { ModelProvidersPanel } from './ai/ModelProvidersPanel';
 import { ScheduleSettingsPanel } from './ai/ScheduleSettingsPanel';
 import { SettingsCleanupPanel } from './SettingsCleanupPanel';
 import { SettingsExportPanel } from './SettingsExportPanel';
-import { OpenExportFolderButton } from './common/OpenExportFolderButton';
 import { SettingsImportPanel } from './SettingsImportPanel';
 import { DEFAULT_SHORTCUTS, type ShortcutItem } from './ShortcutModal';
 import { FeatureManagementPanel } from './settings/FeatureManagementPanel';
@@ -126,6 +126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const features = useFeatures();
   const { iconId, setIconTheme, availableIcons } = useAppIcon();
   const [activeTab, setActiveTab] = useState<SettingsTab>(defaultTab === 'llm' ? 'models' : defaultTab);
+  useLayoutEffect(() => { clearExportNotice(); }, [activeTab, isOpen]);
   const desktopAvailable = isTauri();
   const [aiCatalog, setAiCatalog] = useState<Catalog>({ schemaVersion: 2, connections: [], defaults: {} });
 
@@ -144,6 +145,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [testingNotification, setTestingNotification] = useState(false);
   const [testNotificationResult, setTestNotificationResult] = useState<string | null>(null);
   const [testNotificationFailed, setTestNotificationFailed] = useState(false);
+  useEffect(() => {
+    if (!testNotificationResult) return;
+    const timer = window.setTimeout(() => setTestNotificationResult(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [testNotificationResult]);
 
   const [localShortcuts, setLocalShortcuts] = useState<ShortcutItem[]>(shortcuts);
   const [recordingId, setRecordingId] = useState<string | null>(null);
@@ -278,7 +284,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       );
     } finally {
       setTestingNotification(false);
-      setTimeout(() => setTestNotificationResult(null), 3500);
     }
   };
 
@@ -612,7 +617,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {svc.dataResult?.operation === (activeTab === 'imports' ? 'import' : 'export') && (
             <div role={svc.dataResult.success ? 'status' : 'alert'} className={`flex flex-wrap items-center gap-2 text-xs ${svc.dataResult.success ? 'text-success' : 'text-danger'}`}>
               <span>{localizeMessage(svc.dataResult.message)}</span>
-              <OpenExportFolderButton path={svc.dataResult.path} />
             </div>
           )}
         </div>

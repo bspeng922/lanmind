@@ -3,6 +3,34 @@ import { test, expect as baseExpect } from "@playwright/test";
 const expect = baseExpect.configure({ timeout: 10_000 });
 const route = "/tests/theme/index.html?view=ai-agent&locale=en-US";
 
+test("opens a long conversation at the bottom on the first rendered frame", async ({ page }) => {
+  await page.goto(route);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const title = "A long conversation";
+  await prompt.fill([title, ...Array.from({ length: 45 }, (_, i) => `History line ${i + 1}`)].join("\n"));
+  await prompt.press("Enter");
+  const thread = page.locator('[aria-live="polite"]').filter({ has: page.locator(".ai-message-list") });
+  await expect(thread.locator('[data-message-role="assistant"]')).toContainText("Answer 1");
+
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
+  await expect(thread.locator('[data-message-role="user"]')).toHaveCount(0);
+  await page.evaluate(() => {
+    const viewport = document.querySelector('[aria-live="polite"]:has(.ai-message-list)')!;
+    const recordFirstFrame = () => {
+      if (!viewport.querySelector('[data-message-role="user"]')) {
+        requestAnimationFrame(recordFirstFrame);
+        return;
+      }
+      const { scrollHeight, clientHeight, scrollTop } = viewport;
+      viewport.setAttribute("data-first-frame-distance", String(scrollHeight - clientHeight - scrollTop));
+    };
+    requestAnimationFrame(recordFirstFrame);
+  });
+  await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  await expect(thread).toHaveAttribute("data-first-frame-distance", /^[01]$/);
+  expect(await thread.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+});
+
 test("shows only reported token fields after a reply ends", async ({ page }) => {
   await page.goto(route);
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });

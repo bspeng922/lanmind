@@ -43,7 +43,7 @@ import { WikiOutlineNavigator } from './WikiOutlineNavigator';
 import { WikiEditorTopBar, EditorMode } from './WikiEditorTopBar';
 import { ThemeSelectOption } from '../ThemeSelect';
 import { exportWikiDocument, exportWikiWord, exportWikiPdf } from './wikiExport';
-import { showExportSaved } from '../../utils/toast';
+import { beginExportNotice } from '../../utils/toast';
 import { recordRevisionSnapshot, recordWikiDocumentChange } from './wikiHistoryStore';
 import { getWorkspaceContext, sameWorkspace, scopedStorageKey, type WorkspaceContext } from '../../utils/workspaceContext';
 import { wikiPolishClient } from './wikiPolish';
@@ -121,11 +121,6 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     setSuccessToast(msg);
     window.setTimeout(() => setSuccessToast(null), 2500);
   }, []);
-
-  const notifyExport = (saved: { path: string | null } | null, message: string) => {
-    if (saved?.path) showExportSaved(saved.path, message);
-    else if (saved) showToast(message);
-  };
 
   // 本地草稿与改动脏标记
   const [titleDraft, setTitleDraft] = useState(doc.title);
@@ -396,6 +391,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
 
   // 导出逻辑
   const handleExportMarkdown = async () => {
+    const notifyExport = beginExportNotice();
     editorRef.current?.getValue();
     setIsExportingMarkdown(true);
     try {
@@ -403,7 +399,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      notifyExport(saved, tr('wiki:wikiEditor.exportSuccess'));
+      if (saved) notifyExport(saved.path, tr('wiki:wikiEditor.exportSuccess'));
     } catch (e) {
       console.error('Failed to export markdown:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);
@@ -413,6 +409,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   };
 
   const handleExportWord = async () => {
+    const notifyExport = beginExportNotice();
     editorRef.current?.getValue();
     setIsExportingWord(true);
     try {
@@ -420,7 +417,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      notifyExport(saved, tr('wiki:wikiEditor.wordExported'));
+      if (saved) notifyExport(saved.path, tr('wiki:wikiEditor.wordExported'));
     } catch (e) {
       console.error('Failed to export word:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);
@@ -430,6 +427,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   };
 
   const handleExportPdf = async () => {
+    const notifyExport = beginExportNotice();
     editorRef.current?.getValue();
     setIsExportingPdf(true);
     try {
@@ -437,7 +435,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         { ...doc, title: titleDraftRef.current, content: contentDraftRef.current },
         project?.name,
       );
-      notifyExport(saved, tr('wiki:wikiEditor.pdfExported'));
+      if (saved) notifyExport(saved.path, tr('wiki:wikiEditor.pdfExported'));
     } catch (e) {
       console.error('Failed to export pdf:', e);
       showToast(tr('wiki:wikiEditor.exportFailed'), true);

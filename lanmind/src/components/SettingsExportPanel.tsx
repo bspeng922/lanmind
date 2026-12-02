@@ -25,7 +25,6 @@ import {
   Filter,
   FileSpreadsheet,
   FileCode,
-  CheckCircle2,
   AlertCircle,
   X,
   Loader2,
@@ -37,7 +36,7 @@ import { localizedError, tr, useLocale } from '../i18n';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { OpenExportFolderButton } from './common/OpenExportFolderButton';
+import { beginExportNotice } from '../utils/toast';
 
 interface SettingsExportPanelProps {
   projects: Project[];
@@ -62,7 +61,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
 
   const [isExporting, setIsExporting] = useState(false);
   const exporting = useRef(false);
-  const [exportMessage, setExportMessage] = useState<{ text: string; type: 'success' | 'error'; path?: string } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
 
   const [exportHistory, setExportHistory] = useState<TaskExportHistoryEntry[]>([]);
@@ -154,12 +153,13 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
     if (exporting.current) return;
     const workspace = getWorkspaceContext();
     if (!workspace || !isTauri() || workspace.userId !== currentUserId) {
-      setExportMessage({ text: tr('common:api.taskExportIsOnlyAvailableInThe'), type: 'error' });
+      setExportError(tr('common:api.taskExportIsOnlyAvailableInThe'));
       return;
     }
     exporting.current = true;
     setIsExporting(true);
-    setExportMessage(null);
+    setExportError(null);
+    const notifyExport = beginExportNotice();
 
     try {
       const allTasks: Task[] = await ApiService.getTasks(currentUserId);
@@ -233,19 +233,12 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
       historyRequest.current++;
       if (history) setExportHistory(history);
       setHistoryWarning(history ? null : tr('settings:exportSettings.historyWriteFailed'));
-      setExportMessage({
-        text: tr('settings:exportSettings.exportSuccess', {
-          count: matchingTasks.length,
-          format: selectedFormat,
-        }),
-        type: 'success',
-        path,
-      });
+      notifyExport(path, tr('settings:exportSettings.exportSuccess', {
+        count: matchingTasks.length,
+        format: selectedFormat,
+      }));
     } catch (error) {
-      if (sameWorkspace(workspace)) setExportMessage({
-        text: localizedError(error).message || tr('settings:exportSettings.exportFailed'),
-        type: 'error',
-      });
+      if (sameWorkspace(workspace)) setExportError(localizedError(error).message || tr('settings:exportSettings.exportFailed'));
     } finally {
       exporting.current = false;
       setIsExporting(false);
@@ -260,22 +253,10 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         <p className="text-xs text-sub mt-1">{tr('settings:exportSettings.description')}</p>
       </div>
 
-      {exportMessage && (
-        <div
-          role={exportMessage.type === 'error' ? 'alert' : 'status'}
-          className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 text-xs ${
-            exportMessage.type === 'success'
-              ? 'border-success/30 bg-success/10 text-success'
-              : 'border-danger/30 bg-danger/10 text-danger'
-          }`}
-        >
-          {exportMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{exportMessage.text}</span>
-          <OpenExportFolderButton path={exportMessage.path} />
+      {exportError && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{exportError}</span>
         </div>
       )}
 

@@ -492,22 +492,22 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
           </button>
         </div>
       </div>
-      {testNotificationResult && (
-        <div
-          className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
+      <div role="status">
+        {testNotificationResult && (
+          <div className={`flex items-start gap-2 rounded-xl border p-2.5 text-xs ${
             testNotificationFailed
               ? 'border-danger/40 bg-danger/10 text-danger'
               : 'border-success/40 bg-success/10 text-success'
-          }`}
-        >
-          {testNotificationFailed ? (
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          ) : (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          )}
-          <span>{localizeMessage(testNotificationResult)}</span>
-        </div>
-      )}
+          }`}>
+            {testNotificationFailed ? (
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            )}
+            <span>{localizeMessage(testNotificationResult)}</span>
+          </div>
+        )}
+      </div>
     </section>
 
     <section aria-labelledby="desktop-calendar-settings-heading" className="space-y-3">

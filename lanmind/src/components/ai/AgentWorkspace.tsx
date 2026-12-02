@@ -14,7 +14,7 @@
  *   />
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, Check, Link2, Loader2, MoreHorizontal, Share2, X } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
@@ -248,18 +248,26 @@ export const AgentWorkspace: React.FC<Props> = ({
     }
   }, []);
 
-  const prevMessagesLenRef = useRef(s.view?.messages.length ?? 0);
-  useEffect(() => {
+  const conversationId = s.view?.conversation.id;
+  const messageCount = s.view?.messages.length ?? 0;
+  const lastMessageContent = s.view?.messages.at(-1)?.content;
+  const previousThread = useRef<{ id?: string; messageCount: number }>({ messageCount: 0 });
+  useLayoutEffect(() => {
+    const previous = previousThread.current;
+    previousThread.current = { id: conversationId, messageCount };
+    if (conversationId !== previous.id) {
+      scrollToBottom(false);
+      return;
+    }
+
     const el = messagesScrollRef.current;
     if (!el) return;
-    const currentLen = s.view?.messages.length ?? 0;
-    const isNewMessage = currentLen > prevMessagesLenRef.current;
-    prevMessagesLenRef.current = currentLen;
+    const isNewMessage = messageCount > previous.messageCount;
     const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 150;
     if (isNewMessage || (s.busy && isNearBottom)) {
       el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior(!s.busy) });
     }
-  }, [s.view?.messages.at(-1)?.content, s.busy, s.view?.messages.length]);
+  }, [conversationId, lastMessageContent, messageCount, s.busy, scrollToBottom]);
 
   return (
     <section className="ai-v2 flex h-full min-h-0 overflow-hidden bg-canvas" aria-label={tr('ai:v2.workspace')}>

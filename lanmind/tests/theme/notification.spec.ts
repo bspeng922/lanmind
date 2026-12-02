@@ -124,6 +124,18 @@ test('a pending message reveals a hidden window while an earlier notification is
   await expect(page.getByRole('heading', { name: 'first', exact: true })).toBeVisible();
 });
 
+test('a test reminder appears immediately over a reminder awaiting manual dismissal', async ({ page }) => {
+  await openNotificationWindow(page, false);
+  await notify(page, 'original');
+  await expect(page.getByRole('heading', { name: 'original', exact: true })).toBeVisible();
+  await notify(page, 'test:first');
+  await expect(page.getByRole('heading', { name: 'test:first', exact: true })).toBeVisible();
+  await notify(page, 'test:second');
+  await expect(page.getByRole('heading', { name: 'test:second', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '关闭提醒', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'original', exact: true })).toBeVisible();
+});
+
 test('auto-dismiss advances one notification at a time and ignores duplicate delivery', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

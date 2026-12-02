@@ -136,7 +136,7 @@ test('desktop export writes binary bytes and canceling a save does not create a 
   expect(result.writeBytes.slice(0, 2)).toEqual([80, 75]);
 });
 
-test('desktop Wiki export offers to open the actual destination folder', async ({ page }) => {
+test('desktop Wiki export notices open the saved folder and expire or clear on navigation', async ({ page }) => {
   await page.goto('/tests/theme/wiki.html?locale=en-US');
   await openWikiSource(page);
   await page.evaluate(() => {
@@ -147,6 +147,7 @@ test('desktop Wiki export offers to open the actual destination folder', async (
       __TAURI_INTERNALS__: { invoke: async (command: string, args: unknown) => {
         trace.push({ command, args });
         if (command === 'plugin:dialog|save') return 'D:\\Team exports\\Wiki export.zip';
+        if (command === 'plugin:fs|write_file') await (window as any).exportWriteBarrier;
         return null;
       } },
     });
@@ -158,7 +159,48 @@ test('desktop Wiki export offers to open the actual destination folder', async (
   await folder.click();
   const trace = await page.evaluate(() => (window as any).exportCommands);
   expect(trace.at(-1)).toMatchObject({ command: 'show_item_in_folder', args: { path: 'D:\\Team exports\\Wiki export.zip' } });
+  await expect(folder).toHaveCount(0);
+
+  await page.clock.install();
+  const exportPage = async () => {
+    await page.getByRole('button', { name: 'More actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Export page and attachments/ }).click();
+  };
+  await exportPage();
   await page.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(folder).toHaveCount(0);
+
+  await exportPage();
+  await expect(folder).toBeVisible();
+  await folder.focus();
+  await page.clock.fastForward(8500);
+  await expect(folder).toBeVisible();
+  await page.getByRole('button', { name: 'Workspace A', exact: true }).focus();
+  await page.clock.fastForward(8500);
+  await expect(folder).toHaveCount(0);
+
+  await exportPage();
+  await expect(folder).toBeVisible();
+  await page.getByRole('button', { name: 'Workspace B', exact: true }).click();
+  await expect(folder).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Workspace A', exact: true }).click();
+  await openWikiSource(page);
+  const writes = () => page.evaluate(() => (window as any).exportCommands.filter(
+    ({ command }: { command: string }) => command === 'plugin:fs|write_file',
+  ).length);
+  const previousWrites = await writes();
+  await page.evaluate(() => {
+    const fixture = window as any;
+    fixture.exportWriteBarrier = new Promise<void>((resolve) => { fixture.releaseExportWrite = resolve; });
+  });
+  await exportPage();
+  await expect.poll(writes).toBe(previousWrites + 1);
+  await page.getByRole('button', { name: 'Workspace B', exact: true }).click();
+  await page.evaluate(async () => {
+    (window as any).releaseExportWrite();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
   await expect(folder).toHaveCount(0);
 });
 

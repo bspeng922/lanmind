@@ -28,7 +28,7 @@ test('create, clone, copy, search notes and lock without persisting secrets in b
   await page.getByRole('button', { name: 'Copy: Username', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Copied.');
   await page.getByRole('button', { name: 'More actions', exact: true }).click();
-  await page.getByRole('button', { name: 'Clone', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Clone', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New record', exact: true });
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Example account (copy)');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
@@ -49,7 +49,7 @@ test('folders and trash restoration retain records', async ({ page }) => {
   await folder.getByLabel('Name', { exact: true }).fill('Personal'); await folder.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: 'Personal', exact: true }).click(); await createLogin(page, 'Folder login');
   await page.getByRole('button', { name: 'More actions', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   await page.mouse.click(4, 4);
   await expect(page.getByRole('dialog', { name: 'Delete', exact: true })).toBeVisible();
   await page.getByRole('dialog', { name: 'Delete', exact: true }).getByRole('button', { name: 'Delete', exact: true }).click();
@@ -79,6 +79,37 @@ test('a locked vault can be reset and rebuilt with a different master password',
   await page.getByRole('button', { name: 'Create vault', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Password Vault', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Example account alice', exact: true })).toHaveCount(0);
+});
+
+test('vault export success expires and stays cleared when the dialog reopens', async ({ page }) => {
+  await createVault(page);
+  await page.evaluate(() => {
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        invoke: async (command: string) => command === 'plugin:dialog|save' ? 'D:\\exports\\vault.lmvault' : null,
+      },
+    });
+  });
+  await page.clock.install();
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  const folder = dialog.getByRole('button', { name: 'Open containing folder' });
+  const openExport = async () => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  };
+  const exportVault = async () => {
+    await dialog.getByRole('button', { name: 'Choose file', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(folder).toBeVisible();
+  };
+  await openExport();
+  await exportVault();
+  await page.clock.fastForward(8500);
+  await expect(folder).toHaveCount(0);
+  await exportVault();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await openExport();
+  await expect(folder).toHaveCount(0);
 });
 
 test('saving the issued recovery key handles cancellation, failure and success', async ({ page }) => {

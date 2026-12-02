@@ -30,6 +30,7 @@ import { AppRail, AppSection } from './app/AppRail';
 import { PluginPermissionRequests } from './plugins/PluginPermissionRequests';
 import { type CommandItem } from './components/command/commandTypes';
 import { AppToastHost } from './components/AppToastHost';
+import { clearExportNotice } from './utils/toast';
 import { aiConversationIdFromLink } from './components/ai/aiLinks';
 import {
   globalShortcutBindings,
@@ -329,6 +330,10 @@ function MainApp({ initialUser }: { initialUser: User }) {
     setShortcuts(newShortcuts);
     localStorage.setItem('p2p_studio_shortcuts', JSON.stringify(newShortcuts));
   };
+
+  useLayoutEffect(() => {
+    clearExportNotice();
+  }, [currentView, selectedProjectId, activeView, activeAiConversationId, workspace?.id, currentUser.id]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);

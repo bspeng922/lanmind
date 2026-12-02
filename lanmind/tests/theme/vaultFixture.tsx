@@ -36,6 +36,7 @@ const client = new VaultClient(async (action, payload, version) => {
   }
   if (status.locked || status.sessionVersion !== version) throw new Error('VAULT_LOCKED');
   if (action === 'activity') return { ...status };
+  if (action === 'export') return { count: entries.length, excludedSsh: 0 };
   if (action === 'saveRecoveryKey' && showRecoveryKey) {
     if (payload.recoveryKey !== recoveryKey) throw new Error('VAULT_RECOVERY_KEY');
     saveKeyAttempts++;

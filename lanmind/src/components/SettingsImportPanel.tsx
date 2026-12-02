@@ -43,7 +43,7 @@ import { createId } from '../utils/createId';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { showExportSaved, showToast } from '../utils/toast';
+import { beginExportNotice, showToast } from '../utils/toast';
 import { GROUP_TO_LEGACY_STATUS } from '../utils/workItemState';
 import {
   MigrationLog,
@@ -152,12 +152,13 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
   };
 
   const handleDownloadSample = async (type: 'CSV' | 'JSON') => {
+    const notifyExport = beginExportNotice();
     const filename = type === 'CSV' ? 'lanmind_sample_tasks.csv' : 'lanmind_sample_tasks.json';
     const content = type === 'CSV' ? SAMPLE_CSV_CONTENT : SAMPLE_JSON_CONTENT;
     const mime = type === 'CSV' ? 'text/csv;charset=utf-8;' : 'application/json;charset=utf-8;';
     try {
       const path = await saveFile(filename, content, mime, tr('settings:importSettings.downloadTemplate'));
-      if (path) showExportSaved(path);
+      if (path) notifyExport(path);
     } catch {
       showToast(tr('common:fileTransfer.couldNotSaveFile'), 'error');
     }

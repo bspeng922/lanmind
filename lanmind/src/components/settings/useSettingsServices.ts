@@ -16,6 +16,7 @@ import {
   normalizeDesktopCalendarOpacity,
 } from '../../utils/desktopCalendar';
 import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
+import { beginExportNotice } from '../../utils/toast';
 
 interface UseSettingsServicesOptions {
   isOpen: boolean;
@@ -37,7 +38,7 @@ export function useSettingsServices({
   const [autostartLoading, setAutostartLoading] = useState(false);
   const [autostartError, setAutostartError] = useState('');
   const [dataOperation, setDataOperation] = useState<'import' | 'export' | null>(null);
-  const [dataResult, setDataResult] = useState<{ operation: 'import' | 'export'; success: boolean; message: string; path?: string } | null>(null);
+  const [dataResult, setDataResult] = useState<{ operation: 'import' | 'export'; success: boolean; message: string } | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
   const [showCompletedDesktopTasks, setShowCompletedDesktopTasks] = useState<boolean>(
@@ -208,6 +209,7 @@ export function useSettingsServices({
 
   const handleExportTasks = async () => {
     if (!desktopAvailable || dataOperation) return;
+    const notifyExport = beginExportNotice();
     const scope = getWorkspaceContext();
     setDataResult(null);
     setDataOperation('export');
@@ -221,12 +223,7 @@ export function useSettingsServices({
       if (!selected || (scope && !sameWorkspace(scope))) return;
       const result = await ApiService.exportTasks(selected, currentUserId);
       if (scope && !sameWorkspace(scope)) return;
-      setDataResult({
-        operation: 'export',
-        success: true,
-        message: tr('settings:settingsModal.exportedTasksVisibleToYourAccount', { value0: result.exportedCount }),
-        path: selected,
-      });
+      notifyExport(selected, tr('settings:settingsModal.exportedTasksVisibleToYourAccount', { value0: result.exportedCount }));
     } catch (error) {
       setDataResult({ operation: 'export', success: false, message: error instanceof Error ? error.message : String(error) });
     } finally {

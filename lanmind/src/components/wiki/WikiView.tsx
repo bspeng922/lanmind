@@ -19,7 +19,7 @@ import { getWorkspaceContext, sameWorkspace, scopedStorageKey } from "../../util
  * 落盘失败（存储被禁用）时保留内存副本，并在编辑器底栏提示。
  */
 
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { tr, useLocale } from '../../i18n';
 import { WikiConfirmDialog } from './WikiConfirmDialog';
 import { WikiEmptyState } from './WikiEmptyState';
@@ -42,7 +42,7 @@ import type { WikiDocument, WikiState } from './wikiTypes';
 import { useWikiProjects } from './useWikiProjects';
 import type { User } from '../../types';
 import { saveExportFile } from '../../utils/saveExportFile';
-import { showExportSaved, showToast } from '../../utils/toast';
+import { beginExportNotice, clearExportNotice, showToast } from '../../utils/toast';
 
 const SAVE_DEBOUNCE = 350;
 
@@ -204,6 +204,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
 
   const documents = state.documents;
   const selectedId = state.selectedId;
+  useLayoutEffect(() => { clearExportNotice(); }, [selectedId, workspaceId]);
 
   /** 把状态写入内存与存储。storageOk 反映本次写入是否成功。 */
   const commitState = useCallback((next: WikiState) => {
@@ -584,10 +585,11 @@ export const WikiView: React.FC<WikiViewProps> = ({
       {saveError && <div role="alert" className="mx-4 my-3 shrink-0 rounded-lg border border-subtle bg-surface p-3 text-xs text-main shadow-soft">
         <p>{tr('wiki:persistence.conflict')}</p><p className="mt-1 text-sub">{saveError}</p>
           <button type="button" className="mt-2 underline" onClick={async () => {
+            const notifyExport = beginExportNotice();
             try {
               const blob = new Blob([JSON.stringify(currentDraft(), null, 2)], { type: 'application/json' });
               const saved = await saveExportFile(blob, 'wiki-draft.json', blob.type);
-              if (saved?.path) showExportSaved(saved.path);
+              if (saved) notifyExport(saved.path);
             } catch {
               showToast(tr('common:fileTransfer.couldNotSaveFile'), 'error');
             }
