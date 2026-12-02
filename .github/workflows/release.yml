@@ -39,22 +39,20 @@ jobs:
         uses: actions/github-script@v7
         env:
           RELEASE_BODY: |
-            ## LanMind v0.2.3
+            ## LanMind v0.2.4
 
-            - **局域网协作**升级到 v5 协议。项目、任务和协作变更通过签名、加密连接分页同步，断线后从已确认的位置继续。修复变更到达顺序不同时回收站记录丢失的问题。
-            - **AI 模型连接**新增 Anthropic Messages API，支持模型发现、流式回复和工具调用。改进模型连接测试、工作区模型绑定和定时任务的模型选择。
-            - **任务导入与导出**支持将 CSV 和普通 JSON 批量导入个人任务或指定项目。单条失败会回滚整批。版本化任务归档可单独恢复，文件导出历史按工作区和用户保存。
-            - **Wiki 分享**支持按页面生成和撤销局域网链接，创建时可选择包含现有子页面。
-            - **桌面操作**改进全局快捷录入、命令面板、桌面月历与窄窗口布局。已安装插件可创建桌面快捷方式，插件窗口新增统一的窗口控制。
-            - **密码库**可用恢复密钥重设主密码并保留记录。新建密码库时会显示恢复密钥，已有密码库可在解锁后验证当前主密码以生成恢复密钥。
+            - **AI 对话**可调用内置生图工具。将回复转为工作项或 Wiki 文章时保留生成的图片。模型返回用量时，在回复右侧显示输入、输出和缓存 Token。
+            - **模型供应商**修复已选模型无法更新的问题。连接测试可以删除单个模型，或一次删除全部测试失败的模型。
+            - **插件**获得 `ai.chat` 权限后可以调用工作区的默认对话模型。接口及权限说明见 [插件文档](https://github.com/bspeng922/lanmind/blob/v0.2.4/docs/web-plugins.md)。
+            - **Wiki**支持折叠和展开代码块。文章可导出为包含 Markdown 和图片、附件的 ZIP，并修复附件下载错误。
+            - **桌面操作**导出成功通知可打开文件所在目录，通知会自动关闭。解散工作区迁至独立设置页，并修复发送测试提醒无响应的问题。
 
             ## 安装与升级
 
             - Windows x64 提供 NSIS 和中英文 MSI，Linux x86_64 提供 AppImage、DEB 和 RPM。macOS 可从源码构建。
-            - 升级前退出应用并备份完整应用数据目录。参与同一局域网协作的设备需一起升级到 v0.2.3，以继续同步和通信。
-            - 旧的无访问令牌 Wiki 分享链接需要重新生成。密码库恢复密钥请单独妥善保存。
+            - 升级前退出应用并备份完整应用数据目录。
 
-            安装及配置见 [使用文档](https://github.com/bspeng922/lanmind/blob/v0.2.3/README.md)。
+            安装及配置见 [使用文档](https://github.com/bspeng922/lanmind/blob/v0.2.4/README.md)。
         with:
           script: |
             const fs = require('node:fs');
@@ -87,9 +85,9 @@ jobs:
       matrix:
         include:
           - platform: 'ubuntu-24.04'
-            args: ''
+            args: '-- --locked'
           - platform: 'windows-latest'
-            args: ''
+            args: '-- --locked'
 
     runs-on: ${{ matrix.platform }}
     steps:

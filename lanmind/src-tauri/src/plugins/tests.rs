@@ -351,7 +351,7 @@ async fn plugin_chat_uses_the_granted_default_model_and_returns_reported_usage()
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     let router = Router::new().route("/v1/chat/completions", post(
         |headers: HeaderMap, Json(body): Json<Value>| async move {
-            assert_eq!(headers["authorization"], "Bearer fixture-model-key");
+            assert!(!headers.contains_key("authorization"));
             assert_eq!(body["model"], "default-chat");
             assert_eq!(body["max_tokens"], 128);
             assert!(body.get("tools").is_none());
@@ -365,7 +365,7 @@ async fn plugin_chat_uses_the_granted_default_model_and_returns_reported_usage()
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let connection = db.save_ai_connection(serde_json::from_value(json!({
         "name":"Fixture chat", "providerType":"vllm", "baseUrl":base_url,
-        "credentialChange":{"action":"replace","value":"fixture-model-key"},
+        "credentialChange":{"action":"keep"},
         "parameters":{"maxOutputTokens":128},
         "models":[{"id":"","remoteModelId":"default-chat","displayName":"Default chat","parameters":{}}]
     })).unwrap()).unwrap();

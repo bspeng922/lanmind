@@ -62,7 +62,7 @@ jobs:
         with:
           workspaces: lanmind/src-tauri
       - run: cargo install cargo-audit --locked --version 0.23.0
-      - run: node lanmind/scripts/check-rust-advisories.mjs
+      - run: node lanmind/scripts/check-rust-advisories.mjs --stable-toolchain
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -113,7 +113,8 @@ test("re-enables retained providers in the current workspace for model tests and
   const localToggle = page.getByRole("switch", { name: "Enable or disable: Local Ollama", exact: true });
   const localCard = page.locator("div.group").filter({ has: localToggle });
   await expect(localToggle).not.toBeChecked();
-  await expect(localCard.getByTitle("Test connection and model availability", { exact: true })).toBeDisabled();
+  const testConnection = localCard.getByRole("button", { name: "Test connection and model availability", exact: true });
+  await expect(testConnection).toBeDisabled();
   await expect(localCard.getByText(/Not enabled in this workspace/)).toBeVisible();
 
   await settingsNav.getByRole("button", { name: "Scheduled Tasks", exact: true }).click();
@@ -135,7 +136,7 @@ test("re-enables retained providers in the current workspace for model tests and
     hasCredential: true,
     models: [{ id: "local-model", enabled: true }],
   });
-  await localCard.getByTitle("Test connection and model availability", { exact: true }).click();
+  await testConnection.click();
   await page.getByTitle("Test this model", { exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "Same model" }).getByText("Normal", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
@@ -224,7 +225,7 @@ test("portals AI settings editor modals to document.body and covers the entire e
 
   const settingsNav = page.getByRole("navigation", { name: "Settings categories" });
   await settingsNav.getByRole("button", { name: "Model Providers", exact: true }).click();
-  await page.getByRole("button", { name: /OpenAI/ }).click();
+  await page.getByRole("button", { name: /Universal Standard OpenAI/ }).click();
   const createProviderModal = page.getByRole("dialog", { name: "New Model Provider" });
   await expectBackdropCoversViewport(page, createProviderModal);
   await createProviderModal.getByRole("button", { name: "Cancel", exact: true }).click();
