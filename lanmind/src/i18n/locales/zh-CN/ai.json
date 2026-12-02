@@ -587,6 +587,12 @@
   "testModal.latency": "延迟: {{latencyMs}}ms",
   "testModal.requestFailed": "请求失败",
   "testModal.testSingle": "测试此模型",
+  "testModal.removeModel": "删除 {{name}}",
+  "testModal.removeFailed": "删除失败模型（{{count}}）",
+  "testModal.removeModelsTitle": "删除模型",
+  "testModal.removeModelConfirm": "要从当前工作区的供应商配置中删除 {{name}} 吗？",
+  "testModal.removeFailedConfirm": "要从当前工作区的供应商配置中删除最近一次测试失败的全部 {{count}} 个模型吗？",
+  "testModal.modelsRemoved": "已删除 {{count}} 个模型",
   "testModal.totalModels": "总计: {{count}} 个渠道模型",
   "testModal.close": "关闭",
   "conversation.listTitle": "AI 对话"

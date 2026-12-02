@@ -262,6 +262,21 @@ export const ModelProvidersPanel: React.FC = () => {
     }
   };
 
+  const removeTestModels = async (connection: Connection, modelIds: string[]) => {
+    const removed = new Set(modelIds);
+    const saved = await AI.call<Connection>("connection.save", {
+      ...connectionPayload(connection),
+      models: enabledModels(connection).filter((model) => !removed.has(model.id)),
+      credentialChange: { action: "keep" },
+    });
+    setTestModalConnection(saved);
+    setCatalog((current) => ({
+      ...current,
+      connections: current.connections.map((item) => item.id === saved.id ? saved : item),
+    }));
+    await loadCatalog();
+  };
+
   // 执行删除供应商
   const handleExecuteDelete = async () => {
     if (!connectionToDelete || busy) return;
@@ -840,6 +855,7 @@ export const ModelProvidersPanel: React.FC = () => {
           onClose={() => setTestModalConnection(null)}
           connection={testModalConnection}
           onTested={loadCatalog}
+          onRemoveModels={(modelIds) => removeTestModels(testModalConnection, modelIds)}
         />
       )}
 

@@ -587,6 +587,12 @@
   "testModal.latency": "Latency: {{latencyMs}}ms",
   "testModal.requestFailed": "Request Failed",
   "testModal.testSingle": "Test this model",
+  "testModal.removeModel": "Remove {{name}}",
+  "testModal.removeFailed": "Remove failed models ({{count}})",
+  "testModal.removeModelsTitle": "Remove models",
+  "testModal.removeModelConfirm": "Remove {{name}} from this provider in the current workspace?",
+  "testModal.removeFailedConfirm": "Remove all {{count}} models that failed their latest test from this provider in the current workspace?",
+  "testModal.modelsRemoved": "Models removed: {{count}}",
   "testModal.totalModels": "Total: {{count}} channel models",
   "testModal.close": "Close",
   "conversation.listTitle": "AI Conversations"

@@ -181,3 +181,77 @@ test('a channel explains why its connection test is unavailable', async ({ page 
   await localTest.click();
   await expect(page.getByText(/Test.*Local Ollama/)).toBeVisible();
 });
+
+test('removes only failed models in one save and allows removing a single untested model', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=ai-agent&locale=en-US');
+  await page.evaluate(() => {
+    const fixture = (window as any).__aiFixture;
+    const local = fixture.data.catalog.connections.find((item: any) => item.id === 'local');
+    const model = local.models[0];
+    local.hasCredential = true;
+    local.models.push(...['bad-a', 'bad-b', 'untested'].map((id) => ({ ...model, id, remoteModelId: id, displayName: id })));
+    fixture.modelTestFailures.push('bad-a', 'bad-b');
+  });
+  await page.getByRole('button', { name: 'Models and Agent settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Models and Agent settings' });
+  const local = settings.locator('.provider-connection').filter({ hasText: 'Local Ollama' });
+  await local.getByRole('button', { name: 'Test connection and model availability' }).click();
+  const testDialog = page.getByRole('dialog', { name: 'Test Channel Connection: Local Ollama' });
+  const filter = testDialog.getByRole('textbox', { name: 'Filter models...' });
+  const failed = testDialog.getByRole('button', { name: 'Remove failed models (2)', exact: true });
+  const confirm = page.getByRole('dialog', { name: 'Remove models', exact: true });
+  const deleteModels = confirm.getByRole('button', { name: 'Confirm deletion' });
+
+  await filter.fill('bad-');
+  await testDialog.getByRole('button', { name: 'Test All 2 Models' }).click();
+  await expect(failed).toBeEnabled();
+  await filter.fill('same-model');
+  await testDialog.getByRole('button', { name: 'Test this model' }).click();
+  await expect(testDialog.getByText('1 / 4 Passed')).toBeVisible();
+
+  await failed.click();
+  await expect(confirm).toHaveAccessibleDescription(/all 2 models/);
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.mouse.click(15, 15);
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await expect(testDialog).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__aiFixture.connectionRequests)).toEqual([]);
+
+  await failed.click();
+  await page.evaluate(() => { (window as any).__aiFixture.deferConnectionAction = 'connection.save'; });
+  await deleteModels.click();
+  await expect(failed).toBeDisabled();
+  await page.evaluate(() => (window as any).__aiFixture.releaseConnectionAction('Could not save models'));
+  await expect(testDialog.getByRole('alert')).toHaveText('Could not save models');
+  await expect(failed).toBeEnabled();
+  await failed.click();
+  await deleteModels.click();
+  await expect(testDialog.getByText('1 / 2 Passed')).toBeVisible();
+  await expect(failed).toHaveCount(0);
+
+  await filter.clear();
+  await expect(testDialog.getByText('bad-a', { exact: true })).toHaveCount(0);
+  await expect(testDialog.getByText('bad-b', { exact: true })).toHaveCount(0);
+  await expect(testDialog.getByText('Untested', { exact: true })).toBeVisible();
+  await testDialog.getByRole('button', { name: 'Remove untested', exact: true }).click();
+  await expect(confirm).toHaveAccessibleDescription(/Remove untested/);
+  await deleteModels.click();
+  await expect(testDialog.getByText('1 / 1 Passed')).toBeVisible();
+  await testDialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(local.getByText('1 models', { exact: true })).toBeVisible();
+  await local.getByTitle('Edit provider', { exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit Model Provider: Local Ollama' }).getByText('1 available models selected')).toBeVisible();
+
+  const requests = await page.evaluate(() => (window as any).__aiFixture.connectionRequests.map(({ payload }: any) => ({
+    revision: payload.expectedRevision,
+    models: payload.models.map((model: any) => model.remoteModelId),
+    credential: payload.credentialChange.action,
+  })));
+  expect(requests).toEqual([
+    { revision: 1, models: ['same-model', 'untested'], credential: 'keep' },
+    { revision: 1, models: ['same-model', 'untested'], credential: 'keep' },
+    { revision: 2, models: ['same-model'], credential: 'keep' },
+  ]);
+});

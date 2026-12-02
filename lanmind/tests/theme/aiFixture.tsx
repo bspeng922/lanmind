@@ -33,6 +33,7 @@ export const state = {
   convertedTask: null as Pick<Task, 'title' | 'description' | 'attachments'> | null,
   failImageRead: false,
   connectionRequests: [] as { action: string; payload: Record<string, unknown> }[],
+  modelTestFailures: [] as string[],
   deferConnectionAction: null as "connection.save" | "connection.discover" | null,
   releaseConnectionAction: null as ((error?: string) => void) | null,
   decisions: [] as { answer: string }[],
@@ -502,7 +503,8 @@ export function initializeAIFixture(isolationUser?: string) {
         break;
       case "model.test":
         requireModel(p.modelRef);
-        result = { success: true };
+        if (state.modelTestFailures.includes(p.modelRef.modelEntryId)) throw Error("Test endpoint failed");
+        result = { success: true, latencyMs: 12 };
         break;
       case "extension.save": {
         const extensionId = p.id || id("mcp");
