@@ -25,6 +25,8 @@ mod vault;
 mod web_server;
 mod task_markdown;
 mod task_io;
+mod attachment_resources;
+mod file_location;
 mod local_password;
 mod app_lock;
 mod i18n;
@@ -2551,50 +2553,103 @@ fn save_text_file(path: String, content: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn export_tasks(
-    state: State<AppState>,
+async fn export_tasks(
+    state: State<'_, AppState>,
     path: String,
+    include_attachments: Option<bool>,
+    filter: Option<task_io::ArchiveExportFilter>,
+    legacy_attachments: Option<HashMap<String, Vec<models::TaskAttachment>>>,
     current_user_id: String, workspace_context: WorkspaceContext) -> Result<models::TaskExportResult, String> {
     if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
     if path.trim().is_empty() {
         return Err("请选择任务数据的导出位置".into());
     }
-    let archive = with_workspace_db(&state, &workspace_context, |db| {
+    let (mut archive, exported_by, project_name) = with_workspace_db(&state, &workspace_context, |db| {
         let current_user_id = current_session_user(db, Some(&current_user_id))?;
-        db.task_archive(&current_user_id)
+        let user = db.users()?.into_iter().find(|user| user.id == current_user_id).ok_or("STORAGE_UNAVAILABLE")?;
+        let exported_by = if user.nickname.is_empty() { user.username } else { user.nickname };
+        let project_name = match filter.as_ref().map(|filter| &filter.scope) {
+            Some(task_io::ExportScope::Project { id }) => Some(db.projects(Some(&current_user_id))?
+                .into_iter().find(|project| &project.id == id).ok_or("项目不存在或没有访问权限")?.name),
+            _ => None,
+        };
+        Ok((db.task_archive(&current_user_id)?, exported_by, project_name))
     })?;
+    let export_scope = if let Some(filter) = filter {
+        archive.tasks.retain(|task| filter.matches(task));
+        filter.scope
+    } else {
+        task_io::ExportScope::All
+    };
+    if include_attachments == Some(false) {
+        for task in &mut archive.tasks {
+            task.attachments.clear();
+        }
+    } else if let Some(mut legacy_attachments) = legacy_attachments {
+        for task in &mut archive.tasks {
+            if task.attachments.is_empty() {
+                task.attachments = legacy_attachments.remove(&task.id).unwrap_or_default();
+            }
+        }
+    }
     let exported_count = archive.tasks.len();
-    let serialized = serde_json::to_string_pretty(&archive)
-        .map_err(|error| format!("无法生成任务数据文件: {error}"))?;
-    fs::write(&path, serialized).map_err(|error| format!("无法写入任务数据文件: {error}"))?;
+    let destination = path.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let target = std::path::Path::new(&destination);
+        let parent = target.parent().ok_or("请选择任务数据的导出位置")?;
+        let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+        {
+            use std::io::Write;
+            let mut writer = std::io::BufWriter::new(temporary.as_file_mut());
+            serde_json::to_writer_pretty(&mut writer, &archive).map_err(|error| error.to_string())?;
+            writer.flush().map_err(|error| error.to_string())?;
+        }
+        temporary.persist(target).map_err(|error| error.to_string())?;
+        Ok(())
+    }).await.map_err(|error| error.to_string())??;
+    let history_saved = task_io::record_task_export(&state, &workspace_context, exported_by, export_scope, project_name,
+        exported_count, task_io::TaskFileFormat::Archive).is_some();
     Ok(models::TaskExportResult {
         exported_count,
         path,
+        history_saved,
     })
 }
 
 #[tauri::command]
-fn import_tasks(
-    app: AppHandle,
-    state: State<AppState>,
+async fn inspect_task_import(
+    state: State<'_, AppState>,
     path: String,
+    workspace_context: WorkspaceContext,
+) -> Result<Value, String> {
+    with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
+    tauri::async_runtime::spawn_blocking(move || task_io::inspect_task_import_file(std::path::Path::new(&path)))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn import_tasks(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    expected_digest: Option<String>,
     current_user_id: String, workspace_context: WorkspaceContext) -> Result<models::TaskImportResult, String> {
     if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
     if path.trim().is_empty() {
         return Err("请选择要导入的任务数据文件".into());
     }
-    let metadata =
-        fs::metadata(&path).map_err(|error| format!("无法读取任务数据文件信息: {error}"))?;
-    if !metadata.is_file() {
-        return Err("所选路径不是任务数据文件".into());
-    }
-    if metadata.len() > 25 * 1024 * 1024 {
-        return Err("任务数据文件不能超过 25 MB".into());
-    }
-    let raw =
-        fs::read_to_string(&path).map_err(|error| format!("无法读取任务数据文件: {error}"))?;
-    let archive: models::TaskDataArchive =
-        serde_json::from_str(&raw).map_err(|error| format!("任务数据文件内容无效: {error}"))?;
+    with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
+    let archive = tauri::async_runtime::spawn_blocking(move || -> Result<models::TaskDataArchive, String> {
+        if !std::path::Path::new(&path).is_file() {
+            return Err("所选路径不是任务数据文件".into());
+        }
+        let raw = fs::read_to_string(&path).map_err(|error| format!("无法读取任务数据文件: {error}"))?;
+        use sha2::Digest;
+        if expected_digest.is_some_and(|digest| digest != format!("{:x}", sha2::Sha256::digest(raw.as_bytes()))) {
+            return Err("TASK_ARCHIVE_CHANGED".into());
+        }
+        task_io::parse_task_archive(&raw).map_err(|error| format!("任务数据文件内容无效: {error}"))
+    }).await.map_err(|error| error.to_string())??;
     let result = with_workspace_db(&state, &workspace_context, |db| {
         let current_user_id = current_session_user(db, Some(&current_user_id))?;
         db.import_task_archive(archive, &current_user_id)
@@ -3993,7 +4048,9 @@ async fn save_project_file(
             .await
             .map_err(|e| e.to_string())?;
     }
-    tokio::fs::write(&dest_path, &raw_bytes)
+    let stage = tempfile::NamedTempFile::new_in(dest_path.parent().ok_or("ATTACHMENT_PATH_UNAVAILABLE")?)
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(stage.path(), &raw_bytes)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -4023,8 +4080,23 @@ async fn save_project_file(
         http_url: None,
     };
 
-    with_workspace_db(&state, &workspace_context, |db| db.insert_project_file(&record, true))?;
+    with_workspace_db(&state, &workspace_context, |db| commit_project_upload(db, &record, stage, &dest_path))?;
     Ok(record)
+}
+
+fn commit_project_upload(
+    db: &Database,
+    record: &models::ProjectFileRecord,
+    stage: tempfile::NamedTempFile,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    db.require_project_read(&record.project_id, &record.uploaded_by)?;
+    stage.persist_noclobber(destination).map_err(|e| e.to_string())?;
+    if let Err(error) = db.insert_project_file(record, true) {
+        let _ = fs::remove_file(destination);
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn collect_files_recursive(
@@ -4124,9 +4196,9 @@ async fn upload_project_files_from_paths(
                     .await
                     .map_err(|e| format!("创建目录失败: {e}"))?;
             }
-            let mut output = tokio::fs::File::create(&dest)
-                .await
-                .map_err(|e| format!("写入文件失败: {e}"))?;
+            let stage = tempfile::NamedTempFile::new_in(dest.parent().ok_or("ATTACHMENT_PATH_UNAVAILABLE")?)
+                .map_err(|e| e.to_string())?;
+            let mut output = tokio::fs::File::from_std(stage.reopen().map_err(|e| e.to_string())?);
             let mut hasher = sha2::Sha256::new();
             let mut size_bytes = 0u64;
             let mut last_update = std::time::Instant::now();
@@ -4147,6 +4219,7 @@ async fn upload_project_files_from_paths(
                 }
             }
             output.flush().await.map_err(|e| format!("写入文件失败: {e}"))?;
+            drop(output);
             report(None);
             let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
             let record = models::ProjectFileRecord {
@@ -4166,15 +4239,12 @@ async fn upload_project_files_from_paths(
                 is_local: true,
                 http_url: None,
             };
-            with_workspace_db(&state, &workspace_context, |db| db.insert_project_file(&record, true))?;
+            with_workspace_db(&state, &workspace_context, |db| commit_project_upload(db, &record, stage, &dest))?;
             Ok(record)
         }.await;
         match result {
             Ok(record) => created_files.push(record),
-            Err(error) => {
-                let _ = tokio::fs::remove_file(&dest).await;
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         }
     }
 
@@ -4440,15 +4510,8 @@ async fn save_file_to_path(
 fn show_item_in_folder(path: String) -> Result<(), String> {
     let path = std::path::Path::new(&path);
     let directory = if path.is_dir() { Some(path) } else { path.parent() }
-        .filter(|directory| directory.is_absolute() && directory.is_dir())
         .ok_or("Directory unavailable")?;
-    #[cfg(target_os = "windows")]
-    let mut command = std::process::Command::new("explorer.exe");
-    #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
-    #[cfg(target_os = "linux")]
-    let mut command = std::process::Command::new("xdg-open");
-    command.arg(directory).spawn().map(|_| ()).map_err(|e| e.to_string())
+    file_location::open_directory(directory)
 }
 
 #[tauri::command]
@@ -5201,6 +5264,13 @@ pub fn run() {
             export_tasks,
             save_text_file,
             import_tasks,
+            inspect_task_import,
+            attachment_resources::scan_attachment_resources,
+            attachment_resources::begin_attachment_cache_restore,
+            attachment_resources::append_attachment_cache_restore,
+            attachment_resources::restore_attachment_resource,
+            attachment_resources::clean_attachment_resources,
+            attachment_resources::reveal_attachment_directory,
             task_io::import_task_batch,
             task_io::save_task_export,
             task_io::list_task_export_history,

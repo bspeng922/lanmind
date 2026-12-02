@@ -25,7 +25,7 @@ import {
   Globe,
   Info,
   Keyboard,
-  Loader2,
+  Paperclip,
   Palette,
   Puzzle,
   RotateCcw,
@@ -39,10 +39,9 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { tr, useLocale } from '../i18n';
-import { localizeMessage } from '../i18n/messages';
 import { featureForSetting } from '../modules/registry';
 import { useFeatures } from '../modules/state';
-import { ApiService } from '../services/api';
+import { ApiService, type AttachmentResource } from '../services/api';
 import type { LocalDirectory, Project, User, WeekStartDay, Workspace } from '../types';
 import { useAppIcon } from '../utils/appIcon';
 import { getStoredWeekStartDay, setStoredWeekStartDay } from '../utils/calendarGrid';
@@ -59,6 +58,7 @@ import { AgentSettingsPanel } from './ai/AgentSettingsPanel';
 import { AI, type Catalog } from './ai/aiClient';
 import { ModelProvidersPanel } from './ai/ModelProvidersPanel';
 import { ScheduleSettingsPanel } from './ai/ScheduleSettingsPanel';
+import { SettingsAttachmentResources } from './SettingsAttachmentResources';
 import { SettingsCleanupPanel } from './SettingsCleanupPanel';
 import { SettingsExportPanel } from './SettingsExportPanel';
 import { SettingsImportPanel } from './SettingsImportPanel';
@@ -88,6 +88,7 @@ export type SettingsTab =
   | 'about'
   | 'imports'
   | 'exports'
+  | 'attachments'
   | 'cleanup';
 
 interface SettingsModalProps {
@@ -97,6 +98,7 @@ interface SettingsModalProps {
   onSaveShortcuts: (newShortcuts: ShortcutItem[]) => Promise<void>;
   currentUserId: string;
   onTasksImported: () => Promise<void>;
+  onOpenAttachmentSource?: (source: NonNullable<AttachmentResource['source']>) => void;
   defaultTab?: SettingsTab;
   embedded?: boolean;
   workspace?: Workspace | null;
@@ -115,6 +117,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveShortcuts,
   currentUserId,
   onTasksImported,
+  onOpenAttachmentSource,
   defaultTab = 'basic',
   embedded = false,
   workspace = null,
@@ -162,8 +165,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const svc = useSettingsServices({
     isOpen,
     desktopAvailable,
-    currentUserId,
-    onTasksImported,
   });
 
   useEffect(() => {
@@ -365,6 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       items: [
         { id: 'imports', label: tr('settings:settingsModal.dataImports'), icon: Upload },
         { id: 'exports', label: tr('settings:settingsModal.dataExports'), icon: Download },
+        { id: 'attachments', label: tr('settings:settingsModal.attachmentResources'), icon: Paperclip },
         { id: 'cleanup', label: tr('settings:settingsModal.dataCleanup'), icon: Trash2 },
       ],
     },
@@ -400,6 +402,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'shortcuts': return tr('settings:settingsModal.keyboardShortcuts');
       case 'imports': return tr('settings:settingsModal.dataImports');
       case 'exports': return tr('settings:settingsModal.dataExports');
+      case 'attachments': return tr('settings:settingsModal.attachmentResources');
       case 'cleanup': return tr('settings:settingsModal.dataCleanup');
       case 'models':
       case 'llm': return tr('settings:settingsModal.modelProviders');
@@ -471,7 +474,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="font-bold text-main">{currentTheme.name}</span>
             {themePreference === 'system' && <span>{tr('settings:settingsModal.followSystem2')}</span>}
           </div>
-        ) : activeTab === 'imports' || activeTab === 'exports' || activeTab === 'cleanup' ? (
+        ) : activeTab === 'imports' || activeTab === 'exports' || activeTab === 'attachments' || activeTab === 'cleanup' ? (
           <div className="flex items-center gap-1.5 text-meta text-sub">
             <span className="h-2 w-2 rounded-full bg-accent" />
             <span>{tr('settings:settingsModal.localDataPrivacyNote')}</span>
@@ -594,37 +597,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         />
       )}
       {activeTab === 'about' && <SettingsAboutTab desktopAvailable={desktopAvailable} appVersion={svc.appVersion} />}
-      {desktopAvailable && (activeTab === 'imports' || activeTab === 'exports') && (
-        <div className="mb-5 space-y-2 rounded-xl border border-edge bg-surface p-4">
-          <button
-            type="button"
-            disabled={svc.dataOperation !== null}
-            onClick={() => void (activeTab === 'imports' ? svc.handleImportTasks() : svc.handleExportTasks())}
-            className="flex items-center gap-2 rounded-lg border border-edge px-3 py-2 text-xs font-semibold text-main hover:bg-hover disabled:opacity-50"
-          >
-            {svc.dataOperation === (activeTab === 'imports' ? 'import' : 'export') ? (
-              <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
-            ) : activeTab === 'imports' ? (
-              <Upload className="h-4 w-4" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            {activeTab === 'imports' ? tr('settings:settingsModal.importTasks2') : tr('settings:settingsModal.exportTasks2')}
-          </button>
-          <p className="text-xs text-sub">
-            {activeTab === 'imports' ? tr('settings:settingsModal.chooseALanmindTaskDataFile') : tr('settings:settingsModal.saveVisibleTasks')}
-          </p>
-          {svc.dataResult?.operation === (activeTab === 'imports' ? 'import' : 'export') && (
-            <div role={svc.dataResult.success ? 'status' : 'alert'} className={`flex flex-wrap items-center gap-2 text-xs ${svc.dataResult.success ? 'text-success' : 'text-danger'}`}>
-              <span>{localizeMessage(svc.dataResult.message)}</span>
-            </div>
-          )}
-        </div>
-      )}
-      {activeTab === 'imports' && <SettingsImportPanel key={workspace?.id} projects={projects || []} currentUserId={currentUserId} />}
+      {activeTab === 'imports' && <SettingsImportPanel key={`${workspace?.id}:${currentUserId}`} projects={projects} currentUserId={currentUserId} onTasksImported={onTasksImported} />}
       {activeTab === 'exports' && (
         <SettingsExportPanel key={workspace?.id} projects={projects || []} users={users || []} currentUserId={currentUserId} />
       )}
+      {activeTab === 'attachments' && <SettingsAttachmentResources key={`${workspace?.id}:${currentUserId}`} onOpenSource={onOpenAttachmentSource} />}
       {activeTab === 'cleanup' && <SettingsCleanupPanel currentUserId={currentUserId} onCleanupFinished={onTasksImported} />}
     </>
   );

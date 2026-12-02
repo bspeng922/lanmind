@@ -1,5 +1,53 @@
 /* Shared controls. Theme colours inherit from the closest data-theme boundary. */
 .record-history-dialog { height: min(720px, 85vh); }
+.file-operation-progress-bar {
+  --progress-radius: 999px;
+  --progress-fill: var(--info);
+  display: block;
+  inline-size: 100%;
+  block-size: .4375rem;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0 solid;
+  border-radius: var(--progress-radius);
+  overflow: hidden;
+  background-color: var(--bg-active);
+}
+.file-operation-progress-bar::-webkit-progress-bar {
+  background-color: transparent;
+}
+.file-operation-progress-bar::-webkit-progress-value {
+  border-radius: var(--progress-radius);
+  background-color: var(--progress-fill);
+  animation: var(--progress-motion, none);
+}
+.file-operation-progress-bar::-moz-progress-bar {
+  border-radius: var(--progress-radius);
+  background-color: var(--progress-fill);
+  animation: var(--progress-motion, none);
+}
+.file-operation-progress-bar:indeterminate {
+  /* A paused frame gives Blink's indeterminate fill a visible width. */
+  --progress-motion: file-operation-progress-slide 1s linear -.5s both paused;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .file-operation-progress-bar:indeterminate {
+    --progress-motion: file-operation-progress-slide 1.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes file-operation-progress-slide {
+  from, to { inline-size: 25%; margin-right: auto; }
+  from { transform: translateX(0); }
+  to { transform: translateX(300%); }
+}
+@media (forced-colors: active) {
+  .file-operation-progress-bar {
+    --progress-fill: Highlight;
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    background-color: Canvas;
+  }
+}
 .task-progress-track {
   display: inline-block; width: 64px; height: 7px; overflow: hidden; border-radius: 999px;
   background: color-mix(in srgb, var(--text-sub) 24%, var(--bg-surface));

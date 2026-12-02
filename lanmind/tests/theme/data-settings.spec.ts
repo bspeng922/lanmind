@@ -1,0 +1,218 @@
+import { expect, test } from '@playwright/test';
+
+test('data settings import work items, restore and export archives, and locate attachment directories', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    const context = { workspaceId: 'test-workspace', userId: 'local-user@desktop', revision: 1 };
+    const dialogPaths = ['C:/data/tasks.csv', 'C:/data/backup.json', 'C:/data/document.pdf'];
+    let entries = [{
+      id: 'wiki:unused.png', name: 'unused.png', status: 'unreferenced', source: null,
+      storageName: null, sizeBytes: 12, fingerprint: '12:old', wiki: true, restorable: false,
+    }, {
+      id: 'project:demo:pf-abc', name: 'document.pdf', status: 'missing', source: null,
+      storageName: 'pf-abc', sizeBytes: 24, fingerprint: null, wiki: false, restorable: true,
+    }];
+    Object.assign(window, {
+      isTauri: true,
+      dataSettingsCalls: calls,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(command: string, args: Record<string, unknown> = {}) {
+          calls.push({ command, args });
+          switch (command) {
+            case 'get_workspace_context': return context;
+            case 'get_locale_settings': return { preference: 'en-US', locale: 'en-US' };
+            case 'plugin:dialog|open': return dialogPaths.shift();
+            case 'plugin:dialog|save': return 'C:/exports/tasks.json';
+            case 'plugin:dialog|message': return 'Move to trash';
+            case 'inspect_task_import': return String(args.path).endsWith('.csv')
+              ? { format: 'CSV', text: 'title,priority\nExample work item,P2' }
+              : { format: 'ARCHIVE', taskCount: 4, digest: 'preview-digest' };
+            case 'import_task_batch': return { createdCount: 1 };
+            case 'import_tasks': return { importedCount: 4, restoredCount: 0, skippedCount: 0, convertedCount: 0 };
+            case 'export_tasks': return { exportedCount: 1, path: 'C:/exports/tasks.json', historySaved: true };
+            case 'scan_attachment_resources': return { directory: 'C:/storage', entries };
+            case 'restore_attachment_resource':
+              entries = entries.filter(entry => entry.id !== args.id);
+              return null;
+            case 'clean_attachment_resources':
+              entries = [];
+              return { removed: 1, skipped: 0, failed: 0 };
+            case 'list_task_export_history': return [];
+            default: return null;
+          }
+        },
+      },
+    });
+  });
+
+  await page.goto('/tests/theme/index.html?view=settings&locale=en-US');
+  await page.getByRole('button', { name: 'Import Data', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose file', exact: true }).click();
+  await expect(page.getByText('Read 1 CSV rows')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Import to', exact: true })).toContainText('Personal tasks');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Successfully imported 1 work items' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'tasks.csv' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose file', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Change file', exact: true })).toBeVisible();
+  await expect(page.getByText('Restore 4 archived work items to the current workspace.')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore task archive', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Imported 4 tasks' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Export Data', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Export scope' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'CSV', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Priority', exact: true })).toHaveCount(0);
+  await page.getByRole('radio', { name: 'LanMind task archive (JSON)', exact: true }).check();
+  const attachments = page.getByRole('checkbox', { name: 'Include work item attachments' });
+  await expect(attachments).toBeChecked();
+  await attachments.press('Space');
+  await expect(attachments).not.toBeChecked();
+  const filters = page.getByRole('button', { name: /^Filters/ });
+  await filters.click();
+  await page.getByRole('button', { name: 'Priority', exact: true }).click();
+  await page.getByRole('option', { name: 'P2 High', exact: true }).click();
+  await expect(filters).toHaveText('Filters (1 active)');
+  await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Attachment resources', exact: true }).click();
+  await page.getByRole('button', { name: 'Open resources folder', exact: true }).click();
+  const missing = page.getByRole('listitem').filter({ hasText: 'document.pdf' });
+  await missing.getByRole('button', { name: 'Open containing folder', exact: true }).click();
+  await missing.getByRole('button', { name: 'Restore from file', exact: true }).click();
+  await expect(page.getByText('Restored document.pdf.')).toBeVisible();
+  const orphan = page.getByRole('checkbox', { name: 'unused.png', exact: true });
+  await expect(orphan).toBeEnabled();
+  await orphan.press('Space');
+  await page.getByRole('button', { name: 'Clean selected (1)', exact: true }).click();
+  await expect(page.getByText('No attachments need attention in this workspace.')).toBeVisible();
+
+  const calls = await page.evaluate(() => (window as Window & {
+    dataSettingsCalls?: { command: string; args: unknown }[];
+  }).dataSettingsCalls ?? []);
+  expect(calls).toEqual(expect.arrayContaining([
+    expect.objectContaining({ command: 'import_tasks', args: expect.objectContaining({ expectedDigest: 'preview-digest' }) }),
+    expect.objectContaining({ command: 'import_task_batch', args: expect.objectContaining({ format: 'CSV', projectId: null }) }),
+    expect.objectContaining({ command: 'export_tasks', args: expect.objectContaining({ includeAttachments: false, filter: { scope: { kind: 'all' }, priority: 'P2' } }) }),
+    expect.objectContaining({ command: 'show_item_in_folder', args: expect.objectContaining({ path: 'C:/storage' }) }),
+    expect.objectContaining({ command: 'reveal_attachment_directory', args: expect.objectContaining({ id: 'project:demo:pf-abc' }) }),
+    expect.objectContaining({ command: 'restore_attachment_resource', args: expect.objectContaining({
+      id: 'project:demo:pf-abc', replacement: { kind: 'file', path: 'C:/data/document.pdf' },
+    }) }),
+    expect.objectContaining({ command: 'clean_attachment_resources', args: expect.objectContaining({
+      selection: [{ id: 'wiki:unused.png', fingerprint: '12:old' }],
+    }) }),
+  ]));
+});
+
+test('attachment resources restore a cache over 100 MiB in chunks and can retry after an interrupted transfer', async ({ page }) => {
+  const bytes = 100 * 1024 * 1024 + 1;
+  const displayName = 'quarterly#100%.bin';
+  const storedName = `asset_2b478b78-8132-41b4-b310-10833d385f71_${displayName}`;
+  await page.addInitScript((name) => {
+    const context = { workspaceId: 'test-workspace', userId: 'local-user@desktop', revision: 1 };
+    const entry = {
+      id: `wiki:${name}`, name, status: 'missing', source: null,
+      storageName: null, sizeBytes: null, fingerprint: null, wiki: true, restorable: true,
+    };
+    const transfer = { rid: 0, size: 0, offset: 0, maxChunk: 0, closed: [] as number[], restored: false, pickerTitle: '' };
+    let resume = () => {};
+    const paused = new Promise<void>(resolve => { resume = resolve; });
+    Object.assign(window, {
+      isTauri: true,
+      attachmentTransfer: transfer,
+      resumeAttachmentTransfer: resume,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(command: string, args: Record<string, unknown> = {}) {
+          switch (command) {
+            case 'get_workspace_context': return context;
+            case 'get_locale_settings': return { preference: 'en-US', locale: 'en-US' };
+            case 'scan_attachment_resources': return { directory: 'C:/storage', entries: transfer.restored ? [] : [entry] };
+            case 'plugin:dialog|open':
+              transfer.pickerTitle = (args.options as { title: string }).title;
+              return null;
+            case 'begin_attachment_cache_restore':
+              transfer.size = Number(args.sizeBytes);
+              transfer.offset = 0;
+              return ++transfer.rid;
+            case 'append_attachment_cache_restore': {
+              if (args.rid !== transfer.rid || args.offset !== transfer.offset) throw new Error('Unexpected chunk offset');
+              if (transfer.rid === 1 && transfer.offset > 0) throw 'ATTACHMENT_CACHE_UNAVAILABLE';
+              if (transfer.offset === 51 * 1024 * 1024) await paused;
+              const chunkSize = atob(String(args.base64)).length;
+              transfer.maxChunk = Math.max(transfer.maxChunk, chunkSize);
+              transfer.offset += chunkSize;
+              return null;
+            }
+            case 'plugin:resources|close':
+              transfer.closed.push(Number(args.rid));
+              return null;
+            case 'restore_attachment_resource': {
+              const replacement = args.replacement as { kind: string; rid: number };
+              if (args.id !== entry.id || replacement.kind !== 'cache' || replacement.rid !== transfer.rid || transfer.size !== transfer.offset) {
+                throw new Error('Unexpected or incomplete cache restore');
+              }
+              transfer.restored = true;
+              return null;
+            }
+            default: return null;
+          }
+        },
+      },
+    });
+  }, storedName);
+  await page.goto('/tests/theme/index.html?view=settings&locale=en-US');
+  await page.evaluate(async ({ size, name }) => {
+    const modulePath = '/src/utils/workspaceContext.ts';
+    const { scopedStorageKey } = await import(modulePath);
+    const scope = scopedStorageKey('wiki-assets', { workspaceId: 'test-workspace', userId: 'local-user@desktop', revision: 1 });
+    const path = `assets/${name}`;
+    const chunk = new Blob([new Uint8Array(1024 * 1024)]);
+    const blob = new Blob([...Array<Blob>(100).fill(chunk), Uint8Array.of(255)]);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('lanmind_wiki_assets_v1', 3);
+      request.onupgradeneeded = () => request.result.createObjectStore('scoped-assets', { keyPath: 'key' }).createIndex('scope', 'scope');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('scoped-assets', 'readwrite');
+      transaction.objectStore('scoped-assets').put({ key: JSON.stringify([scope, path]), scope, path, blob, sizeBytes: size });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+  }, { size: bytes, name: storedName });
+
+  await page.getByRole('button', { name: 'Attachment resources', exact: true }).click();
+  await expect(page.getByText(displayName, { exact: true })).toBeVisible();
+  await expect(page.getByTitle(storedName, { exact: true })).toHaveText(`On disk as ${storedName}`);
+  await page.getByRole('button', { name: 'Restore from file', exact: true }).click();
+  const restore = page.getByRole('button', { name: 'Restore from cache', exact: true });
+  await restore.click();
+  await expect(page.getByRole('alert')).toHaveText('Could not read the complete attachment from the local cache. Restore from the original file.');
+  await restore.click();
+  const progress = page.getByRole('progressbar', { name: 'Restoring attachment…' });
+  await expect(progress).toHaveAttribute('value', '50');
+  await expect(progress).toHaveAccessibleDescription(displayName);
+  await expect(page.getByText('50%', { exact: true })).toBeVisible();
+  await expect(page.getByText('51.0 MB / 100.0 MB', { exact: true })).toBeVisible();
+  await page.evaluate(() => (window as Window & { resumeAttachmentTransfer?: () => void }).resumeAttachmentTransfer?.());
+  await expect(page.getByRole('status').filter({ hasText: `Restored ${displayName}.` })).toBeVisible();
+  await expect(restore).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { attachmentTransfer?: unknown }).attachmentTransfer)).toEqual({
+    rid: 2, size: bytes, offset: bytes, maxChunk: 1024 * 1024, closed: [1], restored: true,
+    pickerTitle: `Choose a file to restore ${displayName}`,
+  });
+});

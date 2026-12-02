@@ -155,6 +155,18 @@ mod tests {
             "中文 (1).png"
         ));
     }
+
+    #[test]
+    fn uploading_does_not_remove_an_existing_unregistered_file() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let scope = db.workspace_context().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(Database::asset_storage_rel(&scope.workspace_id, "restored.png"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"restored").unwrap();
+        assert!(db.store_wiki_asset(directory.path(), "restored.png", b"replacement", &scope.user_id).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"restored");
+    }
 }
 
 impl Database {
@@ -254,7 +266,7 @@ impl Database {
         Ok(pages)
     }
 
-    fn asset_storage_rel(ws: &str, name: &str) -> String {
+    pub(crate) fn asset_storage_rel(ws: &str, name: &str) -> String {
         let safe_ws: String = ws
             .chars()
             .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
@@ -307,25 +319,15 @@ impl Database {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         use std::io::Write;
-        let result = (|| {
-            let mut dest = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-                .map_err(|e| e.to_string())?;
-            dest.write_all(bytes).map_err(|e| e.to_string())?;
-            self.conn
-                .execute(
-                    "INSERT INTO wiki_assets VALUES(?,?,?,?)",
-                    params![ws, name, rel, user],
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(format!("assets/{name}"))
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(path);
+        let parent = path.parent().ok_or("Invalid asset path")?;
+        let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+        temporary.write_all(bytes).map_err(|e| e.to_string())?;
+        temporary.persist_noclobber(&path).map_err(|e| e.to_string())?;
+        if let Err(error) = self.conn.execute("INSERT INTO wiki_assets VALUES(?,?,?,?)", params![ws, name, rel, user]) {
+            let _ = std::fs::remove_file(&path);
+            return Err(error.to_string());
         }
-        result
+        Ok(format!("assets/{name}"))
     }
 
     pub(crate) fn wiki_asset_path(

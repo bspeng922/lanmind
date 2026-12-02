@@ -16,7 +16,7 @@ export interface MigrationLog {
   id: string;
   projectName: string;
   fileName: string;
-  format: 'CSV' | 'JSON';
+  format: 'CSV' | 'JSON' | 'ARCHIVE';
   status: 'Finished' | 'Failed';
   summary: string;
   importedCount: number;

@@ -1,4 +1,5 @@
 use crate::db::Database;
+use crate::models::{Task, TaskDataArchive};
 use crate::workspace_scope::WorkspaceContext;
 use crate::AppState;
 use chrono::Utc;
@@ -17,6 +18,7 @@ const EXPORT_HISTORY_LIMIT: usize = 50;
 pub(crate) enum TaskFileFormat {
     Csv,
     Json,
+    Archive,
 }
 
 #[derive(Debug, Serialize)]
@@ -46,6 +48,74 @@ pub(crate) enum ExportScope {
     All,
     Personal,
     Project { id: String },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArchiveExportFilter {
+    pub scope: ExportScope,
+    assignee_id: Option<String>,
+    priority: Option<String>,
+    completed: Option<bool>,
+}
+
+impl ArchiveExportFilter {
+    pub(crate) fn matches(&self, task: &Task) -> bool {
+        let in_scope = match &self.scope {
+            ExportScope::All => true,
+            ExportScope::Personal => task.project_id.is_none(),
+            ExportScope::Project { id } => task.project_id.as_ref() == Some(id),
+        };
+        in_scope
+            && self
+                .assignee_id
+                .as_ref()
+                .is_none_or(|id| &task.assignee_id == id)
+            && self
+                .priority
+                .as_ref()
+                .is_none_or(|priority| &task.priority == priority)
+            && self.completed.is_none_or(|completed| {
+                completed
+                    == (task.status == "completed"
+                        || task.state_group.as_deref() == Some("completed"))
+            })
+    }
+}
+
+pub(crate) fn parse_task_archive(text: &str) -> Result<TaskDataArchive, serde_json::Error> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
+}
+
+pub(crate) fn inspect_task_import_file(path: &std::path::Path) -> Result<Value, String> {
+    if !path.is_file() {
+        return Err("请选择任务数据文件".into());
+    }
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"))
+    {
+        return Ok(json!({ "format": "CSV", "text": text }));
+    }
+    let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| error.to_string())?;
+    if ["format", "archiveFormat"]
+        .iter()
+        .any(|key| value[*key].as_str() == Some("lanmind-task-export"))
+    {
+        let archive: TaskDataArchive =
+            serde_json::from_value(value).map_err(|error| error.to_string())?;
+        if archive.version != 1 {
+            return Err("不支持的任务数据文件格式或版本".into());
+        }
+        let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
+        return Ok(
+            json!({ "format": "ARCHIVE", "taskCount": archive.tasks.len(), "digest": digest }),
+        );
+    }
+    Ok(json!({ "format": "JSON", "text": text }))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -270,6 +340,26 @@ pub(crate) fn save_task_export(
         Ok((exported_by, project_name))
     })?;
     crate::save_text_file(path, content)?;
+    Ok(record_task_export(
+        &state,
+        &workspace_context,
+        exported_by,
+        scope,
+        project_name,
+        task_count,
+        format,
+    ))
+}
+
+pub(crate) fn record_task_export(
+    state: &State<'_, AppState>,
+    context: &WorkspaceContext,
+    exported_by: String,
+    scope: ExportScope,
+    project_name: Option<String>,
+    task_count: usize,
+    format: TaskFileFormat,
+) -> Option<Vec<TaskExportHistoryEntry>> {
     let entry = TaskExportHistoryEntry {
         id: Uuid::new_v4(),
         exported_by,
@@ -279,10 +369,7 @@ pub(crate) fn save_task_export(
         task_count,
         format,
     };
-    Ok(crate::with_workspace_db(&state, &workspace_context, |db| {
-        db.record_task_export(&workspace_context, entry)
-    })
-    .ok())
+    crate::with_workspace_db(state, context, |db| db.record_task_export(context, entry)).ok()
 }
 
 #[cfg(test)]
@@ -292,6 +379,34 @@ mod tests {
 
     fn row(title: &str) -> Value {
         json!({"title": title, "description": "batch task", "priority": "P3", "status": "todo"})
+    }
+
+    #[test]
+    fn import_preview_detects_both_archive_markers_with_optional_bom() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("archive.json");
+        for key in ["format", "archiveFormat"] {
+            let mut archive = json!({ "version": 1, "tasks": [], "exportedAt": "2026-01-01T00:00:00Z", "exportedBy": "user" });
+            archive[key] = json!("lanmind-task-export");
+            let text = format!("\u{feff}{archive}");
+            std::fs::write(&path, &text).unwrap();
+            let preview = inspect_task_import_file(&path).unwrap();
+            assert_eq!(preview["format"], "ARCHIVE");
+            assert_eq!(preview["taskCount"], 0);
+            assert_eq!(
+                preview["digest"],
+                format!("{:x}", Sha256::digest(text.as_bytes()))
+            );
+            assert_eq!(
+                parse_task_archive(&text).unwrap().archive_format,
+                "lanmind-task-export"
+            );
+        }
+        std::fs::write(&path, r#"{"version":"2.0","tasks":[]}"#).unwrap();
+        assert_eq!(inspect_task_import_file(&path).unwrap()["format"], "JSON");
+        let csv = dir.path().join("tasks.CSV");
+        std::fs::write(&csv, "Title\nExample").unwrap();
+        assert_eq!(inspect_task_import_file(&csv).unwrap()["format"], "CSV");
     }
 
     #[test]

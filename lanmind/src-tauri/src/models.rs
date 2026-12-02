@@ -400,7 +400,7 @@ pub struct SyncLogPage {
 pub struct TaskDataArchive {
     #[serde(default)]
     pub workspace_id: Option<String>,
-    #[serde(rename = "format")]
+    #[serde(rename = "format", alias = "archiveFormat")]
     pub archive_format: String,
     pub version: u32,
     pub exported_at: String,
@@ -413,6 +413,7 @@ pub struct TaskDataArchive {
 pub struct TaskExportResult {
     pub exported_count: usize,
     pub path: String,
+    pub history_saved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

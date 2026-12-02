@@ -82,6 +82,28 @@ async function put(record: StoredAssetRecord): Promise<void> {
         tx.onabort = () => reject(tx.error);
     });
 }
+
+export async function listCachedWikiAssetPaths(): Promise<Set<string>> {
+    const scope = scopeKey();
+    const db = await getDb();
+    return new Promise((resolve, reject) => {
+        const req = db.transaction(STORE).objectStore(STORE).index('scope').getAllKeys(scope);
+        req.onsuccess = () => {
+            try {
+                resolve(new Set(req.result.map(key => JSON.parse(String(key))[1])));
+            } catch (error) {
+                reject(error);
+            }
+        };
+        req.onerror = () => reject(req.error);
+    });
+}
+
+export async function readCachedWikiAsset(path: string): Promise<Blob | null> {
+    const scope = scopeKey();
+    const record = await load(path, scope);
+    return scope === scopeKey() && record?.blob instanceof Blob ? record.blob : null;
+}
 async function load(path: string, scope = scopeKey()): Promise<StoredAssetRecord | null> {
     if (publicView())
         return null;
@@ -97,6 +119,7 @@ async function load(path: string, scope = scopeKey()): Promise<StoredAssetRecord
     }
     // Legacy records are quarantined. Claim only references in the original user's
     // scoped pages/history, never by filename alone or from a public share.
+    if (scope !== scopeKey()) return null;
     const context = getWorkspaceContext();
     if (context && context.workspaceId === context.originalWorkspaceId && context?.userId === context?.originalUserId && db.objectStoreNames.contains('assets')) {
         const prefix = scopedStorageKey('', context);

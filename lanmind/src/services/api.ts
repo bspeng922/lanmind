@@ -5,8 +5,9 @@ import { tr } from "../i18n/core";
  *
  * Desktop commands use Tauri IPC. Network task pages use the Rust HTTP API.
  */
-import { Channel, invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, Resource, invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
 import type { ReportFileProgress, FileProgress } from '../hooks/useFileProgress';
+import { blobToDataUrl } from '../utils/fileTransfer';
 import { localizedError } from '../i18n/messages';
 import { currentLocale } from '../i18n/core';
 import type { LocaleState } from '../i18n/preferences';
@@ -112,6 +113,7 @@ export interface AppLockStatus {
 export interface TaskExportResult {
   exportedCount: number;
   path: string;
+  historySaved: boolean;
 }
 
 export interface TaskImportResult {
@@ -122,7 +124,22 @@ export interface TaskImportResult {
 }
 
 export type TaskFileFormat = 'CSV' | 'JSON';
+export interface AttachmentResource {
+  id: string;
+  name: string;
+  status: 'missing' | 'remote' | 'unreferenced';
+  source: { kind: 'wiki' | 'project'; id: string; title: string } | null;
+  storageName: string | null;
+  sizeBytes: number | null;
+  fingerprint: string | null;
+  wiki: boolean;
+  restorable: boolean;
+}
+
+type AttachmentReplacement = { kind: 'file'; path: string } | { kind: 'cache'; rid: number };
+const ATTACHMENT_CACHE_CHUNK_BYTES = 1024 * 1024;
 export type TaskExportScope = { kind: 'all' | 'personal' } | { kind: 'project'; id: string };
+type ArchiveExportFilter = { scope: TaskExportScope; assigneeId?: string; priority?: string; completed?: boolean };
 export interface TaskExportHistoryEntry {
   id: string;
   exportedBy: string;
@@ -130,7 +147,7 @@ export interface TaskExportHistoryEntry {
   scope: TaskExportScope;
   projectName: string | null;
   taskCount: number;
-  format: TaskFileFormat;
+  format: TaskFileFormat | 'ARCHIVE';
 }
 
 const desktop = () => isTauri();
@@ -404,9 +421,61 @@ export class ApiService {
     return res.json();
   }
 
-  static async exportTasks(path: string, currentUserId: string): Promise<TaskExportResult> {
+  static async exportTasks(path: string, currentUserId: string, includeAttachments = true, filter?: ArchiveExportFilter, legacyAttachments?: Record<string, import('../types').TaskAttachment[]>): Promise<TaskExportResult> {
     if (!desktop()) throw localizedError(tr("common:api.taskExportIsOnlyAvailableInThe"));
-    return invoke('export_tasks', { path, currentUserId });
+    return invoke('export_tasks', { path, currentUserId, includeAttachments, filter, legacyAttachments });
+  }
+
+  static async inspectTaskImport(path: string): Promise<
+    { format: 'CSV' | 'JSON'; text: string } | { format: 'ARCHIVE'; taskCount: number; digest: string }
+  > {
+    return invoke('inspect_task_import', { path });
+  }
+
+  static scanAttachmentResources(workspaceContext: WorkspaceContext, protectedTexts: string[]) {
+    return tauriInvoke<{ directory: string; entries: AttachmentResource[] }>('scan_attachment_resources', { workspaceContext, protectedTexts });
+  }
+
+  static restoreAttachmentResource(workspaceContext: WorkspaceContext, id: string, replacement: AttachmentReplacement) {
+    return tauriInvoke<void>('restore_attachment_resource', { workspaceContext, id, replacement });
+  }
+
+  static async restoreAttachmentResourceFromCache(
+    workspaceContext: WorkspaceContext,
+    id: string,
+    blob: Blob,
+    report: (loaded: number, total: number) => void,
+  ) {
+    const sizeBytes = blob.size;
+    const rid = await tauriInvoke<number>('begin_attachment_cache_restore', { workspaceContext, id, sizeBytes });
+    let restored = false;
+    try {
+      report(0, sizeBytes);
+      for (let offset = 0; offset < sizeBytes;) {
+        const end = Math.min(offset + ATTACHMENT_CACHE_CHUNK_BYTES, sizeBytes);
+        const dataUrl = await blobToDataUrl(blob.slice(offset, end)).catch(() => {
+          throw new Error('ATTACHMENT_CACHE_UNAVAILABLE');
+        });
+        if (!sameWorkspace(workspaceContext)) return;
+        const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+        await tauriInvoke<void>('append_attachment_cache_restore', { rid, offset, base64 });
+        report(end, sizeBytes);
+        offset = end;
+      }
+      if (!sameWorkspace(workspaceContext)) return;
+      await this.restoreAttachmentResource(workspaceContext, id, { kind: 'cache', rid });
+      restored = true;
+    } finally {
+      if (!restored) await new Resource(rid).close().catch(() => {});
+    }
+  }
+
+  static revealAttachmentDirectory(workspaceContext: WorkspaceContext, id: string) {
+    return tauriInvoke<void>('reveal_attachment_directory', { workspaceContext, id });
+  }
+
+  static cleanAttachmentResources(workspaceContext: WorkspaceContext, protectedTexts: string[], selection: { id: string; fingerprint: string }[]) {
+    return tauriInvoke<{ removed: number; skipped: number; failed: number }>('clean_attachment_resources', { workspaceContext, protectedTexts, selection });
   }
 
   static async saveTextFile(path: string, content: string): Promise<void> {
@@ -414,9 +483,9 @@ export class ApiService {
     return invoke('save_text_file', { path, content });
   }
 
-  static async importTasks(path: string, currentUserId: string): Promise<TaskImportResult> {
+  static async importTasks(path: string, currentUserId: string, expectedDigest?: string): Promise<TaskImportResult> {
     if (!desktop()) throw localizedError(tr("common:api.taskImportIsOnlyAvailableInThe"));
-    return invoke('import_tasks', { path, currentUserId });
+    return invoke('import_tasks', { path, currentUserId, expectedDigest });
   }
 
   static importTaskBatch(workspaceContext: WorkspaceContext, requestId: string, projectId: string | null, format: TaskFileFormat, rows: unknown[]) {

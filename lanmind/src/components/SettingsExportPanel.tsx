@@ -1,42 +1,52 @@
-import { getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
-/**
- * SettingsExportPanel — Dedicated System Settings Export Panel.
- *
- * CALLING SPEC:
- *   <SettingsExportPanel
- *     projects={Project[]}
- *     users={User[]}
- *     currentUserId: string
- *     currentUser: User | null
- *   />
- *
- * Provides:
- * - Project scope dropdown ('All projects' or specific project)
- * - Format selector ('CSV' / 'JSON')
- * - Filter chips (Assignee, Priority, State) with 'Clear all'
- * - Export trigger generating CSV / JSON file download
- * - Recent export metadata stored in the desktop database
- */
-
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Download,
   RotateCcw,
   Filter,
-  FileSpreadsheet,
-  FileCode,
   AlertCircle,
   X,
   Loader2,
-  Calendar,
 } from 'lucide-react';
-import { Project, User, Priority, Task } from '../types';
+import type { Project, User, Task, TaskAttachment } from '../types';
 import { ApiService, type TaskExportHistoryEntry, type TaskExportScope } from '../services/api';
 import { localizedError, tr, useLocale } from '../i18n';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { beginExportNotice } from '../utils/toast';
+import { ThemeCheckbox } from './ThemeCheckbox';
+import { getWorkspaceContext, sameWorkspace, scopedStorageKey, type WorkspaceContext } from '../utils/workspaceContext';
+
+const exportFormats = ['CSV', 'JSON', 'ARCHIVE'] as const;
+type ExportFormat = typeof exportFormats[number];
+const formatLabel = (format: ExportFormat) => tr(`settings:exportSettings.${{
+  CSV: 'formatCsv', JSON: 'formatJson', ARCHIVE: 'formatArchive',
+}[format]}`);
+const formatDescription = {
+  CSV: 'settings:exportSettings.csvDescription',
+  JSON: 'settings:exportSettings.jsonDescription',
+  ARCHIVE: 'settings:exportSettings.archiveDescription',
+} as const;
+
+function readLegacyAttachments(scope: WorkspaceContext): Record<string, TaskAttachment[]> {
+  const prefix = scopedStorageKey('lanmind_task_attachments:', scope);
+  const entries: [string, TaskAttachment[]][] = [];
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue;
+      try {
+        const files: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(files)) continue;
+        const attachments = files.filter((file): file is TaskAttachment => file && typeof file.id === 'string'
+          && typeof file.name === 'string' && typeof file.type === 'string' && typeof file.addedAt === 'string'
+          && Number.isSafeInteger(file.size) && file.size >= 0 && (file.dataUrl == null || typeof file.dataUrl === 'string'));
+        if (attachments.length) entries.push([key.slice(prefix.length), attachments]);
+      } catch { /* Ignore malformed legacy caches. */ }
+    }
+  } catch { /* Persisted attachments are still available from the database. */ }
+  return Object.fromEntries(entries);
+}
 
 interface SettingsExportPanelProps {
   projects: Project[];
@@ -50,14 +60,18 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
   currentUserId,
 }) => {
   const { locale } = useLocale();
+  const headingId = useId();
+  const filterFieldsId = useId();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
-  const [selectedFormat, setSelectedFormat] = useState<'CSV' | 'JSON'>('CSV');
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('CSV');
+  const [includeAttachments, setIncludeAttachments] = useState(true);
 
   // Filters
   const [filterAssignee, setFilterAssignee] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [filterState, setFilterState] = useState<string>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [isExporting, setIsExporting] = useState(false);
   const exporting = useRef(false);
@@ -93,29 +107,20 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
     setFilterState('all');
   };
 
-  const hasActiveFilters =
-    filterAssignee !== 'all' || filterPriority !== 'all' || filterState !== 'all';
+  const activeFilterCount = [filterAssignee, filterPriority, filterState].filter(value => value !== 'all').length;
 
   // Dropdown options
   const projectOptions: ThemeSelectOption[] = useMemo(
     () => [
-      { value: 'all', label: tr('settings:exportSettings.allProjects') },
-      { value: 'personal', label: tr('settings:exportSettings.personalTasks') || '👤 个人任务 (无所属项目)', tone: 'amber' as const },
+      { value: 'all', label: tr('settings:exportSettings.allWorkItems') },
+      { value: 'personal', label: tr('settings:exportSettings.personalTasks'), tone: 'amber' as const },
       ...projects.map((p) => ({
         value: p.id,
-        label: `💼 ${p.name} (${p.identifier || 'PRJ'})`,
+        label: p.identifier ? `${p.name} (${p.identifier})` : p.name,
         tone: 'blue' as const,
       })),
     ],
-    [projects]
-  );
-
-  const formatOptions: ThemeSelectOption[] = useMemo(
-    () => [
-      { value: 'CSV', label: tr('settings:exportSettings.formatCsv') },
-      { value: 'JSON', label: tr('settings:exportSettings.formatJson') },
-    ],
-    []
+    [projects, locale]
   );
 
   const assigneeOptions: ThemeSelectOption[] = useMemo(
@@ -126,7 +131,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         label: u.nickname || u.username,
       })),
     ],
-    [users]
+    [users, locale]
   );
 
   const priorityOptions: ThemeSelectOption[] = useMemo(
@@ -137,7 +142,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
       { value: 'P3', label: tr('settings:exportSettings.priorityMedium') },
       { value: 'P4', label: tr('settings:exportSettings.priorityLow') },
     ],
-    []
+    [locale]
   );
 
   const stateOptions: ThemeSelectOption[] = useMemo(
@@ -146,7 +151,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
       { value: 'uncompleted', label: tr('settings:exportSettings.stateUncompleted') },
       { value: 'completed', label: tr('settings:exportSettings.stateCompleted') },
     ],
-    []
+    [locale]
   );
 
   const handleExport = async () => {
@@ -162,6 +167,29 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
     const notifyExport = beginExportNotice();
 
     try {
+      const scope: TaskExportScope = selectedProjectId === 'all' || selectedProjectId === 'personal'
+        ? { kind: selectedProjectId }
+        : { kind: 'project', id: selectedProjectId };
+      const legacyAttachments = includeAttachments && selectedFormat !== 'CSV' ? readLegacyAttachments(workspace) : {};
+      if (selectedFormat === 'ARCHIVE') {
+        const path = await save({
+          title: tr('settings:exportSettings.title'),
+          defaultPath: `lanmind_tasks_${new Date().toISOString().slice(0, 10)}.json`,
+          filters: [{ name: formatLabel('ARCHIVE'), extensions: ['json'] }],
+        });
+        if (!path || !sameWorkspace(workspace)) return;
+        const result = await ApiService.exportTasks(path, currentUserId, includeAttachments, {
+          scope,
+          assigneeId: filterAssignee === 'all' ? undefined : filterAssignee,
+          priority: filterPriority === 'all' ? undefined : filterPriority,
+          completed: filterState === 'all' ? undefined : filterState === 'completed',
+        }, legacyAttachments);
+        if (!sameWorkspace(workspace)) return;
+        if (result.historySaved) void loadHistory();
+        else setHistoryWarning(tr('settings:exportSettings.historyWriteFailed'));
+        notifyExport(result.path, tr('settings:exportSettings.exportSuccess', { count: result.exportedCount, format: formatLabel('ARCHIVE') }));
+        return;
+      }
       const allTasks: Task[] = await ApiService.getTasks(currentUserId);
       if (!sameWorkspace(workspace)) return;
 
@@ -184,9 +212,9 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
 
       const projectName =
         selectedProjectId === 'all'
-          ? tr('settings:exportSettings.allProjects')
+          ? tr('settings:exportSettings.allWorkItems')
           : selectedProjectId === 'personal'
-            ? tr('settings:exportSettings.personalTasks') || '个人任务'
+            ? tr('settings:exportSettings.personalTasks')
             : projects.find((p) => p.id === selectedProjectId)?.name || 'Project';
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -212,7 +240,10 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
             version: '2.0',
             exportedAt: new Date().toISOString(),
             projectName,
-            tasks: matchingTasks,
+            tasks: matchingTasks.map(task => ({
+              ...task,
+              attachments: includeAttachments ? (task.attachments?.length ? task.attachments : legacyAttachments[task.id] ?? []) : [],
+            })),
           },
           null,
           2
@@ -225,9 +256,6 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         filters: [{ name: selectedFormat, extensions: [extension] }],
       });
       if (!path || !sameWorkspace(workspace)) return;
-      const scope: TaskExportScope = selectedProjectId === 'all' || selectedProjectId === 'personal'
-        ? { kind: selectedProjectId }
-        : { kind: 'project', id: selectedProjectId };
       const history = await ApiService.saveTaskExport(workspace, path, fileContent, scope, selectedFormat, matchingTasks.length);
       if (!sameWorkspace(workspace)) return;
       historyRequest.current++;
@@ -247,11 +275,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
 
   return (
     <div className="space-y-7 w-full animate-in fade-in duration-200">
-      {/* Header */}
-      <div>
-        <h2 className="text-lg font-bold text-main">{tr('settings:exportSettings.title')}</h2>
-        <p className="text-xs text-sub mt-1">{tr('settings:exportSettings.description')}</p>
-      </div>
+      <h2 id={headingId} className="text-lg font-bold text-main">{tr('settings:exportSettings.title')}</h2>
 
       {exportError && (
         <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
@@ -260,108 +284,85 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         </div>
       )}
 
-      {/* Export Configuration Form Card */}
-      <div className="rounded-2xl border border-edge bg-surface p-6 shadow-soft space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Exporting Project Dropdown */}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-sub">
-              {tr('settings:exportSettings.exportingProject')}
-            </label>
-            <ThemeSelect
-              portal
-              ariaLabel={tr('settings:exportSettings.exportingProject')}
-              value={selectedProjectId}
-              options={projectOptions}
-              onChange={(val) => setSelectedProjectId(val)}
-            />
-          </div>
-
-          {/* Format Selector Dropdown */}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-sub">
-              {tr('settings:exportSettings.format')}
-            </label>
-            <ThemeSelect
-              portal
-              ariaLabel={tr('settings:exportSettings.format')}
-              value={selectedFormat}
-              options={formatOptions}
-              onChange={(val) => setSelectedFormat(val as 'CSV' | 'JSON')}
-            />
-          </div>
+      <form aria-labelledby={headingId} onSubmit={event => { event.preventDefault(); void handleExport(); }} className="space-y-5 rounded-2xl border border-edge bg-surface p-5 shadow-soft sm:p-6">
+        <div className="max-w-sm">
+          <h3 className="mb-2 text-xs font-semibold text-main">
+            {tr('settings:exportSettings.exportingProject')}
+          </h3>
+          <ThemeSelect
+            portal
+            searchable={projectOptions.length > 8}
+            ariaLabel={tr('settings:exportSettings.exportingProject')}
+            value={selectedProjectId}
+            options={projectOptions}
+            onChange={setSelectedProjectId}
+            disabled={isExporting}
+          />
         </div>
-
-        {/* Filters Row */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-semibold text-sub flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-accent" />
-              <span>{tr('settings:exportSettings.filters')}</span>
-            </label>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-[11px] text-accent hover:underline flex items-center gap-1"
-              >
-                <X className="w-3 h-3" />
-                <span>{tr('settings:exportSettings.clearAll')}</span>
-              </button>
-            )}
+        <fieldset disabled={isExporting}>
+          <legend className="mb-2 text-xs font-semibold text-main">{tr('settings:exportSettings.format')}</legend>
+          <div className="grid gap-2 md:grid-cols-3">
+            {exportFormats.map(format => {
+              const labelId = `${headingId}-${format}-label`;
+              const descriptionId = `${headingId}-${format}-details`;
+              const checked = selectedFormat === format;
+              return <label key={format} className={`flex min-w-0 items-start gap-2.5 rounded-xl border p-3 ${
+                checked ? 'border-accent bg-accent/10' : 'border-edge hover:bg-hover'
+              } ${isExporting ? 'opacity-60' : 'cursor-pointer'}`}>
+                <input type="radio" name={`${headingId}-format`} value={format} checked={checked}
+                  aria-labelledby={labelId} aria-describedby={descriptionId}
+                  onChange={() => setSelectedFormat(format)} className="mt-0.5 shrink-0 accent-current" />
+                <span className="min-w-0">
+                  <span id={labelId} className="block text-xs font-semibold text-main">{formatLabel(format)}</span>
+                  <span id={descriptionId} className="mt-1 block text-[11px] leading-relaxed text-sub">{tr(formatDescription[format])}</span>
+                </span>
+              </label>;
+            })}
           </div>
+          {selectedFormat !== 'CSV' && <ThemeCheckbox checked={includeAttachments} disabled={isExporting} className="mt-3"
+            onChange={setIncludeAttachments} label={tr('settings:exportSettings.includeAttachments')} />}
+        </fieldset>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Assignee Filter */}
-            <div>
-              <label className="mb-1 block text-[11px] text-quiet">
-                {tr('settings:exportSettings.filterAssignee')}
-              </label>
-              <ThemeSelect
-                portal
-                ariaLabel={tr('settings:exportSettings.filterAssignee')}
-                value={filterAssignee}
-                options={assigneeOptions}
-                onChange={(val) => setFilterAssignee(val)}
-              />
-            </div>
-
-            {/* Priority Filter */}
-            <div>
-              <label className="mb-1 block text-[11px] text-quiet">
-                {tr('settings:exportSettings.filterPriority')}
-              </label>
-              <ThemeSelect
-                portal
-                ariaLabel={tr('settings:exportSettings.filterPriority')}
-                value={filterPriority}
-                options={priorityOptions}
-                onChange={(val) => setFilterPriority(val)}
-              />
-            </div>
-
-            {/* State Filter */}
-            <div>
-              <label className="mb-1 block text-[11px] text-quiet">
-                {tr('settings:exportSettings.filterState')}
-              </label>
-              <ThemeSelect
-                portal
-                ariaLabel={tr('settings:exportSettings.filterState')}
-                value={filterState}
-                options={stateOptions}
-                onChange={(val) => setFilterState(val)}
-              />
-            </div>
+        <div className="rounded-xl border border-edge">
+          <button type="button" aria-expanded={filtersOpen} aria-controls={filterFieldsId}
+            onClick={() => setFiltersOpen(open => !open)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-sub hover:bg-hover">
+            <Filter aria-hidden="true" className="h-3.5 w-3.5" />
+            <span className="flex-1 font-medium">{activeFilterCount
+              ? tr('settings:exportSettings.activeFilters', { count: activeFilterCount })
+              : tr('settings:exportSettings.filters')}</span>
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 ${filtersOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <div id={filterFieldsId} hidden={!filtersOpen}>
+            {filtersOpen && <div className="space-y-3 border-t border-edge p-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {([
+                  ['filterAssignee', filterAssignee, assigneeOptions, setFilterAssignee],
+                  ['filterPriority', filterPriority, priorityOptions, setFilterPriority],
+                  ['filterState', filterState, stateOptions, setFilterState],
+                ] as const).map(([label, value, options, onChange]) => (
+                  <div key={label}>
+                    <p className="mb-1 text-xs text-sub">{tr(`settings:exportSettings.${label}`)}</p>
+                    <ThemeSelect portal ariaLabel={tr(`settings:exportSettings.${label}`)} value={value}
+                      disabled={isExporting} options={options} onChange={onChange} />
+                  </div>
+                ))}
+              </div>
+              {activeFilterCount > 0 && (
+                <button type="button" onClick={clearFilters} disabled={isExporting}
+                  className="flex items-center gap-1 text-[11px] text-accent hover:underline">
+                  <X aria-hidden="true" className="h-3 w-3" />
+                  {tr('settings:exportSettings.clearAll')}
+                </button>
+              )}
+            </div>}
           </div>
         </div>
 
         {/* Action Button Row */}
         <div className="pt-3 border-t border-edge flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
           <button
-            type="button"
+            type="submit"
             disabled={isExporting}
-            onClick={handleExport}
             className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-on-accent hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-soft"
           >
             {isExporting ? (
@@ -376,7 +377,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
             </span>
           </button>
         </div>
-      </div>
+      </form>
 
       {/* Audit Logs Table */}
       <div className="space-y-3 pt-2">
@@ -429,10 +430,10 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
                     <td className="py-3 px-4 text-quiet text-[11px] font-mono whitespace-nowrap">{new Date(item.exportedOn).toLocaleString(locale)}</td>
                     <td className="py-3 px-4 text-sub whitespace-nowrap">
                       {item.scope.kind === 'project' ? item.projectName : item.scope.kind === 'personal'
-                        ? tr('settings:exportSettings.personalTasks') : tr('settings:exportSettings.allProjects')}
+                        ? tr('settings:exportSettings.personalTasks') : tr('settings:exportSettings.allWorkItems')}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="font-mono text-[11px] text-sub">{item.format}</span>
+                      <span className="font-mono text-[11px] text-sub">{item.format === 'ARCHIVE' ? formatLabel('ARCHIVE') : item.format}</span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap tabular-nums">{item.taskCount.toLocaleString(locale)}</td>
                   </tr>

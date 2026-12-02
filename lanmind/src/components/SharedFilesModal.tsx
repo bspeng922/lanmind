@@ -304,7 +304,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
         <div className="mb-2 flex items-center gap-2 text-xs text-sub"><Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" /><span className="min-w-0 flex-1 truncate">{transfer?.name ?? uploadFile?.name ?? tr('chat:shares.preparing')}</span>
           {uploadFile && uploadFile.count > 1 && <span className="shrink-0">{tr('common:fileTransfer.fileCount', uploadFile)}</span>}
           <span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
-        <progress aria-label={tr(uploadFile ? 'common:fileTransfer.uploading' : 'chat:shares.progress')} max={transfer?.total || 1} value={transfer?.total ? transfer.received : undefined} className="h-1.5 w-full accent-current text-info" />
+        <progress aria-label={tr(uploadFile ? 'common:fileTransfer.uploading' : 'chat:shares.progress')} max={transfer?.total || 1} value={transfer?.total ? transfer.received : undefined} className="file-operation-progress-bar" />
       </div>}
       <footer className="border-t border-edge px-5 py-3 text-[11px] leading-5 text-quiet">{tr('chat:shares.footer')}</footer>
     </div>

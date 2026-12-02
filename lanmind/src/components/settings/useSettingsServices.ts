@@ -1,13 +1,12 @@
 /**
- * useSettingsServices — Manages desktop autostart, calendar config, task archive import/export, MCP, Web server, and app version state.
+ * useSettingsServices — Manages desktop autostart, calendar config, MCP, Web server, and app version state.
  *
  * CALLING SPEC:
- *   const svc = useSettingsServices({ isOpen, desktopAvailable, currentUserId, onTasksImported, activeOpenRef });
+ *   const svc = useSettingsServices({ isOpen, desktopAvailable, activeOpenRef });
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-import { open, save } from '@tauri-apps/plugin-dialog';
 import { tr } from '../../i18n';
 import { ApiService, type McpStatus, type WebStatus } from '../../services/api';
 import {
@@ -15,21 +14,15 @@ import {
   DESKTOP_CALENDAR_SHOW_COMPLETED_KEY,
   normalizeDesktopCalendarOpacity,
 } from '../../utils/desktopCalendar';
-import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
-import { beginExportNotice } from '../../utils/toast';
 
 interface UseSettingsServicesOptions {
   isOpen: boolean;
   desktopAvailable: boolean;
-  currentUserId: string;
-  onTasksImported: () => Promise<void>;
 }
 
 export function useSettingsServices({
   isOpen,
   desktopAvailable,
-  currentUserId,
-  onTasksImported,
 }: UseSettingsServicesOptions) {
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
@@ -37,8 +30,6 @@ export function useSettingsServices({
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [autostartLoading, setAutostartLoading] = useState(false);
   const [autostartError, setAutostartError] = useState('');
-  const [dataOperation, setDataOperation] = useState<'import' | 'export' | null>(null);
-  const [dataResult, setDataResult] = useState<{ operation: 'import' | 'export'; success: boolean; message: string } | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
   const [showCompletedDesktopTasks, setShowCompletedDesktopTasks] = useState<boolean>(
@@ -149,7 +140,6 @@ export function useSettingsServices({
   };
 
   const refreshOnOpen = () => {
-    setDataResult(null);
     void loadAutostart();
     void loadDesktopCalendarConfig();
     void loadMcpStatus();
@@ -205,62 +195,6 @@ export function useSettingsServices({
     localStorage.setItem(DESKTOP_CALENDAR_SHOW_COMPLETED_KEY, String(next));
     window.dispatchEvent(new CustomEvent('lanmind-desktop-cal-show-completed-change', { detail: next }));
     void ApiService.setDesktopCalendarShowCompleted(next);
-  };
-
-  const handleExportTasks = async () => {
-    if (!desktopAvailable || dataOperation) return;
-    const notifyExport = beginExportNotice();
-    const scope = getWorkspaceContext();
-    setDataResult(null);
-    setDataOperation('export');
-    try {
-      const date = new Date().toISOString().slice(0, 10);
-      const selected = await save({
-        title: tr('settings:settingsModal.exportTasks'),
-        defaultPath: tr('settings:settingsModal.lanmindTasksJson', { value0: date }),
-        filters: [{ name: tr('settings:settingsModal.lanmindTaskData'), extensions: ['json'] }],
-      });
-      if (!selected || (scope && !sameWorkspace(scope))) return;
-      const result = await ApiService.exportTasks(selected, currentUserId);
-      if (scope && !sameWorkspace(scope)) return;
-      notifyExport(selected, tr('settings:settingsModal.exportedTasksVisibleToYourAccount', { value0: result.exportedCount }));
-    } catch (error) {
-      setDataResult({ operation: 'export', success: false, message: error instanceof Error ? error.message : String(error) });
-    } finally {
-      setDataOperation(null);
-    }
-  };
-
-  const handleImportTasks = async () => {
-    if (!desktopAvailable || dataOperation) return;
-    const scope = getWorkspaceContext();
-    setDataResult(null);
-    setDataOperation('import');
-    try {
-      const selected = await open({
-        title: tr('settings:settingsModal.importTasks'),
-        multiple: false,
-        directory: false,
-        filters: [{ name: tr('settings:settingsModal.lanmindTaskData'), extensions: ['json'] }],
-      });
-      if (!selected || Array.isArray(selected) || (scope && !sameWorkspace(scope))) return;
-      const result = await ApiService.importTasks(selected, currentUserId);
-      setDataResult({
-        operation: 'import',
-        success: true,
-        message: tr('settings:settingsModal.importedTasksRestoredSkippedDuplicatesAndConverted', {
-          value0: result.importedCount,
-          value1: result.restoredCount,
-          value2: result.skippedCount,
-          value3: result.convertedCount,
-        }),
-      });
-      void Promise.resolve().then(onTasksImported).catch((error) => console.error('Could not refresh after restoring a task archive', error));
-    } catch (error) {
-      setDataResult({ operation: 'import', success: false, message: error instanceof Error ? error.message : String(error) });
-    } finally {
-      setDataOperation(null);
-    }
   };
 
   const handleSaveMcp = async (customEnabled?: boolean, customPort?: number) => {
@@ -401,8 +335,6 @@ export function useSettingsServices({
     autostartEnabled,
     autostartLoading,
     autostartError,
-    dataOperation,
-    dataResult,
     appVersion,
     showCompletedDesktopTasks,
     desktopCalOpacity,
@@ -438,8 +370,6 @@ export function useSettingsServices({
     handleToggleAutostart,
     handleDesktopCalOpacityChange,
     handleToggleShowCompletedDesktopTasks,
-    handleExportTasks,
-    handleImportTasks,
     handleToggleMcp,
     handlePortBlur,
     handleRotateMcpToken,

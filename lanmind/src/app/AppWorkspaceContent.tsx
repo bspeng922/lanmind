@@ -365,6 +365,16 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
             onSaveShortcuts={handleSaveShortcuts}
             currentUserId={currentUser.id}
             onTasksImported={refreshAllData}
+            onOpenAttachmentSource={source => {
+              if (source.kind === 'wiki') {
+                setLinkedWikiId({ id: source.id, nonce: ++linkedWikiNonceRef.current });
+                setSelectedProjectId(null);
+                setCurrentView('wiki');
+              } else {
+                const project = projects.find(item => item.id === source.id);
+                if (project) setFilesProject(project);
+              }
+            }}
             defaultTab={settingsDefaultTab}
             workspace={workspace}
             users={lanUsers}
