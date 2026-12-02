@@ -245,10 +245,22 @@ pub struct AiMessage {
     pub status: String,
     pub error: Option<String>,
     pub model_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<GeneratedImage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_content: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<Value>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratedImage {
+    pub id: String,
+    pub mime_type: String,
+    pub width: u32,
+    pub height: u32,
+    pub description: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

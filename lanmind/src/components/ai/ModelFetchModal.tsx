@@ -14,7 +14,7 @@
 
 import React, { useId, useMemo, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Check, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { tr, useLocale } from "../../i18n";
 
 export interface ModelFetchModalProps {
@@ -51,9 +51,13 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
   }, [isOpen, initialSelectedModelIds]);
 
   const existingSet = useMemo(() => new Set(initialSelectedModelIds), [initialSelectedModelIds]);
+  const modelIds = useMemo(
+    () => [...new Set([...availableModelIds, ...initialSelectedModelIds])],
+    [availableModelIds, initialSelectedModelIds],
+  );
 
   const filteredModels = useMemo(() => {
-    let list = availableModelIds;
+    let list = modelIds;
     if (activeTab === "new") {
       list = list.filter((id) => !existingSet.has(id));
     } else if (activeTab === "existing") {
@@ -63,7 +67,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
     if (!searchQuery.trim()) return list;
     const q = searchQuery.trim().toLowerCase();
     return list.filter((id) => id.toLowerCase().includes(q));
-  }, [availableModelIds, activeTab, existingSet, searchQuery]);
+  }, [modelIds, activeTab, existingSet, searchQuery]);
 
   const allFilteredSelected =
     filteredModels.length > 0 &&
@@ -138,7 +142,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
                 activeTab === "all" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
               }`}
             >
-              {tr("ai:fetchModels.tabAll", { count: availableModelIds.length })}
+              {tr("ai:fetchModels.tabAll", { count: modelIds.length })}
             </button>
             <button
               type="button"
@@ -147,7 +151,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
                 activeTab === "new" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
               }`}
             >
-              {tr("ai:fetchModels.tabNew", { count: availableModelIds.filter((id) => !existingSet.has(id)).length })}
+              {tr("ai:fetchModels.tabNew", { count: modelIds.length - existingSet.size })}
             </button>
             <button
               type="button"
@@ -156,7 +160,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
                 activeTab === "existing" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
               }`}
             >
-              {tr("ai:fetchModels.tabExisting", { count: availableModelIds.filter((id) => existingSet.has(id)).length })}
+              {tr("ai:fetchModels.tabExisting", { count: existingSet.size })}
             </button>
           </div>
         </div>
@@ -191,27 +195,22 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
               {filteredModels.map((id) => {
                 const isChecked = selectedIds.includes(id);
                 return (
-                  <button
-                    type="button"
+                  <label
                     key={id}
-                    onClick={() => toggleModel(id)}
                     className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-xs transition-colors cursor-pointer select-none text-left w-full ${
                       isChecked
                         ? "border-accent/40 bg-accent/10 text-main font-medium"
                         : "border-edge bg-canvas/40 hover:border-accent/20 text-sub hover:text-main"
                     }`}
                   >
-                    <div
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                        isChecked
-                          ? "border-accent bg-accent text-on-accent"
-                          : "border-edge bg-surface"
-                      }`}
-                    >
-                      {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
-                    </div>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleModel(id)}
+                      className="h-4 w-4 shrink-0 cursor-pointer accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    />
                     <span className="truncate font-mono text-meta">{id}</span>
-                  </button>
+                  </label>
                 );
               })}
             </div>

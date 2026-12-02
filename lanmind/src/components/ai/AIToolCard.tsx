@@ -75,7 +75,8 @@ export const AIToolCard: React.FC<AIToolCardProps> = React.memo(({ call, run, on
     }
   };
 
-  const toolDisplayName = businessTools.has(call.name)
+  const toolDisplayName = call.name === 'generate_image' ? tr('ai:image.generate')
+    : businessTools.has(call.name)
     ? tr(`ai:business.tool_${call.name}`)
     : call.name;
 
@@ -153,7 +154,7 @@ export const AIToolCard: React.FC<AIToolCardProps> = React.memo(({ call, run, on
           {call.status === 'running' && (
             <div className="flex items-center gap-2 py-2 px-1 text-xs text-accent">
               <Loader2 size={13} className="motion-safe:animate-spin shrink-0" />
-              <span>{tr('ai:v2.writingSystemChanges')}</span>
+              <span>{call.name === 'generate_image' ? tr('ai:image.generating') : tr('ai:v2.writingSystemChanges')}</span>
             </div>
           )}
 

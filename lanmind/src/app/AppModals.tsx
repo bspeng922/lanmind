@@ -10,6 +10,7 @@ import type {
   LocalDirectory,
   Project,
   Task,
+  TaskAttachment,
   User,
   WorkItemState,
   Workspace,
@@ -133,6 +134,7 @@ export interface AppModalsProps {
   initialTaskProjectId?: string;
   taskModalInitialTitle: string;
   taskModalInitialDescription: string;
+  taskModalInitialAttachments?: TaskAttachment[];
 
   isWorkspaceModalOpen: boolean;
   onCloseWorkspaceModal: () => void;
@@ -283,6 +285,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
             initialProjectId={props.initialTaskProjectId}
             initialTitle={props.taskModalInitialTitle}
             initialDescription={props.taskModalInitialDescription}
+            initialAttachments={props.taskModalInitialAttachments}
             tagSuggestions={tagSuggestions}
             canEditTask={(task) => canWriteTask(task, currentUser.id, projects)}
           />

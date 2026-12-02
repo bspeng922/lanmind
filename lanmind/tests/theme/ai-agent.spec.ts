@@ -31,6 +31,70 @@ test("opens a long conversation at the bottom on the first rendered frame", asyn
   expect(await thread.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
 });
 
+test("previews and downloads an image-only response after reopening its conversation", async ({ page }) => {
+  await page.goto(route);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("Draw a mountain");
+  await prompt.press("Enter");
+  const image = page.getByRole("img", { name: "Mountain", exact: true });
+  await expect(image).toHaveJSProperty("naturalWidth", 1);
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
+  await expect(image).toHaveCount(0);
+  await page.getByRole("button", { name: /^Draw a mountain/ }).click();
+  await expect(image).toHaveJSProperty("naturalWidth", 1);
+
+  const preview = page.getByRole("button", { name: "Preview: Mountain", exact: true });
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Generated image preview" });
+  await expect(dialog.getByRole("img")).toHaveJSProperty("naturalWidth", 1);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download image", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("lanmind-image-fixture.png");
+});
+
+test("copies a generated image into the work item and Wiki when converting a reply", async ({ page }) => {
+  const uploads: { path: string; data: string }[] = [];
+  await page.route('**/api/wiki/assets/*', async (route) => {
+    uploads.push({ path: new URL(route.request().url()).pathname, data: route.request().postDataBuffer()!.toString('base64') });
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(route);
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await prompt.fill('Draw a mountain');
+  await prompt.press('Enter');
+  await expect(page.getByRole('img', { name: 'Mountain', exact: true })).toHaveJSProperty('naturalWidth', 1);
+
+  await page.getByRole('button', { name: 'Turn into a work item', exact: true }).click();
+  const task = page.getByRole('dialog', { name: 'Create task', exact: true });
+  await expect(task.getByText('lanmind-image-fixture.png', { exact: true })).toBeVisible();
+  await task.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(task.getByRole('img', { name: 'Mountain', exact: true })).toHaveJSProperty('naturalWidth', 1);
+  await task.getByRole('button', { name: 'Create task', exact: true }).click();
+  await expect(task).toBeHidden();
+  const savedTask = await page.evaluate(() => (window as any).__aiFixture.convertedTask);
+  const attachment = savedTask.attachments[0];
+  expect(savedTask.title).toBe('Mountain');
+  expect(savedTask.description).toBe(`![Mountain](lanmind-attachment:${encodeURIComponent(attachment.id)})`);
+  expect(attachment).toMatchObject({ name: 'lanmind-image-fixture.png', type: 'image/png', size: 68 });
+
+  const wiki = page.getByRole('button', { name: 'Save to Wiki', exact: true });
+  await page.evaluate(() => { (window as any).__aiFixture.failImageRead = true; });
+  await wiki.click();
+  await expect(page.getByText('Image not found', { exact: true })).toBeVisible();
+  expect(uploads).toHaveLength(0);
+  await page.evaluate(() => { (window as any).__aiFixture.failImageRead = false; });
+  await wiki.click();
+  await expect(page.getByRole('button', { name: 'Saved to Wiki', exact: true })).toBeVisible();
+  const wikiPage = await page.evaluate(() => (window as any).__aiFixture.conversions.find((item: any) => item.type === 'wiki'));
+  expect(uploads).toHaveLength(1);
+  expect(wikiPage).toMatchObject({ title: 'Mountain', content: `![Mountain](${uploads[0].path.replace(/^\/api\/wiki\//, '')})` });
+  expect(attachment.dataUrl).toBe(`data:image/png;base64,${uploads[0].data}`);
+});
+
 test("shows only reported token fields after a reply ends", async ({ page }) => {
   await page.goto(route);
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });

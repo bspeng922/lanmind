@@ -45,6 +45,9 @@ export interface Connection {
   parameters: Parameters;
   models: Model[];
 }
+export const IMAGE_PROVIDER = "openai-image";
+export const isChatConnection = (connection: Connection) => connection.providerType !== IMAGE_PROVIDER;
+
 export interface Catalog {
   schemaVersion: number;
   connections: Connection[];
@@ -75,7 +78,15 @@ export interface Message {
   status: string;
   error?: string | null;
   modelLabel?: string | null;
+  images?: GeneratedImage[];
   protocol?: unknown;
+}
+export interface GeneratedImage {
+  id: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  description: string;
 }
 export interface ToolCall {
   id: string;

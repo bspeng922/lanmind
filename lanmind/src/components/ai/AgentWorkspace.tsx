@@ -9,7 +9,7 @@
  *     workspaceId={string | null}
  *     initialConversationId={string | null}
  *     onActiveConversationChange={(id) => void}
- *     onOpenCreateTask={(title, desc) => void}
+ *     onOpenCreateTask={(title, desc, attachments) => void}
  *     onOpenCreateWiki={(content, title) => void}
  *   />
  */
@@ -18,7 +18,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { Bot, Check, Link2, Loader2, MoreHorizontal, Share2, X } from 'lucide-react';
 import { tr, useLocale } from '../../i18n';
-import type { Project, Task, User } from '../../types';
+import type { Project, Task, TaskAttachment, User } from '../../types';
 import { preferredScrollBehavior } from '../../utils/motion';
 import { showToast } from '../../utils/toast';
 import { AIComposer, type AIComposerHandle } from './AIComposer';
@@ -28,7 +28,7 @@ import { AIShareModal } from './AIShareModal';
 import { AIUserPromptsTimeline, type UserPromptItem } from './AIUserPromptsTimeline';
 import { BrandIcon, detectModelBrand } from './GroupedModelSelect';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
-import { AI, modelKey, parseModelKey } from './aiClient';
+import { AI, isChatConnection, modelKey, parseModelKey } from './aiClient';
 import { saveConversationConfig } from './aiConversationConfig';
 import { copyAIConversationReference } from './aiLinks';
 import { useAgentSession } from './useAgentSession';
@@ -42,7 +42,7 @@ interface Props {
   workspaceId?: string | null;
   initialConversationId?: string | null;
   onActiveConversationChange?: (conversationId: string | null) => void;
-  onOpenCreateTask?: (initialTitle?: string, initialDescription?: string) => void;
+  onOpenCreateTask?: (initialTitle: string, initialDescription: string, attachments: TaskAttachment[]) => void;
   onOpenCreateWiki?: (initialContent: string, initialTitle?: string) => void | Promise<void>;
   onOpenReport?: () => void;
 }
@@ -113,7 +113,7 @@ export const AgentWorkspace: React.FC<Props> = ({
   }, [s.model, s.data.catalog.connections]);
 
   const hasEnabledModels = useMemo(
-    () => s.data.catalog.connections.some((c) => c.bound && c.enabled && c.models.some((m) => m.enabled)),
+    () => s.data.catalog.connections.some((c) => isChatConnection(c) && c.bound && c.enabled && c.models.some((m) => m.enabled)),
     [s.data.catalog.connections],
   );
 
@@ -207,6 +207,7 @@ export const AgentWorkspace: React.FC<Props> = ({
       .map((m) => ({ id: m.id, content: m.content, createdAt: m.createdAt }));
   }, [s.view?.messages]);
 
+  const followingBottom = useRef(true);
   const handleMessagesScroll = useCallback(() => {
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = window.requestAnimationFrame(() => {
@@ -215,6 +216,7 @@ export const AgentWorkspace: React.FC<Props> = ({
       if (!el) return;
       const { scrollTop, scrollHeight, clientHeight } = el;
       const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+      followingBottom.current = distanceFromBottom < 150;
       setShowScrollBottom(distanceFromBottom > 120 && scrollHeight > clientHeight + 40);
 
       if (userPrompts.length === 0) {
@@ -236,6 +238,7 @@ export const AgentWorkspace: React.FC<Props> = ({
     const el = messagesScrollRef.current;
     if (el) {
       el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior(smooth) });
+      followingBottom.current = true;
       setShowScrollBottom(false);
     }
   }, []);
@@ -250,12 +253,14 @@ export const AgentWorkspace: React.FC<Props> = ({
 
   const conversationId = s.view?.conversation.id;
   const messageCount = s.view?.messages.length ?? 0;
-  const lastMessageContent = s.view?.messages.at(-1)?.content;
-  const previousThread = useRef<{ id?: string; messageCount: number }>({ messageCount: 0 });
+  const lastMessage = s.view?.messages.at(-1);
+  const lastImageId = lastMessage?.images?.at(-1)?.id;
+  const lastMessageContent = lastMessage?.content;
+  const previousThread = useRef<{ id?: string; messageCount: number; lastImageId?: string }>({ messageCount: 0 });
   useLayoutEffect(() => {
     const previous = previousThread.current;
-    previousThread.current = { id: conversationId, messageCount };
-    if (conversationId !== previous.id) {
+    previousThread.current = { id: conversationId, messageCount, lastImageId };
+    if (conversationId !== previous.id || (lastImageId && lastImageId !== previous.lastImageId && followingBottom.current)) {
       scrollToBottom(false);
       return;
     }
@@ -267,7 +272,7 @@ export const AgentWorkspace: React.FC<Props> = ({
     if (isNewMessage || (s.busy && isNearBottom)) {
       el.scrollTo({ top: el.scrollHeight, behavior: preferredScrollBehavior(!s.busy) });
     }
-  }, [conversationId, lastMessageContent, messageCount, s.busy, scrollToBottom]);
+  }, [conversationId, lastImageId, lastMessageContent, messageCount, s.busy, scrollToBottom]);
 
   return (
     <section className="ai-v2 flex h-full min-h-0 overflow-hidden bg-canvas" aria-label={tr('ai:v2.workspace')}>

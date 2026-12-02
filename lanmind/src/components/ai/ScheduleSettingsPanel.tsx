@@ -33,6 +33,7 @@ import { tr, useLocale } from "../../i18n";
 import {
   AI,
   aiError,
+  isChatConnection,
   modelKey,
   parseModelKey,
   type Catalog,
@@ -104,7 +105,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
 
   const availableModelRefs = useMemo(
     () => catalog.connections
-      .filter((connection) => connection.enabled && connection.bound)
+      .filter((connection) => isChatConnection(connection) && connection.enabled && connection.bound)
       .flatMap((connection) => connection.models
         .filter((model) => model.enabled)
         .map((model) => ({ connectionId: connection.id, modelEntryId: model.id }))),

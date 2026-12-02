@@ -109,6 +109,7 @@ impl Database {
                         model_label: None,
                         model_content: None,
                         protocol: None,
+                        images: vec![],
                     };
                     self.ai_put_message_in(&ctx, &conv_id, &message)?;
                     parent = Some(message_id.to_string());
@@ -588,6 +589,7 @@ impl Database {
                     model_label: None,
                     model_content: None,
                     protocol: None,
+                    images: vec![],
                 };
                 new_user = Some(message.clone());
                 message
@@ -627,6 +629,7 @@ impl Database {
                     model_label: None,
                     model_content: None,
                     protocol: None,
+                    images: vec![],
                 };
                 new_user = Some(message.clone());
                 message
@@ -646,6 +649,7 @@ impl Database {
             model_label: Some(label.clone()),
             model_content: None,
             protocol: None,
+            images: vec![],
         };
         let run = AiRun {
             id: run_id.clone(),

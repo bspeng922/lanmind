@@ -41,7 +41,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { formatNumber, tr } from '../../i18n';
-import type { User } from '../../types';
+import type { TaskAttachment, User } from '../../types';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { ThemeSelect } from '../ThemeSelect';
 import { AIToolCard, extractTitleFromMarkdown } from './AIToolCard';
@@ -49,6 +49,8 @@ import { AI, activeRun, aiError, type Artifact, type Message, type Run, type Run
 import { AskUserCard } from './AskUserCard';
 import { combineAskUserRequests, readAskUser, splitAskUserContent } from './askUser';
 import { AssistantMarkdown } from './AssistantMarkdown';
+import { AIGeneratedImage } from './AIGeneratedImage';
+import { prepareReplyConversion } from './aiGeneratedImages';
 
 const usageFields = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'cacheWriteInputTokens', 'totalTokens'] as const;
 const iconActionClass = 'ai-v2-action-btn min-w-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
@@ -86,7 +88,7 @@ interface AIMessageThreadProps {
   onRefreshView: (id: string) => Promise<void>;
   onOpenArtifact: (artifact: Artifact) => Promise<void>;
   onRestoreArtifact: (run: Run, artifact: Artifact) => Promise<void>;
-  onOpenCreateTask?: (initialTitle?: string, initialDescription?: string) => void;
+  onOpenCreateTask?: (initialTitle: string, initialDescription: string, attachments: TaskAttachment[]) => void;
   onOpenCreateWiki?: (initialContent: string, initialTitle?: string) => void | Promise<void>;
   onError: (message: string) => void;
 }
@@ -118,6 +120,7 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
   const [editingMessageId, setEditingMessageId] = useState('');
   const [editDraft, setEditDraft] = useState('');
   const [wikiSavedMessageId, setWikiSavedMessageId] = useState('');
+  const [conversion, setConversion] = useState<{ messageId: string; destination: 'task' | 'wiki' } | null>(null);
 
   const handleSafe = async (fn: () => Promise<void>) => {
     onError('');
@@ -127,6 +130,27 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
       onError(aiError(e));
     }
   };
+
+  const convertReply = (message: Message, destination: 'task' | 'wiki') => void handleSafe(async () => {
+    if (conversion) return;
+    setConversion({ messageId: message.id, destination });
+    try {
+      const { content, attachments } = await prepareReplyConversion(message, destination);
+      const title = extractTitleFromMarkdown(
+        message.content.trim() ? message.content : message.images?.[0]?.description ?? '',
+        tr(destination === 'task' ? 'ai:message.createWorkItem' : 'ai:message.saveToWiki'),
+      );
+      if (destination === 'task') {
+        onOpenCreateTask?.(title, content, attachments);
+      } else {
+        await onOpenCreateWiki?.(content, title);
+        setWikiSavedMessageId(message.id);
+        setTimeout(() => setWikiSavedMessageId((current) => current === message.id ? '' : current), 3000);
+      }
+    } finally {
+      setConversion(null);
+    }
+  });
 
   const runsById = useMemo(() => {
     const map = new Map<string, Run>();
@@ -432,6 +456,10 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
                 </div>
               )}
 
+              {message.images?.map((image) => (
+                <AIGeneratedImage key={image.id} image={image} onError={onError} />
+              ))}
+
               {message.content ? (
                 <div className="select-text cursor-text" data-selectable="true">
                   {contentParts.map((part, index) => {
@@ -574,10 +602,9 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
                       className={iconActionClass}
                       aria-label={tr('ai:message.createWorkItem')}
                       title={tr('ai:message.createWorkItem')}
-                      onClick={() => {
-                        const title = extractTitleFromMarkdown(message.content, tr('ai:message.createWorkItem'));
-                        onOpenCreateTask(title, message.content);
-                      }}
+                      disabled={Boolean(conversion)}
+                      aria-busy={conversion?.messageId === message.id && conversion.destination === 'task'}
+                      onClick={() => convertReply(message, 'task')}
                     >
                       <CheckSquare size={13} aria-hidden="true" />
                     </button>
@@ -588,14 +615,9 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
                       className={iconActionClass}
                       aria-label={tr(wikiSavedMessageId === message.id ? 'ai:message.savedToWiki' : 'ai:message.saveToWiki')}
                       title={tr(wikiSavedMessageId === message.id ? 'ai:message.savedToWiki' : 'ai:message.saveToWiki')}
-                      onClick={() => void handleSafe(async () => {
-                        const title = extractTitleFromMarkdown(message.content, tr('ai:message.saveToWiki'));
-                        await onOpenCreateWiki(message.content, title);
-                        setWikiSavedMessageId(message.id);
-                        setTimeout(() => {
-                          setWikiSavedMessageId((cur) => (cur === message.id ? '' : cur));
-                        }, 3000);
-                      })}
+                      disabled={Boolean(conversion)}
+                      aria-busy={conversion?.messageId === message.id && conversion.destination === 'wiki'}
+                      onClick={() => convertReply(message, 'wiki')}
                     >
                       {wikiSavedMessageId === message.id
                         ? <Check size={13} className="text-success" aria-hidden="true" />

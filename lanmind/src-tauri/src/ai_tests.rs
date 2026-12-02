@@ -41,6 +41,86 @@ fn finish(db: &Database, run: &AiRun, text: &str) {
 }
 
 #[test]
+fn ai_image_default_is_workspace_private_and_separate_from_chat() {
+    use crate::ai_models::{IMAGE_PROVIDER, IMAGE_PURPOSE};
+
+    let db = database();
+    let image = db.save_ai_connection(serde_json::from_value(json!({
+        "name":"Image fixture",
+        "providerType":IMAGE_PROVIDER,
+        "baseUrl":"http://127.0.0.1:1111/proxy/v1/images/generations",
+        "models":[{"id":"","remoteModelId":"fixture-image","displayName":"Fixture image"}]
+    })).unwrap()).unwrap();
+    let image_ref = ModelRef {
+        connection_id: image.id,
+        model_entry_id: image.models[0].id.clone(),
+    };
+    assert_eq!(image.base_url, "http://127.0.0.1:1111/proxy/v1");
+    assert!(!db.ai_catalog().unwrap().defaults.contains_key("chat"));
+    assert!(db.ai_image_selection().unwrap().is_none());
+    assert!(db.ai_set_default("chat", &image_ref).is_err());
+
+    let chat = connection(&db, "http://127.0.0.1:1111/v1");
+    let chat_ref = ModelRef {
+        connection_id: chat.id,
+        model_entry_id: chat.models[0].id.clone(),
+    };
+    assert!(db.ai_resolve_model(IMAGE_PURPOSE, None).is_err());
+    assert!(db.ai_set_default(IMAGE_PURPOSE, &chat_ref).is_err());
+    db.ai_set_default(IMAGE_PURPOSE, &image_ref).unwrap();
+    assert_eq!(db.ai_image_selection().unwrap(), Some((image_ref.clone(), image.config_revision)));
+    assert_eq!(db.ai_resolve_model(IMAGE_PURPOSE, None).unwrap().2.model_name, "fixture-image");
+    assert_eq!(db.ai_catalog().unwrap().defaults["chat"], chat_ref);
+
+    let scope = db.workspace_context().unwrap();
+    let other = db.create_workspace("Other", None, None, &scope.user_id).unwrap();
+    db.switch_workspace(&other.id, &scope.user_id).unwrap();
+    assert!(db.ai_image_selection().unwrap().is_none());
+    db.switch_workspace(&scope.workspace_id, &scope.user_id).unwrap();
+    assert_eq!(db.ai_image_selection().unwrap().unwrap().0, image_ref);
+    db.ai_clear_image_default().unwrap();
+    assert!(db.ai_image_selection().unwrap().is_none());
+    assert_eq!(db.ai_catalog().unwrap().defaults["chat"], chat_ref);
+}
+
+#[test]
+fn ai_generated_image_stays_with_the_message_and_is_deleted_with_the_run() {
+    let db = database();
+    let c = connection(&db, "http://127.0.0.1:1111/v1");
+    let reference = ModelRef { connection_id: c.id, model_entry_id: c.models[0].id.clone() };
+    let scope = db.workspace_context().unwrap();
+    let conv = db.ai_create_conversation().unwrap();
+    let (run, mut message, _) = db.ai_prepare_run(&request(&conv, &reference, "Draw a mountain")).unwrap();
+    let image = GeneratedImage {
+        id: id("image"),
+        mime_type: "image/png".into(),
+        width: 1024,
+        height: 1024,
+        description: "Mountain".into(),
+    };
+    db.ai_store_generated_image(&scope, &run.id, &image, b"fixture bytes").unwrap();
+    message.images.push(image.clone());
+    db.ai_put_message_in(&scope, &conv.id, &message).unwrap();
+    finish(&db, &run, "Here it is.");
+    let view = db.ai_view(&conv.id).unwrap();
+    assert_eq!(view["messages"][1]["images"][0]["id"], image.id);
+    assert!(!view.to_string().contains("Zml4dHVyZSBieXRlcw=="));
+    assert_eq!(db.ai_read_generated_image(&scope, &image.id).unwrap(), "Zml4dHVyZSBieXRlcw==");
+    let share = db.ai_share_conversation(&conv.id).unwrap();
+    let snapshot = db.ai_shared_conversation(share["shareId"].as_str().unwrap()).unwrap();
+    assert!(snapshot["messages"][1].get("images").is_none());
+
+    let mut other = scope.clone();
+    other.workspace_id = "other-workspace".into();
+    assert!(db.ai_read_generated_image(&other, &image.id).is_err());
+    other.workspace_id = scope.workspace_id.clone();
+    other.user_id = "other-user".into();
+    assert!(db.ai_read_generated_image(&other, &image.id).is_err());
+    db.ai_delete_conversation(&conv.id).unwrap();
+    assert!(db.ai_read_generated_image(&scope, &image.id).is_err());
+}
+
+#[test]
 fn ai_search_handles_expanding_unicode_lowercase_and_private_scope() {
     let db = database();
     let c = connection(&db, "http://127.0.0.1:1111/v1");
@@ -256,6 +336,49 @@ fn ai_models_route_duplicate_remote_ids_and_keep_workspace_bindings_private() {
     db.switch_workspace(&origin.workspace_id, &user).unwrap();
     assert!(db.ai_resolve_model("chat", Some(&a_ref)).is_ok());
 }
+
+#[test]
+fn ai_replacing_provider_models_updates_defaults_for_removed_models() {
+    let db = database();
+    let provider = connection(&db, "http://127.0.0.1:1111/v1");
+    let other = connection(&db, "http://127.0.0.1:2222/v1");
+    let old_ref = ModelRef {
+        connection_id: provider.id.clone(),
+        model_entry_id: provider.models[0].id.clone(),
+    };
+    let other_ref = ModelRef {
+        connection_id: other.id,
+        model_entry_id: other.models[0].id.clone(),
+    };
+    db.ai_set_default("quick_parse", &old_ref).unwrap();
+    db.ai_set_default("report", &other_ref).unwrap();
+
+    let draft = json!({
+        "id": provider.id,
+        "expectedRevision": provider.revision,
+        "name": provider.name,
+        "providerType": provider.provider_type,
+        "baseUrl": provider.base_url,
+        "models": [{ "id": "", "remoteModelId": "replacement", "displayName": "Replacement" }],
+    });
+    let saved = db
+        .save_ai_connection(serde_json::from_value(draft).unwrap())
+        .unwrap();
+    let replaced = saved
+        .models
+        .iter()
+        .find(|model| model.id == old_ref.model_entry_id)
+        .unwrap();
+    assert!(!replaced.enabled);
+    assert!(db.ai_resolve_model("chat", Some(&old_ref)).is_err());
+    assert_eq!(db.ai_config_for("chat").unwrap().model_name, "replacement");
+    assert_eq!(
+        db.ai_config_for("quick_parse").unwrap().model_name,
+        "replacement"
+    );
+    assert_eq!(db.ai_catalog().unwrap().defaults["report"], other_ref);
+}
+
 #[test]
 fn ai_runs_are_idempotent_keep_multiround_history_and_branch_without_duplicate_user() {
     let db = database();

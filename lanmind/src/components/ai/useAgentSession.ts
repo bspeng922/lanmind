@@ -19,6 +19,7 @@ import {
   activeRun,
   aiError,
   modelKey,
+  isChatConnection,
   parseModelKey,
   type AIEvent,
   type Artifact,
@@ -239,7 +240,7 @@ export function useAgentSession({
 
   const availableModels = useMemo(
     () => data.catalog.connections
-      .filter((c) => c.enabled && c.bound)
+      .filter((c) => isChatConnection(c) && c.enabled && c.bound)
       .flatMap((c) =>
         c.models
           .filter((m) => m.enabled && !m.missing)

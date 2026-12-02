@@ -6,6 +6,9 @@ use crate::models::LlmConfig;
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 
+pub const IMAGE_PROVIDER: &str = "openai-image";
+pub const IMAGE_PURPOSE: &str = "image";
+
 pub fn protocol_for_provider(provider: &str) -> &'static str {
     if provider == "anthropic-compatible" {
         "anthropic"
@@ -15,7 +18,7 @@ pub fn protocol_for_provider(provider: &str) -> &'static str {
 }
 
 pub fn validate_provider_type(provider: &str) -> AiResult<()> {
-    if !["ollama", "vllm", "sglang", "openai-compatible", "anthropic-compatible"]
+    if !["ollama", "vllm", "sglang", "openai-compatible", "anthropic-compatible", IMAGE_PROVIDER]
         .contains(&provider)
     {
         return Err(AiError::new("INVALID_CONFIGURATION", "不支持的模型服务类型"));
@@ -49,9 +52,16 @@ pub fn normalize_base_url(raw: &str, provider: &str) -> AiResult<String> {
             }
         })
         .or_else(|| path.strip_suffix("/models"))
+        .or_else(|| {
+            if provider == IMAGE_PROVIDER {
+                path.strip_suffix("/images/generations")
+            } else {
+                None
+            }
+        })
         .unwrap_or(path);
     let path = if path.is_empty()
-        && (provider != "openai-compatible" || url.host_str() == Some("api.openai.com"))
+        && (!matches!(provider, "openai-compatible" | IMAGE_PROVIDER) || url.host_str() == Some("api.openai.com"))
     {
         "/v1".to_string()
     } else if provider == "ollama" && path.ends_with("/api/chat") {
@@ -118,6 +128,11 @@ impl Database {
                 FOREIGN KEY(workspace_id,user_id,conversation_id) REFERENCES ai_conversations(workspace_id,user_id,id));
             CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_active_conversation ON ai_runs(workspace_id,user_id,conversation_id)
                 WHERE status IN ('queued','running','waiting_approval','waiting_input','cancelling');
+            CREATE TABLE IF NOT EXISTS ai_generated_images(
+                workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,id TEXT NOT NULL,run_id TEXT NOT NULL,
+                bytes BLOB NOT NULL,PRIMARY KEY(workspace_id,user_id,id),
+                FOREIGN KEY(workspace_id,user_id,run_id) REFERENCES ai_runs(workspace_id,user_id,id) ON DELETE CASCADE);
+            CREATE INDEX IF NOT EXISTS idx_ai_generated_images_run ON ai_generated_images(workspace_id,user_id,run_id);
             CREATE TABLE IF NOT EXISTS ai_client_messages(
                 workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,conversation_id TEXT NOT NULL,client_message_id TEXT NOT NULL,
                 run_id TEXT NOT NULL,PRIMARY KEY(workspace_id,user_id,conversation_id,client_message_id));
@@ -412,6 +427,9 @@ impl Database {
                     "连接已被其他窗口修改，请刷新后重试",
                 ));
             }
+            if (existing.provider_type == IMAGE_PROVIDER) != (draft.provider_type == IMAGE_PROVIDER) {
+                return Err(AiError::new("INVALID_MODEL_PURPOSE", "请为生图模型单独创建供应商"));
+            }
         }
         let conn_id = draft.id.clone().unwrap_or_else(|| id("connection"));
         let base_url = normalize_base_url(&draft.base_url, &draft.provider_type)?;
@@ -499,15 +517,23 @@ impl Database {
                 self.conn.execute("INSERT INTO ai_model_entries VALUES(?,?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET payload_json=excluded.payload_json",params![ctx.user_id,model.id,conn_id,model.remote_model_id,serde_json::to_string(model)?])?;
                 self.conn.execute("INSERT INTO ai_model_bindings VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,model_entry_id) DO UPDATE SET enabled=excluded.enabled,sort_order=excluded.sort_order",params![ctx.workspace_id,ctx.user_id,conn_id,model.id,model.enabled,sort])?;
             }
-            if !catalog.defaults.contains_key("chat") {
-                if let Some(model) = models
-                    .iter()
-                    .find(|m| m.enabled && dto.enabled && dto.bound)
-                {
+            if dto.provider_type != IMAGE_PROVIDER && dto.enabled && dto.bound {
+                if let Some(model) = models.iter().find(|m| m.enabled && !m.missing) {
                     self.conn.execute(
-                        "INSERT OR IGNORE INTO ai_model_defaults VALUES(?,?,'chat',?)",
-                        params![ctx.workspace_id, ctx.user_id, model.id],
+                        "UPDATE ai_model_defaults SET model_entry_id=?
+                         WHERE workspace_id=? AND user_id=? AND purpose IN ('chat','quick_parse','report')
+                         AND model_entry_id IN (
+                             SELECT model_entry_id FROM ai_model_bindings
+                             WHERE workspace_id=? AND user_id=? AND connection_id=? AND enabled=0
+                         )",
+                        params![model.id, ctx.workspace_id, ctx.user_id, ctx.workspace_id, ctx.user_id, conn_id],
                     )?;
+                    if !catalog.defaults.contains_key("chat") {
+                        self.conn.execute(
+                            "INSERT OR IGNORE INTO ai_model_defaults VALUES(?,?,'chat',?)",
+                            params![ctx.workspace_id, ctx.user_id, model.id],
+                        )?;
+                    }
                 }
             }
             Ok(())
@@ -538,7 +564,7 @@ impl Database {
         let catalog = self.ai_catalog()?;
         let reference = explicit
             .or_else(|| catalog.defaults.get(purpose))
-            .or_else(|| catalog.defaults.get("chat"))
+            .or_else(|| (purpose != IMAGE_PURPOSE).then(|| catalog.defaults.get("chat")).flatten())
             .ok_or_else(|| {
                 AiError::new("MODEL_NOT_CONFIGURED", "请先在设置中添加并启用模型连接")
             })?;
@@ -552,10 +578,13 @@ impl Database {
                     "连接已停用或未绑定当前工作区，请重新选择",
                 )
             })?;
+        if (connection.provider_type == IMAGE_PROVIDER) != (purpose == IMAGE_PURPOSE) {
+            return Err(AiError::new("INVALID_MODEL_PURPOSE", "生图模型与对话模型需要分别选择"));
+        }
         let model = connection
             .models
             .iter()
-            .find(|m| m.id == reference.model_entry_id && m.enabled)
+            .find(|m| m.id == reference.model_entry_id && m.enabled && (purpose != IMAGE_PURPOSE || !m.missing))
             .cloned()
             .ok_or_else(|| {
                 AiError::new(
@@ -596,7 +625,7 @@ impl Database {
     }
 
     pub(crate) fn ai_set_default(&self, purpose: &str, reference: &ModelRef) -> AiResult<()> {
-        if !["chat", "quick_parse", "report", "agent"].contains(&purpose) {
+        if !["chat", "quick_parse", "report", "agent", IMAGE_PURPOSE].contains(&purpose) {
             return Err(AiError::new("INVALID_CONFIGURATION", "未知的模型用途"));
         }
         let (conn, model, _) = self.ai_resolve_model(purpose, Some(reference))?;
@@ -612,6 +641,31 @@ impl Database {
         let ctx = self.workspace_context()?;
         self.conn.execute("INSERT INTO ai_model_defaults VALUES(?,?,?,?) ON CONFLICT(workspace_id,user_id,purpose) DO UPDATE SET model_entry_id=excluded.model_entry_id",params![ctx.workspace_id,ctx.user_id,purpose,reference.model_entry_id])?;
         Ok(())
+    }
+
+    pub(crate) fn ai_clear_image_default(&self) -> AiResult<()> {
+        let ctx = self.workspace_context()?;
+        self.conn.execute(
+            "DELETE FROM ai_model_defaults WHERE workspace_id=? AND user_id=? AND purpose=?",
+            params![ctx.workspace_id, ctx.user_id, IMAGE_PURPOSE],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn ai_image_selection(&self) -> AiResult<Option<(ModelRef, i64)>> {
+        let catalog = self.ai_catalog()?;
+        let Some(reference) = catalog.defaults.get(IMAGE_PURPOSE) else {
+            return Ok(None);
+        };
+        Ok(catalog.connections.iter().find(|connection| {
+            connection.id == reference.connection_id
+                && connection.provider_type == IMAGE_PROVIDER
+                && connection.enabled
+                && connection.bound
+                && connection.models.iter().any(|model| {
+                    model.id == reference.model_entry_id && model.enabled && !model.missing
+                })
+        }).map(|connection| (reference.clone(), connection.config_revision)))
     }
 
     pub(crate) fn ai_delete_connection(&self, id: &str, revision: i64) -> AiResult<()> {

@@ -9,6 +9,7 @@
 import React from "react";
 import { Plus } from "lucide-react";
 import { tr, useLocale } from "../../i18n";
+import { IMAGE_PROVIDER } from "./aiClient";
 
 export interface PresetDef {
   name: string;
@@ -59,6 +60,14 @@ export const PRESETS: Record<string, PresetDef> = {
     get desc() { return tr("ai:presets.anthropicDesc"); },
     icon: "✳️",
     get badge() { return tr("ai:presets.anthropicBadge"); },
+  },
+  [IMAGE_PROVIDER]: {
+    get name() { return tr("ai:image.provider"); },
+    url: "https://api.openai.com/v1",
+    type: IMAGE_PROVIDER,
+    get desc() { return tr("ai:image.providerDescription"); },
+    icon: "🖼️",
+    get badge() { return tr("ai:image.generation"); },
   },
 };
 

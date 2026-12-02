@@ -2,7 +2,7 @@ import DiffMatchPatch from 'diff-match-patch';
 import { featureEnabled } from '../../modules/state';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { AI, modelKey, type Catalog, type ModelRef } from '../ai/aiClient';
+import { AI, isChatConnection, modelKey, type Catalog, type ModelRef } from '../ai/aiClient';
 import type { WorkspaceContext } from '../../utils/workspaceContext';
 
 export type PolishMode = 'document' | 'selection';
@@ -39,7 +39,7 @@ export const wikiPolishClient = {
 };
 
 export function polishModel(catalog: Catalog, remembered = ''): string {
-  const keys = catalog.connections.filter(c => c.enabled && c.bound)
+  const keys = catalog.connections.filter(c => isChatConnection(c) && c.enabled && c.bound)
     .flatMap(c => c.models.filter(m => m.enabled).map(m => modelKey({ connectionId: c.id, modelEntryId: m.id })));
   return [remembered, modelKey(catalog.defaults.chat), ...keys].find(key => keys.includes(key)) || '';
 }

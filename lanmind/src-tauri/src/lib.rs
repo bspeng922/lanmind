@@ -35,6 +35,7 @@ mod ai_secrets;
 mod ai_models;
 mod ai_store;
 mod ai_provider;
+mod ai_images;
 mod ai_files;
 mod ai_documents;
 mod ai_script;

@@ -1,7 +1,9 @@
 //! Durable run lifecycle. No SQLite or process-wide mutex is held across an await.
 use crate::{
     ai_files::{same_scope, FileRoots},
+    ai_images::{self, TOOL_NAME as IMAGE_TOOL},
     ai_mcp_client::McpSession,
+    ai_models::IMAGE_PURPOSE,
     ai_types::*,
     db::Database,
     workspace_scope::WorkspaceContext,
@@ -26,6 +28,7 @@ struct LiveData {
 struct ActiveRun {
     scope: WorkspaceContext,
     cancel: CancellationToken,
+    image_model: Option<(ModelRef, i64)>,
     data: Mutex<LiveData>,
     notify: Notify,
 }
@@ -131,11 +134,7 @@ impl AiRuntime {
         self.wiki_polish.cancel_matching(|_, c| c == connection);
         if let Ok(active) = self.active.lock() {
             for run in active.values() {
-                if run
-                    .data
-                    .lock()
-                    .is_ok_and(|d| d.run.model_ref.connection_id == connection)
-                {
+                if run.uses_connection(connection) {
                     run.cancel.cancel();
                 }
             }
@@ -146,10 +145,7 @@ impl AiRuntime {
         if let Ok(active) = self.active.lock() {
             for run in active.values() {
                 if same_scope(&run.scope, scope)
-                    && run
-                        .data
-                        .lock()
-                        .is_ok_and(|d| d.run.model_ref.connection_id == connection)
+                    && run.uses_connection(connection)
                 {
                     run.cancel.cancel();
                 }
@@ -237,7 +233,7 @@ impl AiRuntime {
         for root in &request.root_ids {
             self.roots.get(&scope, root)?;
         }
-        let (run, message, is_new, config, parameters, skills, mcp, history) = scoped(
+        let (run, message, is_new, config, parameters, skills, mcp, history, image_model) = scoped(
             &db,
             &scope,
             |db| {
@@ -265,6 +261,16 @@ impl AiRuntime {
                         if run.mode == "chat" { "chat" } else { "agent" },
                         Some(&run.model_ref),
                     )?;
+                    let image_model = if is_new
+                        && !read_only
+                        && matches!(&request.input, RunInput::NewMessage { .. })
+                        && model.capabilities.tools == Some(true)
+                        && model.capabilities.config_revision == Some(conn.config_revision)
+                    {
+                        db.ai_image_selection()?
+                    } else {
+                        None
+                    };
                     let mut parameters = conn.parameters;
                     merge_parameters(&mut parameters, model.parameters);
                     if let Some(p) = request.parameters.clone() {
@@ -280,7 +286,7 @@ impl AiRuntime {
                         message.parent_message_id.as_deref(),
                     )?;
                     Ok((
-                        run, message, is_new, config, parameters, skills, mcp, history,
+                        run, message, is_new, config, parameters, skills, mcp, history, image_model,
                     ))
                 })
             },
@@ -291,6 +297,7 @@ impl AiRuntime {
         let active = Arc::new(ActiveRun {
             scope: scope.clone(),
             cancel: lifetime.child_token(),
+            image_model,
             data: Mutex::new(LiveData {
                 run: run.clone(),
                 message,
@@ -354,6 +361,20 @@ impl AiRuntime {
         Ok(run)
     }
 }
+
+impl ActiveRun {
+    fn uses_connection(&self, connection: &str) -> bool {
+        self.data.lock().is_ok_and(|data| {
+            data.run.model_ref.connection_id == connection
+                || (self.image_model.as_ref().is_some_and(|(reference, _)| {
+                    reference.connection_id == connection
+                }) && data.run.tool_calls.iter().any(|call| {
+                    call.name == IMAGE_TOOL && call.status == "running"
+                }))
+        })
+    }
+}
+
 fn prepare_transaction<T>(db: &Database, f: impl FnOnce() -> AiResult<T>) -> AiResult<T> {
     db.conn.execute_batch("SAVEPOINT ai_runtime_prepare")?;
     match f() {
@@ -668,6 +689,7 @@ fn protocol(
         model_label: None,
         model_content: None,
         protocol: Some(value),
+        images: vec![],
     };
     scoped(db, &active.scope, |db| {
         db.ai_put_message_in(&active.scope, &data.run.conversation_id, &message)
@@ -713,11 +735,24 @@ async fn execute(
             "\nScheduled execution: read-only tools only. Produce a report; do not request writes.",
         );
     }
+    if active.image_model.is_some() {
+        system.push_str("\nUse generate_image only when the latest user message asks to create a new image. Use the user's requested subject and composition. The app displays the tool's saved image directly. Report failures accurately, and never invent image URLs or retry a generation automatically.");
+    }
     let mut messages = vec![json!({"role":"system","content":system})];
     messages.extend(history_messages(history));
     let agent = request.mode != "chat";
     let mut tools = Vec::new();
     let mut sessions = Vec::new();
+    if active.image_model.is_some() {
+        tools.push(tool(IMAGE_TOOL, "Generate a new image from a user request and display it in the conversation. One image per turn.",
+            json!({
+                "prompt":{"type":"string","minLength":1,"maxLength":4000},
+                "description":{"type":"string","minLength":1,"maxLength":240,"description":"Short description of the intended image for accessibility, in the user's language."},
+                "aspectRatio":{"type":"string","enum":["square","landscape","portrait"]}
+            }),
+            &["prompt", "description"],
+        ));
+    }
     if agent {
         tools.extend(crate::mcp::ai_tool_specs());
         tools.extend(common_tools());
@@ -738,6 +773,7 @@ async fn execute(
     }
     publish(app, db, active, "run.updated", json!({}), true, false)?;
     let mut total_calls = 0;
+    let mut image_attempted = false;
     let started = Instant::now();
     for _turn in 0..12 {
         valid(app, db, active)?;
@@ -793,7 +829,7 @@ async fn execute(
         if completion.calls.is_empty() {
             return Ok(());
         }
-        if !agent {
+        if !agent && tools.is_empty() {
             return Err(AiError::new("UNEXPECTED_TOOL_CALL", "聊天模式不能执行工具"));
         }
         total_calls += completion.calls.len();
@@ -844,19 +880,18 @@ async fn execute(
                     preview: None,
                 });
             }
-            let result = execute_tool(
-                app,
-                db,
-                active,
-                request,
-                &skills,
-                &sessions,
-                call_id,
-                name,
-                args,
-                read_only || replay.is_some(),
-            )
-            .await;
+            let result = if name == IMAGE_TOOL {
+                if std::mem::replace(&mut image_attempted, true) {
+                    Err(AiError::new("IMAGE_LIMIT", "每轮对话最多生成一张图片"))
+                } else {
+                    execute_image_tool(app, db, active, call_id, &args).await
+                }
+            } else {
+                execute_tool(
+                    app, db, active, request, &skills, &sessions, call_id, name, args,
+                    read_only || replay.is_some(),
+                ).await
+            };
             let denied = result
                 .as_ref()
                 .err()
@@ -897,11 +932,75 @@ async fn execute(
                 ));
             }
         }
+        if image_attempted {
+            tools.retain(|spec| spec["function"]["name"] != IMAGE_TOOL);
+        }
     }
     Err(AiError::new(
         "RUN_BUDGET_EXCEEDED",
         "已达到 12 轮工具推理上限，可查看执行记录后继续",
     ))
+}
+
+async fn execute_image_tool(
+    app: &AppHandle,
+    db: &Arc<Mutex<Database>>,
+    active: &ActiveRun,
+    call_id: &str,
+    args: &Value,
+) -> AiResult<Value> {
+    let selection = active
+        .image_model
+        .as_ref()
+        .ok_or_else(|| AiError::new("TOOL_NOT_AUTHORIZED", "当前对话未启用生图工具"))?;
+    let (reference, revision) = selection;
+    if let Some(call) = active
+        .data
+        .lock()
+        .map_err(|_| "运行状态不可用")?
+        .run
+        .tool_calls
+        .iter_mut()
+        .find(|call| call.id == call_id)
+    {
+        call.status = "running".into();
+    }
+    let config = scoped(db, &active.scope, |db| {
+        if db.ai_image_selection()?.as_ref() != Some(selection) {
+            return Err(AiError::new("CONFIG_CHANGED", "默认生图模型已更改，请重新发送"));
+        }
+        Ok(db.ai_resolve_model(IMAGE_PURPOSE, Some(reference))?.2)
+    })?;
+    publish(app, db, active, "tool.updated", json!({}), true, false)?;
+    let (image, bytes) = ai_images::generate(
+        &config,
+        arg(args, "prompt")?,
+        arg(args, "description")?,
+        args["aspectRatio"].as_str(),
+        &active.cancel,
+    )
+    .await?;
+    valid(app, db, active)?;
+    let mut data = active.data.lock().map_err(|_| "运行状态不可用")?;
+    let mut message = data.message.clone();
+    message.images.push(image.clone());
+    scoped(db, &active.scope, |db| {
+        let (connection, _, _) = db.ai_resolve_model(IMAGE_PURPOSE, Some(reference))?;
+        if active.cancel.is_cancelled() || connection.config_revision != *revision {
+            return Err(AiError::new("CANCELLED", "生图已停止"));
+        }
+        prepare_transaction(db, || {
+            db.ai_store_generated_image(&active.scope, &data.run.id, &image, &bytes)?;
+            db.ai_put_message_in(&active.scope, &data.run.conversation_id, &message)
+        })
+    })?;
+    data.message = message;
+    Ok(json!({
+        "imageGenerated": true,
+        "description": image.description,
+        "width": image.width,
+        "height": image.height,
+    }))
 }
 
 async fn execute_tool(

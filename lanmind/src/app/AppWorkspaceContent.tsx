@@ -14,12 +14,13 @@ import type {
   LocalDirectory,
   Project,
   Task,
+  TaskAttachment,
   User,
   WorkItemState,
   Workspace,
 } from '../types';
 import type { ShortcutItem } from './shortcuts';
-import { getWorkspaceContext } from '../utils/workspaceContext';
+import { getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
 import { parseGroupFilterValue, type ProjectLayout } from '../utils/taskLayout';
 import { GROUP_TO_LEGACY_STATUS, defaultStateFor } from '../utils/workItemState';
 import { ListView } from '../components/ListView';
@@ -105,6 +106,7 @@ export interface AppWorkspaceContentProps {
   setInitialTaskProjectId: (val: string | undefined) => void;
   setTaskModalInitialTitle: (val: string) => void;
   setTaskModalInitialDescription: (val: string) => void;
+  setTaskModalInitialAttachments: (attachments: TaskAttachment[]) => void;
   setIsTaskModalOpen: (open: boolean) => void;
   setFilesProject: (project: Project | null) => void;
   setActivityTask: (task: Task | null) => void;
@@ -180,6 +182,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
   setInitialTaskProjectId,
   setTaskModalInitialTitle,
   setTaskModalInitialDescription,
+  setTaskModalInitialAttachments,
   setIsTaskModalOpen,
   setFilesProject,
   setActivityTask,
@@ -316,41 +319,35 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
           workspaceId={workspace?.id}
           initialConversationId={linkedAiConversationId || activeAiConversationId}
           onActiveConversationChange={handleActiveAiConversationChange}
-          onOpenCreateTask={(initialTitle, initialDescription) => {
+          onOpenCreateTask={(initialTitle, initialDescription, attachments) => {
             setTaskToEdit(null);
-            setTaskModalInitialTitle(initialTitle || '');
-            setTaskModalInitialDescription(initialDescription || '');
+            setTaskModalInitialTitle(initialTitle);
+            setTaskModalInitialDescription(initialDescription);
+            setTaskModalInitialAttachments(attachments);
             setIsTaskModalOpen(true);
           }}
           onOpenCreateWiki={
             enabledFeatures.wiki
               ? async (initialContent, initialTitle) => {
-                  try {
-                    const { loadWikiState, saveWikiState, createWikiDocument } = await import(
-                      '../components/wiki/wikiStore'
-                    );
-                    const wsId = workspace?.id ?? null;
-                    const scope = getWorkspaceContext();
-                    const state = loadWikiState(wsId, scope);
-                    const newDoc = createWikiDocument({
-                      title: initialTitle || '',
-                      content: initialContent || '',
-                      parentId: null,
-                      sortOrder: state.documents.length,
-                    });
-                    (newDoc as { workspaceId?: string }).workspaceId = wsId ?? undefined;
-                    const nextState = {
-                      ...state,
-                      documents: [...state.documents, newDoc],
-                      selectedId: newDoc.id,
-                    };
-                    saveWikiState(nextState, wsId, scope, true);
-                    setLinkedWikiId({ id: newDoc.id, nonce: ++linkedWikiNonceRef.current });
-                    setSelectedProjectId(null);
-                    setCurrentView('wiki');
-                  } catch (err) {
-                    console.error('Failed to create wiki page from AI message:', err);
+                  const scope = getWorkspaceContext();
+                  const { loadWikiState, saveWikiState, createWikiDocument } = await import('../components/wiki/wikiStore');
+                  if (!sameWorkspace(scope)) throw new Error('工作区已切换 / Workspace changed');
+                  const wsId = workspace?.id ?? null;
+                  const state = loadWikiState(wsId, scope);
+                  const newDoc = createWikiDocument({
+                    title: initialTitle || '',
+                    content: initialContent,
+                    parentId: null,
+                    sortOrder: state.documents.length,
+                  });
+                  newDoc.workspaceId = wsId ?? undefined;
+                  const nextState = { ...state, documents: [...state.documents, newDoc], selectedId: newDoc.id };
+                  if (!saveWikiState(nextState, wsId, scope, true)) {
+                    throw new Error(tr('wiki:wikiView.saveFailed'));
                   }
+                  setLinkedWikiId({ id: newDoc.id, nonce: ++linkedWikiNonceRef.current });
+                  setSelectedProjectId(null);
+                  setCurrentView('wiki');
                 }
               : undefined
           }

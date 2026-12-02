@@ -18,7 +18,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, Cpu, Search, Sparkles, Wrench, X } from "lucide-react";
 import { tr, useLocale } from "../../i18n";
 import { useTheme } from "../../context/ThemeContext";
-import { modelKey, type Catalog } from "./aiClient";
+import { isChatConnection, modelKey, type Catalog } from "./aiClient";
 
 export type ModelBrand =
   | "qwen"
@@ -224,7 +224,7 @@ export function GroupedModelSelect({
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
 
   const connections = useMemo(
-    () => catalog.connections.filter((c) => c.enabled && c.bound),
+    () => catalog.connections.filter((c) => isChatConnection(c) && c.enabled && c.bound),
     [catalog.connections]
   );
 

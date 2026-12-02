@@ -42,7 +42,7 @@ test('discovers with the current draft without saving and only marks the active 
   await expect(models).toBeVisible();
   await expect(provider).toBeVisible();
   await models.getByText('another-model', { exact: true }).click();
-  await models.getByRole('button', { name: 'Save Models', exact: true }).click();
+  await models.getByRole('button', { name: 'Apply selection', exact: true }).click();
   await expect(models).toHaveCount(0);
   await expect(provider.getByText('another-model', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__aiFixture.data.catalog.connections.length)).toBe(2);
@@ -101,6 +101,61 @@ test('an existing provider discovers with edited type and address without updati
   });
   expect(snapshot.draft).toMatchObject({ id: 'local', providerType: 'anthropic-compatible', baseUrl: 'http://edited.invalid/v1', credentialChange: { action: 'keep' } });
   expect(snapshot.saved).toMatchObject({ revision: 1, providerType: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' });
+});
+
+test('replacing an existing provider model keeps the removed model unselected after saving', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=ai-agent&locale=en-US');
+  await page.getByRole('button', { name: 'Models and Agent settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Models and Agent settings' });
+  const card = settings.locator('.provider-connection').filter({ hasText: 'Local Ollama' });
+  const edit = card.getByTitle('Edit provider', { exact: true });
+  const provider = page.getByRole('dialog', { name: 'Edit Model Provider: Local Ollama' });
+  const models = page.getByRole('dialog', { name: 'Fetch Models', exact: true });
+  const discover = provider.getByRole('button', { name: 'Discover models', exact: true });
+  const save = provider.getByRole('button', { name: 'Save Provider', exact: true });
+
+  await edit.click();
+  await discover.click();
+  await models.getByRole('checkbox', { name: 'same-model', exact: true }).uncheck();
+  await models.getByRole('checkbox', { name: 'another-model', exact: true }).check();
+  await models.getByRole('button', { name: 'Apply selection', exact: true }).click();
+  await save.click();
+  await expect(provider).toBeHidden();
+  await expect(card.getByText('1 models', { exact: true })).toBeVisible();
+  await expect(card.getByText('Same model', { exact: true })).toHaveCount(0);
+  await expect(card.getByText('another-model', { exact: true })).toBeVisible();
+
+  await edit.click();
+  await expect(provider.getByText('1 available models selected')).toBeVisible();
+  await expect(provider.getByText('Same model', { exact: true })).toHaveCount(0);
+  await discover.click();
+  await expect(models.getByRole('checkbox', { name: 'same-model', exact: true })).not.toBeChecked();
+  await expect(models.getByRole('checkbox', { name: 'another-model', exact: true })).toBeChecked();
+  await models.getByRole('checkbox', { name: 'same-model', exact: true }).check();
+  await models.getByRole('button', { name: 'Apply selection', exact: true }).click();
+  await expect(provider.getByText('Same model', { exact: true })).toBeVisible();
+  await save.click();
+  await expect(provider).toBeHidden();
+  expect(await page.evaluate(() => (window as any).__aiFixture.data.catalog.connections
+    .find((c: any) => c.id === 'local').models.find((m: any) => m.remoteModelId === 'same-model')))
+    .toMatchObject({ id: 'local-model', enabled: true });
+});
+
+test('discovery allows removing a configured model missing from the upstream list', async ({ page }) => {
+  const provider = await openProvider(page);
+  const model = provider.getByRole('textbox', { name: 'Remote model ID', exact: true });
+  await model.fill('manual-model');
+  await model.press('Enter');
+  await provider.getByRole('button', { name: 'Discover models', exact: true }).click();
+  const models = page.getByRole('dialog', { name: 'Fetch Models', exact: true });
+  await models.getByRole('button', { name: 'Existing Models (1)', exact: true }).click();
+  const manual = models.getByRole('checkbox', { name: 'manual-model', exact: true });
+  await expect(manual).toBeChecked();
+  await manual.press('Space');
+  await expect(manual).not.toBeChecked();
+  await models.getByRole('button', { name: 'Apply selection', exact: true }).click();
+  await expect(provider.getByText('0 available models selected')).toBeVisible();
+  await expect(provider.getByText('manual-model', { exact: true })).toHaveCount(0);
 });
 
 test('a channel explains why its connection test is unavailable', async ({ page }) => {

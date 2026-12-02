@@ -3,6 +3,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { AgentWorkspace } from "../../src/components/ai/AgentWorkspace";
 import { ModelSettingsPanel } from "../../src/components/ai/ModelSettingsPanel";
+import { TaskModal } from "../../src/components/TaskModal";
 import {
   AI,
   type Bootstrap,
@@ -13,11 +14,12 @@ import {
   type RunRequest,
   type View,
   type Connection,
+  type Model,
   type ModelRef,
   type Extension,
   type Schedule,
 } from "../../src/components/ai/aiClient";
-import type { User } from "../../src/types";
+import type { Task, TaskAttachment, User } from "../../src/types";
 import { getWorkspaceContext, setWorkspaceContext, type WorkspaceContext } from "../../src/utils/workspaceContext";
 
 // Browser UI fixture only. Protocol, files and SQLite are tested in Rust.
@@ -28,6 +30,8 @@ export const state = {
   all: new Map<string, Message[]>(),
   requests: [] as RunRequest[],
   conversions: [] as { type: 'task' | 'wiki'; title: string | undefined; content: string | undefined }[],
+  convertedTask: null as Pick<Task, 'title' | 'description' | 'attachments'> | null,
+  failImageRead: false,
   connectionRequests: [] as { action: string; payload: Record<string, unknown> }[],
   deferConnectionAction: null as "connection.save" | "connection.discover" | null,
   releaseConnectionAction: null as ((error?: string) => void) | null,
@@ -215,6 +219,10 @@ export function initializeAIFixture(isolationUser?: string) {
       case "conversation.view":
         result = state.views.get(p.id);
         break;
+      case "image.read":
+        if (state.failImageRead || p.id !== "image-fixture") throw Error("Image not found");
+        result = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        break;
       case "conversation.poll": {
         const v = state.views.get(p.id)!;
         const last = v.runs[0];
@@ -357,7 +365,12 @@ export function initializeAIFixture(isolationUser?: string) {
         result = run;
         const requestedWrite = workspaceWrites.find(f => user.content.toLowerCase().includes(f.prompt));
         const requestedRead = workspaceReads.find(f => user.content.toLowerCase().includes(f.prompt));
-        if ((user.content.startsWith('clarify ') || user.content.includes('请排查') || user.content.includes('排期调整建议')) && request.input.kind === 'new_message') {
+        if (user.content === "Draw a mountain" && request.input.kind === "new_message") {
+          window.setTimeout(() => {
+            message.images = [{ id: "image-fixture", mimeType: "image/png", width: 1, height: 1, description: "Mountain" }];
+            finish(view, run, "");
+          }, 100);
+        } else if ((user.content.startsWith('clarify ') || user.content.includes('请排查') || user.content.includes('排期调整建议')) && request.input.kind === 'new_message') {
           const legacy = user.content === 'clarify legacy';
           const inline = user.content === 'clarify dsml';
           const multipleInline = user.content === 'clarify dsml multiple';
@@ -446,17 +459,19 @@ export function initializeAIFixture(isolationUser?: string) {
         break;
       }
       case "connection.save": {
-        let c = data.catalog.connections.find((c) => c.id === p.id);
+        const c = data.catalog.connections.find((c) => c.id === p.id);
         if (c && c.revision !== p.expectedRevision)
           throw Error("CONFIG_CONFLICT");
-        const models = p.models.map((m: any) => ({
-          ...m,
-          id: m.id || id("model"),
+        const models = (p.models as Model[]).map((model) => ({
+          ...model,
+          id: c?.models.find((item) => item.remoteModelId === model.remoteModelId)?.id ?? id("model"),
         }));
+        const submitted = new Set(models.map((model) => model.remoteModelId));
+        const removed = c?.models.filter((model) => !submitted.has(model.remoteModelId)) ?? [];
         const saved = {
           ...p,
           id: p.id || id("connection"),
-          models,
+          models: [...models, ...removed.map((model) => ({ ...model, enabled: false }))],
           revision: (c?.revision || 0) + 1,
           configRevision: (c?.configRevision || 0) + 1,
           hasCredential:
@@ -631,6 +646,8 @@ export function AIWorkspaceIsolationFixture({ user }: { user: User }) {
 }
 export const AIFixture: React.FC<{ user: User }> = ({ user }) => {
   initializeAIFixture();
+  if (!getWorkspaceContext()) setWorkspaceContext({ workspaceId: 'fixture-ai', userId: user.id, revision: 1 });
+  const [taskDraft, setTaskDraft] = React.useState<{ title: string; content: string; attachments: TaskAttachment[] } | null>(null);
   return (
     <div className="h-screen relative">
       <AgentWorkspace
@@ -638,9 +655,17 @@ export const AIFixture: React.FC<{ user: User }> = ({ user }) => {
         projects={[]}
         currentUser={user}
         workspaceId="fixture-ai"
-        onOpenCreateTask={(title, content) => { state.conversions.push({ type: 'task', title, content }); }}
+        onOpenCreateTask={(title, content, attachments) => {
+          state.conversions.push({ type: 'task', title, content });
+          if (attachments.length) setTaskDraft({ title, content, attachments });
+        }}
         onOpenCreateWiki={(content, title) => { state.conversions.push({ type: 'wiki', title, content }); }}
       />
+      {taskDraft && <TaskModal
+        isOpen projects={[]} users={[user]} tasks={[]} currentUser={user}
+        initialTitle={taskDraft.title} initialDescription={taskDraft.content} initialAttachments={taskDraft.attachments}
+        onClose={() => setTaskDraft(null)} onSaveTask={async (task) => { state.convertedTask = task; }}
+      />}
       {/* Test helper button for automated test suites */}
       <button
         type="button"

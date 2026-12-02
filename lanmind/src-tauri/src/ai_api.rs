@@ -79,12 +79,20 @@ pub async fn ai_api(
             state.ai.cancel_connection(id);
             Ok(Value::Null)
         }
-        "default.set" => scoped(&state.db, scope, |db| {
-            db.ai_set_default(
-                string(&payload, "purpose")?,
-                &serde_json::from_value::<ModelRef>(payload["modelRef"].clone())?,
-            )?;
+        "default.set" => {
+            let purpose = string(&payload, "purpose")?;
+            scoped(&state.db, scope, |db| {
+                if purpose == crate::ai_models::IMAGE_PURPOSE
+                    && payload.get("modelRef").is_some_and(Value::is_null)
+                {
+                    return db.ai_clear_image_default();
+                }
+                db.ai_set_default(purpose, &serde_json::from_value(payload["modelRef"].clone())?)
+            })?;
             Ok(Value::Null)
+        }
+        "image.read" => scoped(&state.db, scope, |db| {
+            db.ai_read_generated_image(scope, string(&payload, "id")?)
         }),
         "connection.discover" => {
             let config = scoped(&state.db, scope, |db| {

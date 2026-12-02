@@ -10,6 +10,7 @@ import type {
   User,
   Project,
   Task,
+  TaskAttachment,
   ChatUnreadSummary,
   ChatConversationRef,
 } from './types';
@@ -140,6 +141,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
   const [initialTaskProjectId, setInitialTaskProjectId] = useState<string | undefined>(undefined);
   const [taskModalInitialTitle, setTaskModalInitialTitle] = useState('');
   const [taskModalInitialDescription, setTaskModalInitialDescription] = useState('');
+  const [taskModalInitialAttachments, setTaskModalInitialAttachments] = useState<TaskAttachment[]>();
 
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [isProjectCreateModalOpen, setIsProjectCreateModalOpen] = useState(false);
@@ -633,6 +635,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
           setInitialTaskProjectId={setInitialTaskProjectId}
           setTaskModalInitialTitle={setTaskModalInitialTitle}
           setTaskModalInitialDescription={setTaskModalInitialDescription}
+          setTaskModalInitialAttachments={setTaskModalInitialAttachments}
           setIsTaskModalOpen={setIsTaskModalOpen}
           setFilesProject={setFilesProject}
           setActivityTask={setActivityTask}
@@ -694,6 +697,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
           setIsTaskModalOpen(false);
           setTaskModalInitialTitle('');
           setTaskModalInitialDescription('');
+          setTaskModalInitialAttachments(undefined);
           setInitialTaskStartDate(undefined);
           setInitialTaskDate(undefined);
         }}
@@ -709,6 +713,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
         initialTaskProjectId={initialTaskProjectId}
         taskModalInitialTitle={taskModalInitialTitle}
         taskModalInitialDescription={taskModalInitialDescription}
+        taskModalInitialAttachments={taskModalInitialAttachments}
         isWorkspaceModalOpen={isWorkspaceModalOpen}
         onCloseWorkspaceModal={() => setIsWorkspaceModalOpen(false)}
         activityTask={activityTask}

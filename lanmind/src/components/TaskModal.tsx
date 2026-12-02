@@ -98,6 +98,7 @@ interface TaskModalProps {
   initialProjectId?: string;
   initialTitle?: string;
   initialDescription?: string;
+  initialAttachments?: TaskAttachment[];
   tagSuggestions?: TaskTagUsage[];
   /** 当前作用域的状态定义。缺失时状态下拉为空，读写退回旧的字面量取值。 */
   states?: WorkItemState[];
@@ -124,6 +125,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   initialProjectId,
   initialTitle,
   initialDescription,
+  initialAttachments,
   tagSuggestions = [],
   states = [],
   canEditTask = () => true,
@@ -341,10 +343,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setIsShared(Boolean(initialProjectId));
       setSubtasks([]);
       setTags([tr("tasks:taskModal.general")]);
-      setAttachments([]);
+      setAttachments(initialAttachments ?? []);
     }
     return () => { disposed = true; };
-  }, [activeTask?.id, isOpen, initialDate, initialStartDate, initialStatus, initialProjectId, initialTitle, initialDescription, currentUser.id]);
+  }, [activeTask?.id, isOpen, initialDate, initialStartDate, initialStatus, initialProjectId, initialTitle, initialDescription, initialAttachments, currentUser.id]);
 
   /**
    * 状态列表可能晚于弹窗打开才就位（异步加载或项目状态变更）。

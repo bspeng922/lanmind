@@ -34,6 +34,9 @@ import { tr, useLocale } from "../../i18n";
 import {
   AI,
   aiError,
+  IMAGE_PROVIDER,
+  modelKey,
+  parseModelKey,
   type Catalog,
   type Connection,
   type Model,
@@ -52,18 +55,16 @@ import {
 import { PRESETS, ProviderPresetGrid } from "./ProviderPresets";
 import { EnabledSwitch } from "./EnabledSwitch";
 
-const newModelItem = (remoteModelId: string): Model => ({
-  id: "",
-  remoteModelId,
-  displayName: remoteModelId,
+const selectModel = (remoteModelId: string, existing?: Model): Model => ({
+  ...(existing ?? { id: "", remoteModelId, displayName: remoteModelId, capabilities: {}, parameters: {} }),
   enabled: true,
   missing: false,
-  capabilities: {},
-  parameters: {},
 });
 
+const enabledModels = (connection: Connection) => connection.models.filter((model) => model.enabled);
+
 export const ModelProvidersPanel: React.FC = () => {
-  useLocale();
+  const { locale } = useLocale();
   const modalTitleId = useId();
   const [catalog, setCatalog] = useState<Catalog>({ schemaVersion: 2, connections: [], defaults: {} });
   const [draft, setDraft] = useState<Connection | null>(null);
@@ -71,7 +72,7 @@ export const ModelProvidersPanel: React.FC = () => {
   const [keyInput, setKeyInput] = useState("");
   const [clearKey, setClearKey] = useState(false);
   const [customModelInput, setCustomModelInput] = useState("");
-  const [pendingAction, setPendingAction] = useState<"save" | "discover" | "toggle" | "delete" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"save" | "discover" | "toggle" | "delete" | "default" | null>(null);
   const busy = pendingAction !== null;
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -105,6 +106,33 @@ export const ModelProvidersPanel: React.FC = () => {
     void loadCatalog();
   }, [loadCatalog]);
 
+  const imageModelKey = modelKey(catalog.defaults.image);
+  const imageModels = catalog.connections
+    .filter((connection) => connection.providerType === IMAGE_PROVIDER && connection.enabled && connection.bound)
+    .flatMap((connection) => connection.models
+      .filter((model) => model.enabled && !model.missing)
+      .map((model) => ({
+        value: modelKey({ connectionId: connection.id, modelEntryId: model.id }),
+        label: `${model.displayName} · ${connection.name}`,
+      })));
+  if (imageModelKey && !imageModels.some((option) => option.value === imageModelKey)) {
+    imageModels.push({ value: imageModelKey, label: tr("ai:image.modelUnavailable") });
+  }
+  const setImageModel = async (key: string) => {
+    if (busy) return;
+    setPendingAction("default");
+    setError("");
+    setNotice("");
+    try {
+      await AI.call("default.set", { purpose: "image", modelRef: parseModelKey(key) });
+      await loadCatalog();
+    } catch (error) {
+      setError(aiError(error));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
   // 从预设创建新供应商
   const startCreateFromPreset = (presetKey: string) => {
     const p = PRESETS[presetKey];
@@ -133,12 +161,11 @@ export const ModelProvidersPanel: React.FC = () => {
 
   // 开始编辑现有供应商
   const startEditConnection = (conn: Connection) => {
-    const next = structuredClone(conn);
-    if (!next.bound) {
-      next.bound = true;
-      next.models = next.models.map((model) => ({ ...model, enabled: true }));
-    }
-    setDraft(next);
+    setDraft({
+      ...conn,
+      bound: true,
+      models: conn.bound ? enabledModels(conn) : conn.models.map((model) => ({ ...model, enabled: true })),
+    });
     setIsCreating(false);
     setKeyInput("");
     setClearKey(false);
@@ -224,7 +251,7 @@ export const ModelProvidersPanel: React.FC = () => {
         parameters: connection.parameters,
         models: !connection.bound && enabled
           ? connection.models.map((model) => ({ ...model, enabled: true }))
-          : connection.models,
+          : enabledModels(connection),
         credentialChange: { action: "keep" },
       });
       await loadCatalog();
@@ -279,18 +306,19 @@ export const ModelProvidersPanel: React.FC = () => {
     }
   };
 
-  // 勾选后保存模型列表
+  const savedDraftModels = catalog.connections.find((connection) => connection.id === draft?.id)?.models ?? [];
+
+  // 将勾选结果应用到供应商草稿
   const handleSaveFetchedModels = (selectedIds: string[]) => {
     if (!draft) return;
-    const existingMap = new Map<string, Model>(draft.models.map((m) => [m.remoteModelId, m]));
-    const nextModels: Model[] = selectedIds.map((id) => {
+    const existingMap = new Map([...savedDraftModels, ...draft.models].map((model) => [model.remoteModelId, model]));
+    const discovered = new Set(fetchModalData.availableIds);
+    const nextModels = selectedIds.map((id) => {
       const existing = existingMap.get(id);
-      return existing ? { ...existing, enabled: true, missing: false } : newModelItem(id);
+      return existing && !discovered.has(id) ? existing : selectModel(id, existing);
     });
 
     setDraft({ ...draft, models: nextModels });
-    setNotice(tr("ai:v2.selectedModelsCount", { count: nextModels.length }));
-    setTimeout(() => setNotice(""), 3000);
   };
 
   // 手动添加单个模型
@@ -302,9 +330,10 @@ export const ModelProvidersPanel: React.FC = () => {
       setCustomModelInput("");
       return;
     }
+    const existing = savedDraftModels.find((model) => model.remoteModelId === modelName);
     setDraft({
       ...draft,
-      models: [...draft.models, newModelItem(modelName)],
+      models: [...draft.models, selectModel(modelName, existing)],
     });
     setCustomModelInput("");
   };
@@ -331,8 +360,9 @@ export const ModelProvidersPanel: React.FC = () => {
       { value: "sglang", label: tr("ai:v2.providerSglang"), tone: "emerald" },
       { value: "openai-compatible", label: tr("ai:v2.providerOpenai"), tone: "slate" },
       { value: "anthropic-compatible", label: tr("ai:v2.providerAnthropic"), tone: "amber" },
+      { value: IMAGE_PROVIDER, label: tr("ai:image.provider"), tone: "slate" },
     ],
-    []
+    [locale]
   );
 
   const initialSelectedModelIds = useMemo(
@@ -389,9 +419,28 @@ export const ModelProvidersPanel: React.FC = () => {
         </div>
       </section>
 
+      <section aria-labelledby={`${modalTitleId}-image-model`} className="rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
+        <div className="provider-assistant-row flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h4 id={`${modalTitleId}-image-model`} className="text-xs font-bold text-main">{tr("ai:image.defaultModel")}</h4>
+            <p className="mt-0.5 text-meta text-quiet">{tr("ai:image.defaultModelHint")}</p>
+          </div>
+          <div className="w-full max-w-72">
+            <ThemeSelect
+              ariaLabel={tr("ai:image.defaultModel")}
+              value={imageModelKey}
+              options={[{ value: "", label: tr("ai:image.disabled") }, ...imageModels]}
+              onChange={(key) => void setImageModel(key)}
+              disabled={busy}
+              portal
+            />
+          </div>
+        </div>
+      </section>
+
       {/* 状态与通知消息 */}
       {error && !draft && (
-        <div className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
           <button type="button" onClick={() => setError("")} className="ml-auto text-danger/70 hover:text-danger">
@@ -456,7 +505,9 @@ export const ModelProvidersPanel: React.FC = () => {
                 <ThemeSelect
                   portal
                   value={draft.providerType}
-                  options={providerTypeOptions}
+                  options={isCreating ? providerTypeOptions : providerTypeOptions.filter((option) =>
+                    (option.value === IMAGE_PROVIDER) === (draft.providerType === IMAGE_PROVIDER))}
+                  disabled={!isCreating && draft.providerType === IMAGE_PROVIDER}
                   onChange={(val) => setDraft({ ...draft, providerType: val })}
                   ariaLabel={tr("ai:v2.providerType")}
                 />
@@ -561,9 +612,8 @@ export const ModelProvidersPanel: React.FC = () => {
                       type="button"
                       onClick={handleClearAllModels}
                       className="rounded-xl border border-edge bg-surface px-2.5 py-1.5 text-xs font-semibold text-quiet hover:text-danger hover:border-danger/30 transition-colors"
-                      title={tr("ai:v2.removeModelTitle")}
                     >
-                      {tr("ai:v2.clearCredential") || "清除所有"}
+                      {tr("ai:v2.clearModels")}
                     </button>
                   )}
                 </div>
@@ -662,11 +712,12 @@ export const ModelProvidersPanel: React.FC = () => {
           <div className="provider-connections">
             {catalog.connections.map((c) => {
               const presetInfo = PRESETS[c.providerType] || { icon: "⚙️", badge: tr("ai:v2.custom") };
+              const models = enabledModels(c);
               const testUnavailableHint = !c.bound
                 ? tr("ai:v2.providerUnboundHint")
                 : !c.enabled
                   ? tr("ai:v2.testConnectionDisabled")
-                  : !c.models.some((model) => model.enabled)
+                  : models.length === 0
                     ? tr("ai:v2.testConnectionNoEnabledModels")
                     : undefined;
               const testHintId = `${modalTitleId}-test-${c.id}`;
@@ -706,9 +757,9 @@ export const ModelProvidersPanel: React.FC = () => {
                     {/* 卡片中间：模型数量与预览 tags */}
                     <div className="my-2.5 flex flex-wrap gap-1 items-center">
                       <span className="rounded-md bg-card px-2 py-0.5 text-meta font-mono text-sub border border-edge/60">
-                        {tr("ai:v2.modelsCount", { count: c.models.length })}
+                        {tr("ai:v2.modelsCount", { count: models.length })}
                       </span>
-                      {c.models.slice(0, 3).map((m) => (
+                      {models.slice(0, 3).map((m) => (
                         <span
                           key={m.id || m.remoteModelId}
                           className="rounded-md bg-canvas px-1.5 py-0.5 text-caption font-mono text-quiet truncate max-w-[120px]"
@@ -717,8 +768,8 @@ export const ModelProvidersPanel: React.FC = () => {
                           {m.displayName || m.remoteModelId}
                         </span>
                       ))}
-                      {c.models.length > 3 && (
-                        <span className="text-caption text-quiet font-mono">+{c.models.length - 3}</span>
+                      {models.length > 3 && (
+                        <span className="text-caption text-quiet font-mono">+{models.length - 3}</span>
                       )}
                     </div>
                   </div>
@@ -726,7 +777,7 @@ export const ModelProvidersPanel: React.FC = () => {
                   {/* 卡片右下角操作按钮：测试、编辑、删除（仅图标） */}
                   <div className="flex items-center justify-end gap-1.5 border-t border-edge/60 pt-2.5 mt-2">
                     {/* 测试按钮 */}
-                    <button
+                    {c.providerType !== IMAGE_PROVIDER && <button
                       type="button"
                       disabled={busy}
                       aria-disabled={Boolean(testUnavailableHint) || undefined}
@@ -737,7 +788,7 @@ export const ModelProvidersPanel: React.FC = () => {
                       title={testUnavailableHint ?? tr("ai:v2.testConnectionTitle")}
                     >
                       <Gauge className="w-3.5 h-3.5" />
-                    </button>
+                    </button>}
 
                     {/* 编辑按钮 */}
                     <button
