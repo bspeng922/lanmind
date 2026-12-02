@@ -117,7 +117,7 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
       <div className="project-layout-row" data-field={field} key={field}>
         <span>{field === 'dateFilter' ? tr(activeView === 'calendar' ? 'tasks:taskLayoutPanel.scheduleDate' : 'tasks:taskLayoutPanel.dueDate') : label}</span>
         <div className="relative flex items-center min-w-0 flex-1">
-          <ThemeSelect multiple portal searchable={searchable} popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${label}`}
+          <ThemeSelect multiple clearValue="ALL" portal searchable={searchable} popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${label}`}
             value={layout[field].map((value) => JSON.stringify(value))}
             options={[{ value: 'ALL', label: tr('tasks:taskLayoutPanel.all') }, ...options[field].map((option) => ({ ...option, value: JSON.stringify(option.value) }))]}
             onChange={(values) => onLayoutChange({ [field]: values.map((value) => JSON.parse(value)) })} />

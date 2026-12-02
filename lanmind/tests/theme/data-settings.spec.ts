@@ -1,11 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('data settings import work items, restore and export archives, and locate attachment directories', async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.addInitScript(() => {
+const getDataSettingsCalls = (page: Page) => page.evaluate(() => (window as Window & {
+  dataSettingsCalls?: { command: string; args: Record<string, unknown> }[];
+}).dataSettingsCalls ?? []);
+
+const mockDataSettings = (page: Page) =>
+  page.addInitScript(() => {
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     const context = { workspaceId: 'test-workspace', userId: 'local-user@desktop', revision: 1 };
     const dialogPaths = ['C:/data/tasks.csv', 'C:/data/backup.json', 'C:/data/document.pdf'];
+    const tasks = ['theme-project-1', 'theme-project-2', 'theme-project-3', null].map((projectId, index) => ({
+      id: `task-${index + 1}`, title: `Task ${index + 1}`, description: '', priority: 'P2',
+      assigneeId: context.userId, projectId, status: 'todo',
+    }));
+    const history: Record<string, unknown>[] = [];
     let entries = [{
       id: 'wiki:unused.png', name: 'unused.png', status: 'unreferenced', source: null,
       storageName: null, sizeBytes: 12, fingerprint: '12:old', wiki: true, restorable: false,
@@ -34,6 +42,13 @@ test('data settings import work items, restore and export archives, and locate a
             case 'import_task_batch': return { createdCount: 1 };
             case 'import_tasks': return { importedCount: 4, restoredCount: 0, skippedCount: 0, convertedCount: 0 };
             case 'export_tasks': return { exportedCount: 1, path: 'C:/exports/tasks.json', historySaved: true };
+            case 'get_tasks': return tasks;
+            case 'save_task_export':
+              history.unshift({
+                id: `export-${history.length + 1}`, exportedBy: 'Local user', exportedOn: '2026-01-01T00:00:00Z',
+                scope: args.scope, projectName: 'Project 1, Project 3', format: args.format, taskCount: args.taskCount,
+              });
+              return history;
             case 'scan_attachment_resources': return { directory: 'C:/storage', entries };
             case 'restore_attachment_resource':
               entries = entries.filter(entry => entry.id !== args.id);
@@ -41,7 +56,7 @@ test('data settings import work items, restore and export archives, and locate a
             case 'clean_attachment_resources':
               entries = [];
               return { removed: 1, skipped: 0, failed: 0 };
-            case 'list_task_export_history': return [];
+            case 'list_task_export_history': return history;
             default: return null;
           }
         },
@@ -49,7 +64,10 @@ test('data settings import work items, restore and export archives, and locate a
     });
   });
 
-  await page.goto('/tests/theme/index.html?view=settings&locale=en-US');
+test('data settings import work items, restore and export archives, and locate attachment directories', async ({ page }) => {
+  test.setTimeout(90_000);
+  await mockDataSettings(page);
+  await page.goto('/tests/theme/index.html?view=settings&locale=en-US&many-projects=1');
   await page.getByRole('button', { name: 'Import Data', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Choose file', exact: true }).click();
@@ -65,10 +83,39 @@ test('data settings import work items, restore and export archives, and locate a
   await expect(page.getByRole('status').filter({ hasText: 'Imported 4 tasks' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Export Data', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Export scope' })).toBeVisible();
+  const scope = page.getByRole('group', { name: 'Export scope', exact: true });
+  const all = scope.getByRole('radio', { name: 'All work items (including personal tasks)', exact: true });
+  await expect(all).toBeChecked();
+  await all.press('ArrowRight');
+  await expect(scope.getByRole('radio', { name: 'Personal tasks (no project)', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'CSV', exact: true })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Priority', exact: true })).toHaveCount(0);
   await page.getByRole('radio', { name: 'LanMind task archive (JSON)', exact: true }).check();
+  await scope.getByRole('radio', { name: 'Specific projects', exact: true }).check();
+  const projectPicker = scope.getByRole('button', { name: 'Select projects', exact: true });
+  await expect(projectPicker).toHaveText('Select one or more projects');
+  await projectPicker.press('Enter');
+  const search = page.getByRole('searchbox', { name: 'Search projects', exact: true });
+  await expect(search).toBeFocused();
+  await search.fill('missing project');
+  await expect(page.getByRole('status').filter({ hasText: 'No matching projects' })).toBeVisible();
+  await search.press('Enter');
+  await expect(search).toHaveValue('missing project');
+  await search.fill('demo8');
+  await search.press('Enter');
+  const projectList = page.getByRole('listbox', { name: 'Select projects', exact: true });
+  await expect(projectList).toHaveAttribute('aria-multiselectable', 'true');
+  await expect(search).toBeFocused();
+  await search.fill('demo1');
+  const firstProject = projectList.getByRole('option', { name: 'Project 1 (DEMO1)', exact: true });
+  await firstProject.click();
+  await expect(firstProject).toHaveAttribute('aria-selected', 'true');
+  await search.fill('');
+  await expect(projectList.getByRole('option', { name: 'Project 8 (DEMO8)', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await search.press('Escape');
+  await expect(projectList).toBeHidden();
+  await expect(projectPicker).toBeFocused();
+  await expect(projectPicker).toContainText('Project 8 (DEMO8)');
   const attachments = page.getByRole('checkbox', { name: 'Include work item attachments' });
   await expect(attachments).toBeChecked();
   await attachments.press('Space');
@@ -95,13 +142,15 @@ test('data settings import work items, restore and export archives, and locate a
   await page.getByRole('button', { name: 'Clean selected (1)', exact: true }).click();
   await expect(page.getByText('No attachments need attention in this workspace.')).toBeVisible();
 
-  const calls = await page.evaluate(() => (window as Window & {
-    dataSettingsCalls?: { command: string; args: unknown }[];
-  }).dataSettingsCalls ?? []);
+  const calls = await getDataSettingsCalls(page);
+  expect(calls.filter(call => call.command === 'export_tasks')).toHaveLength(1);
+  expect(calls.filter(call => call.command === 'plugin:dialog|save')).toHaveLength(1);
   expect(calls).toEqual(expect.arrayContaining([
     expect.objectContaining({ command: 'import_tasks', args: expect.objectContaining({ expectedDigest: 'preview-digest' }) }),
     expect.objectContaining({ command: 'import_task_batch', args: expect.objectContaining({ format: 'CSV', projectId: null }) }),
-    expect.objectContaining({ command: 'export_tasks', args: expect.objectContaining({ includeAttachments: false, filter: { scope: { kind: 'all' }, priority: 'P2' } }) }),
+    expect.objectContaining({ command: 'export_tasks', args: expect.objectContaining({
+      includeAttachments: false, filter: { scope: { kind: 'projects', ids: ['theme-project-1', 'theme-project-8'] }, priority: 'P2' },
+    }) }),
     expect.objectContaining({ command: 'show_item_in_folder', args: expect.objectContaining({ path: 'C:/storage' }) }),
     expect.objectContaining({ command: 'reveal_attachment_directory', args: expect.objectContaining({ id: 'project:demo:pf-abc' }) }),
     expect.objectContaining({ command: 'restore_attachment_resource', args: expect.objectContaining({
@@ -111,6 +160,48 @@ test('data settings import work items, restore and export archives, and locate a
       selection: [{ id: 'wiki:unused.png', fingerprint: '12:old' }],
     }) }),
   ]));
+});
+
+test('data export includes only the checked projects in CSV and JSON', async ({ page }) => {
+  await mockDataSettings(page);
+  await page.goto('/tests/theme/index.html?view=settings&tab=exports&locale=en-US&few-projects=1');
+  const scope = page.getByRole('group', { name: 'Export scope', exact: true });
+  const specific = scope.getByRole('radio', { name: 'Specific projects', exact: true });
+  await specific.check();
+  const projectSelection = scope.getByRole('group', { name: 'Select projects', exact: true });
+  const first = projectSelection.getByRole('checkbox', { name: 'Project 1 (DEMO1)', exact: true });
+  const third = projectSelection.getByRole('checkbox', { name: 'Project 3 (DEMO3)', exact: true });
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+  await exportButton.click();
+  await expect(page.getByRole('alert')).toHaveText('Select at least one project.');
+  await expect(projectSelection).toBeFocused();
+
+  await first.press('Space');
+  await third.check();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await exportButton.click();
+  await expect(page.getByRole('row').filter({ hasText: 'CSV' })).toContainText('Project 1, Project 3');
+
+  await page.getByRole('radio', { name: 'JSON', exact: true }).check();
+  await expect(first).toBeChecked();
+  await expect(third).toBeChecked();
+  await exportButton.click();
+  await expect(page.getByRole('row').filter({ hasText: 'JSON' })).toContainText('Project 1, Project 3');
+
+  const calls = await getDataSettingsCalls(page);
+  expect(calls.filter(call => call.command === 'plugin:dialog|save')).toHaveLength(2);
+  const exports = calls.filter(call => call.command === 'save_task_export');
+  expect(exports.map(({ args }) => args)).toEqual(['CSV', 'JSON'].map(format => expect.objectContaining({
+    scope: { kind: 'projects', ids: ['theme-project-1', 'theme-project-3'] },
+    format,
+    taskCount: 2,
+  })));
+  expect(String(exports[0].args.content).split('\n').slice(1).map(row => row.split(',').at(-1))).toEqual([
+    '"theme-project-1"', '"theme-project-3"',
+  ]);
+  expect(JSON.parse(String(exports[1].args.content)).tasks.map((task: { projectId: string }) => task.projectId)).toEqual([
+    'theme-project-1', 'theme-project-3',
+  ]);
 });
 
 test('attachment resources restore a cache over 100 MiB in chunks and can retry after an interrupted transfer', async ({ page }) => {

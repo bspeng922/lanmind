@@ -206,6 +206,7 @@ if (view === 'task-filters') {
 }
 ApiService.getUsers = async () => [user, peer];
 const fixtureProjects = [project];
+const settingsProjectCount = params.has('many-projects') ? 8 : params.has('few-projects') ? 3 : 0;
 if (view === 'task-layout-multi') {
   fixtureProjects.push({ ...project, id: 'other-project', name: '第二协作项目' });
   const base = tasks[0];
@@ -254,7 +255,7 @@ if (view === 'project-layout' || view === 'ui-refinements') {
   };
 }
 ApiService.getProjects = async () => [...fixtureProjects];
-ApiService.getTasks = async () => [...tasks];
+if (view !== 'settings' || !settingsProjectCount) ApiService.getTasks = async () => [...tasks];
 if (view === 'calendar-window') {
   if (params.has('dense')) {
     tasks.push(
@@ -495,7 +496,17 @@ function Fixture() {
     case 'project': return <ProjectModal isOpen onClose={noop} projectToEdit={project} users={[user,peer]} currentUser={user} onProjectSaved={asyncNoop} onProjectDeleted={asyncNoop} />;
     case 'network-settings': return <SettingsModal isOpen onClose={noop} shortcuts={DEFAULT_SHORTCUTS} onSaveShortcuts={asyncNoop} currentUserId={user.id} onTasksImported={asyncNoop} defaultTab="web" />;
     case 'window-close-settings':
-    case 'settings': return <SettingsModal isOpen onClose={noop} shortcuts={DEFAULT_SHORTCUTS} onSaveShortcuts={asyncNoop} currentUserId={user.id} onTasksImported={asyncNoop} defaultTab={(params.get('tab') || 'basic') as SettingsTab} />;
+    case 'settings': {
+      const projects = settingsProjectCount ? Array.from({ length: settingsProjectCount }, (_, index) => ({
+        ...project,
+        id: `${project.id}-${index + 1}`,
+        name: `Project ${index + 1}`,
+        identifier: `DEMO${index + 1}`,
+      })) : undefined;
+      return <SettingsModal isOpen onClose={noop} shortcuts={DEFAULT_SHORTCUTS} onSaveShortcuts={asyncNoop}
+        currentUserId={user.id} onTasksImported={asyncNoop} projects={projects}
+        defaultTab={(params.get('tab') || 'basic') as SettingsTab} />;
+    }
     case 'report': {
       const todayIso = new Date().toISOString();
       const reportTasks = tasks.map((t) => ({ ...t, createdAt: todayIso, updatedAt: todayIso }));

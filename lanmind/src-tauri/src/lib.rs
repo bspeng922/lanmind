@@ -2568,10 +2568,9 @@ async fn export_tasks(
         let current_user_id = current_session_user(db, Some(&current_user_id))?;
         let user = db.users()?.into_iter().find(|user| user.id == current_user_id).ok_or("STORAGE_UNAVAILABLE")?;
         let exported_by = if user.nickname.is_empty() { user.username } else { user.nickname };
-        let project_name = match filter.as_ref().map(|filter| &filter.scope) {
-            Some(task_io::ExportScope::Project { id }) => Some(db.projects(Some(&current_user_id))?
-                .into_iter().find(|project| &project.id == id).ok_or("项目不存在或没有访问权限")?.name),
-            _ => None,
+        let project_name = match &filter {
+            Some(filter) => filter.scope.project_name(db, &current_user_id)?,
+            None => None,
         };
         Ok((db.task_archive(&current_user_id)?, exported_by, project_name))
     })?;

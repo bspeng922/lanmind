@@ -20,10 +20,13 @@ interface ThemeSelectBaseProps {
   popoverOwnerId?: string;
   menuClassName?: string;
   searchable?: boolean;
+  placeholder?: string;
+  searchLabel?: string;
+  emptyMessage?: string;
 }
 export type ThemeSelectProps = ThemeSelectBaseProps & (
   { multiple?: false; value: string; onChange: (value: string) => void }
-  | { multiple: true; value: string[]; onChange: (value: string[]) => void }
+  | { multiple: true; value: string[]; onChange: (value: string[]) => void; clearValue?: string }
 );
 
 export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
@@ -38,9 +41,14 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     menuClassName = '',
     searchable = false,
     multiple = false,
+    placeholder = tr('tasks:taskLayoutPanel.all'),
+    searchLabel = tr('tasks:taskLayoutPanel.searchOptions'),
+    emptyMessage,
   } = props;
+  const clearValue = props.multiple ? props.clearValue : undefined;
   const [search, setSearch] = useState('');
-  const visibleOptions = options.filter((option) => !search || option.value === 'ALL' || option.label.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const query = search.trim().toLocaleLowerCase();
+  const visibleOptions = options.filter((option) => !query || option.value === clearValue || option.label.toLocaleLowerCase().includes(query));
   const selectedValues = Array.isArray(value) ? value : [value];
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
@@ -55,6 +63,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   }, [visibleOptions.length]);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const activeOptionRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState<{
@@ -67,11 +76,12 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   } | null>(null);
   const [menuTheme, setMenuTheme] = useState<string | undefined>();
   const listboxId = useId();
+  const activeOptionId = isOpen && visibleOptions[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
   const selectedOptions = options.filter((option) => selectedValues.includes(option.value));
   const selectedOption = selectedOptions[0] || options[0] || { value: '', label: tr('tasks:taskLayoutPanel.all') };
   const selectionSummary = selectedOptions.slice(0, 2).map((option) => option.label).join('、')
     + (selectedOptions.length > 2 ? tr('tasks:taskLayoutPanel.moreSelected', { count: selectedOptions.length - 2 }) : '');
-  const selectedLabel = multiple ? selectionSummary || tr('tasks:taskLayoutPanel.all') : selectedOption.label;
+  const selectedLabel = multiple ? selectionSummary || placeholder : selectedOption.label;
 
   const closeMenu = () => {
     setIsOpen(false);
@@ -154,11 +164,16 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     }
   }, [activeIndex, isOpen]);
 
+  useEffect(() => {
+    if (isOpen && searchable) searchRef.current?.focus({ preventScroll: true });
+  }, [isOpen, searchable]);
+
   const openMenu = () => {
     if (disabled) return;
     if (portal) {
       const pos = calcPosition();
-      if (pos) setMenuPosition(pos);
+      if (!pos) return;
+      setMenuPosition(pos);
       setMenuTheme(rootRef.current?.closest<HTMLElement>('[data-theme]')?.dataset.theme);
     }
     setActiveIndex(Math.max(0, options.findIndex((option) => selectedValues.includes(option.value))));
@@ -168,12 +183,16 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
 
   const selectOption = (option: ThemeSelectOption) => {
     if (props.multiple === true) {
-      props.onChange(option.value === 'ALL' ? [] : props.value.includes(option.value) ? props.value.filter((item) => item !== option.value) : [...props.value, option.value]);
+      const values = props.value.includes(option.value)
+        ? props.value.filter((item) => item !== option.value)
+        : [...props.value, option.value];
+      props.onChange(option.value === clearValue ? [] : values);
+      (searchRef.current ?? buttonRef.current)?.focus({ preventScroll: true });
     } else {
       props.onChange(option.value);
       closeMenu();
+      buttonRef.current?.focus();
     }
-    buttonRef.current?.focus();
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -195,8 +214,8 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      if (isOpen && visibleOptions[activeIndex]) selectOption(visibleOptions[activeIndex]);
-      else openMenu();
+      if (!isOpen) openMenu();
+      else if (visibleOptions[activeIndex]) selectOption(visibleOptions[activeIndex]);
       return;
     }
     if (event.key === 'Escape' && isOpen) {
@@ -210,10 +229,6 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   const menu = isOpen ? (
         <div
           ref={menuRef}
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          aria-multiselectable={multiple || undefined}
           className={`filter-select-menu ${menuPosition?.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'} ${menuClassName}`}
           data-portal={portal || undefined}
           data-popover-owner={popoverOwnerId}
@@ -231,38 +246,44 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
             transition: 'none',
           } : undefined) : undefined}
         >
-          {searchable && <input aria-label={tr('tasks:taskLayoutPanel.searchOptions')} placeholder={tr('tasks:taskLayoutPanel.searchOptions')} value={search} onChange={(event) => { setSearch(event.target.value); setActiveIndex(0); }} onKeyDown={(event) => {
-            if (!isComposingKeyboardEvent(event.nativeEvent) && ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) handleKeyDown(event);
-          }} className="filter-select-search" />}
-          {visibleOptions.map((option, index) => {
-            const isSelected = multiple && option.value === 'ALL' ? selectedValues.length === 0 : selectedValues.includes(option.value);
-            return (
-              <button
-                ref={index === activeIndex ? activeOptionRef : undefined}
-                id={`${listboxId}-${index}`}
-                key={option.value}
-                type="button"
-                role="option"
-                title={option.label}
-                aria-selected={isSelected}
-                className="filter-select-option"
-                data-active={index === activeIndex}
-                data-selected={isSelected}
-                onFocus={() => setActiveIndex(index)}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => selectOption(option)}
-                onKeyDown={handleKeyDown}
-              >
-                <span className="filter-select-option-label">
-                  {option.indicator === 'flag'
-                    ? <Flag className="filter-select-flag" data-tone={option.tone} aria-hidden="true" />
-                    : <span className="filter-select-dot" data-tone={option.tone || 'theme'} aria-hidden="true" />}
-                  <span>{option.label}</span>
-                </span>
-                <Check className="filter-select-check" aria-hidden="true" />
-              </button>
-            );
-          })}
+          {searchable && <input ref={searchRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
+            aria-controls={listboxId} aria-activedescendant={activeOptionId}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            value={search} onChange={(event) => { setSearch(event.target.value); setActiveIndex(0); }} onKeyDown={(event) => {
+              if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) handleKeyDown(event);
+            }} className="filter-select-search" />}
+          <div id={listboxId} role="listbox" aria-label={ariaLabel} aria-multiselectable={multiple || undefined}>
+            {visibleOptions.map((option, index) => {
+              const isSelected = option.value === clearValue ? selectedValues.length === 0 : selectedValues.includes(option.value);
+              return (
+                <button
+                  ref={index === activeIndex ? activeOptionRef : undefined}
+                  id={`${listboxId}-${index}`}
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  title={option.label}
+                  aria-selected={isSelected}
+                  className="filter-select-option"
+                  data-active={index === activeIndex}
+                  data-selected={isSelected}
+                  onFocus={() => setActiveIndex(index)}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => selectOption(option)}
+                  onKeyDown={handleKeyDown}
+                >
+                  <span className="filter-select-option-label">
+                    {option.indicator === 'flag'
+                      ? <Flag className="filter-select-flag" data-tone={option.tone} aria-hidden="true" />
+                      : <span className="filter-select-dot" data-tone={option.tone || 'theme'} aria-hidden="true" />}
+                    <span>{option.label}</span>
+                  </span>
+                  <Check className="filter-select-check" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          {visibleOptions.length === 0 && emptyMessage && <p role="status" className="px-2 py-1.5 text-xs text-sub">{emptyMessage}</p>}
         </div>
   ) : null;
 
@@ -278,7 +299,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
-        aria-activedescendant={isOpen ? `${listboxId}-${activeIndex}` : undefined}
+        aria-activedescendant={searchable ? undefined : activeOptionId}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
       >

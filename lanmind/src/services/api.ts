@@ -138,7 +138,7 @@ export interface AttachmentResource {
 
 type AttachmentReplacement = { kind: 'file'; path: string } | { kind: 'cache'; rid: number };
 const ATTACHMENT_CACHE_CHUNK_BYTES = 1024 * 1024;
-export type TaskExportScope = { kind: 'all' | 'personal' } | { kind: 'project'; id: string };
+export type TaskExportScope = { kind: 'all' | 'personal' } | { kind: 'project'; id: string } | { kind: 'projects'; ids: string[] };
 type ArchiveExportFilter = { scope: TaskExportScope; assigneeId?: string; priority?: string; completed?: boolean };
 export interface TaskExportHistoryEntry {
   id: string;

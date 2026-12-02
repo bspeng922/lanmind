@@ -7,6 +7,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use tauri::{AppHandle, State};
 use uuid::Uuid;
 
@@ -48,6 +49,43 @@ pub(crate) enum ExportScope {
     All,
     Personal,
     Project { id: String },
+    Projects { ids: BTreeSet<String> },
+}
+
+impl ExportScope {
+    fn matches_project(&self, project_id: Option<&str>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Personal => project_id.is_none(),
+            Self::Project { id } => project_id == Some(id.as_str()),
+            Self::Projects { ids } => project_id.is_some_and(|id| ids.contains(id)),
+        }
+    }
+
+    pub(crate) fn project_name(
+        &self,
+        db: &Database,
+        user_id: &str,
+    ) -> Result<Option<String>, String> {
+        let expected = match self {
+            Self::All | Self::Personal => return Ok(None),
+            Self::Project { .. } => 1,
+            Self::Projects { ids } => ids.len(),
+        };
+        if expected == 0 {
+            return Err("请至少选择一个项目。".into());
+        }
+        let names: Vec<_> = db
+            .projects(Some(user_id))?
+            .into_iter()
+            .filter(|project| self.matches_project(Some(&project.id)))
+            .map(|project| project.name)
+            .collect();
+        if names.len() != expected {
+            return Err("项目不存在或没有访问权限".into());
+        }
+        Ok(Some(names.join(", ")))
+    }
 }
 
 #[derive(Deserialize)]
@@ -61,12 +99,7 @@ pub(crate) struct ArchiveExportFilter {
 
 impl ArchiveExportFilter {
     pub(crate) fn matches(&self, task: &Task) -> bool {
-        let in_scope = match &self.scope {
-            ExportScope::All => true,
-            ExportScope::Personal => task.project_id.is_none(),
-            ExportScope::Project { id } => task.project_id.as_ref() == Some(id),
-        };
-        in_scope
+        self.scope.matches_project(task.project_id.as_deref())
             && self
                 .assignee_id
                 .as_ref()
@@ -322,16 +355,7 @@ pub(crate) fn save_task_export(
             .into_iter()
             .find(|user| user.id == workspace_context.user_id)
             .ok_or("STORAGE_UNAVAILABLE")?;
-        let project_name = match &scope {
-            ExportScope::Project { id } => Some(
-                db.projects(Some(&user.id))?
-                    .into_iter()
-                    .find(|project| &project.id == id)
-                    .ok_or("项目不存在或没有访问权限")?
-                    .name,
-            ),
-            _ => None,
-        };
+        let project_name = scope.project_name(db, &user.id)?;
         let exported_by = if user.nickname.is_empty() {
             user.username
         } else {
@@ -482,6 +506,90 @@ mod tests {
     }
 
     #[test]
+    fn archive_export_applies_project_selection_and_task_filters() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let user_id = db.workspace_context().unwrap().user_id;
+        for (id, name) in [("first", "First"), ("second", "Second"), ("third", "Third")] {
+            db.create_project(json!({ "id": id, "name": name }), &user_id)
+                .unwrap();
+        }
+        let filter: ArchiveExportFilter = serde_json::from_value(json!({
+            "scope": { "kind": "projects", "ids": ["second", "first", "second"] },
+            "priority": "P2"
+        }))
+        .unwrap();
+        let names = filter.scope.project_name(&db, &user_id).unwrap().unwrap();
+        assert_eq!(
+            names.split(", ").collect::<BTreeSet<_>>(),
+            BTreeSet::from(["First", "Second"])
+        );
+
+        for (title, project_id, priority) in [
+            ("First project task", Some("first"), "P2"),
+            ("Second project task", Some("second"), "P2"),
+            ("Unselected project task", Some("third"), "P2"),
+            ("Personal task", None, "P2"),
+            ("Low priority task", Some("second"), "P3"),
+        ] {
+            db.create_task(
+                json!({
+                    "title": title, "description": "", "status": "todo", "priority": priority,
+                    "projectId": project_id, "isShared": project_id.is_some(),
+                    "sharedWith": [], "subtasks": [], "tags": []
+                }),
+                &user_id,
+            )
+            .unwrap();
+        }
+
+        let mut archive = db.task_archive(&user_id).unwrap();
+        archive.tasks.retain(|task| filter.matches(task));
+        let titles: BTreeSet<_> = archive
+            .tasks
+            .iter()
+            .map(|task| task.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            BTreeSet::from(["First project task", "Second project task"])
+        );
+    }
+
+    #[test]
+    fn export_rejects_empty_scopes_and_projects_in_other_workspaces() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let context = db.workspace_context().unwrap();
+        let first = db
+            .create_project(json!({"name": "First"}), &context.user_id)
+            .unwrap();
+        let other_workspace = db
+            .create_workspace("Other", None, None, &context.user_id)
+            .unwrap();
+        db.switch_workspace(&other_workspace.id, &context.user_id)
+            .unwrap();
+        let outside = db
+            .create_project(json!({"name": "Outside"}), &context.user_id)
+            .unwrap();
+        db.switch_workspace(&context.workspace_id, &context.user_id)
+            .unwrap();
+
+        let empty = ExportScope::Projects {
+            ids: BTreeSet::new(),
+        };
+        assert_eq!(
+            empty.project_name(&db, &context.user_id).unwrap_err(),
+            "请至少选择一个项目。"
+        );
+        let mixed = ExportScope::Projects {
+            ids: BTreeSet::from([first.id, outside.id]),
+        };
+        assert_eq!(
+            mixed.project_name(&db, &context.user_id).unwrap_err(),
+            "项目不存在或没有访问权限"
+        );
+    }
+
+    #[test]
     fn export_history_keeps_metadata_for_the_latest_fifty_in_its_workspace() {
         let db = Database::open(Path::new(":memory:")).unwrap();
         let context = db.workspace_context().unwrap();
@@ -492,7 +600,13 @@ mod tests {
                     id: Uuid::new_v4(),
                     exported_by: "Alice".into(),
                     exported_on: Utc::now().to_rfc3339(),
-                    scope: ExportScope::Personal,
+                    scope: match task_count {
+                        54 => ExportScope::Projects {
+                            ids: BTreeSet::from(["first".into(), "second".into()]),
+                        },
+                        53 => ExportScope::Project { id: "first".into() },
+                        _ => ExportScope::Personal,
+                    },
                     project_name: None,
                     task_count,
                     format: TaskFileFormat::Csv,
@@ -503,6 +617,14 @@ mod tests {
         let history = db.task_export_history().unwrap();
         assert_eq!(history.len(), EXPORT_HISTORY_LIMIT);
         assert_eq!(history[0].task_count, 54);
+        assert_eq!(
+            serde_json::to_value(&history[0].scope).unwrap(),
+            json!({"kind": "projects", "ids": ["first", "second"]})
+        );
+        assert_eq!(
+            serde_json::to_value(&history[1].scope).unwrap(),
+            json!({"kind": "project", "id": "first"})
+        );
         assert_eq!(history[49].task_count, 5);
         let other = db
             .create_workspace("Other", None, None, &context.user_id)
