@@ -35,6 +35,8 @@ import { wikiCodeLanguages } from '../richContent/wikiCodeLanguages';
 import { installWikiSerializationCache } from './wikiEditorPerformance';
 import { installWikiRichPreview } from './wikiRichPreview';
 import { InlineReferencePicker } from '../common/InlineReferencePicker';
+import { FileOperationProgress } from '../common/FileOperationProgress';
+import { useFileProgress } from '../../hooks/useFileProgress';
 import type { ReferenceItem } from '../../utils/referenceSearch';
 import { normalizeLatexMathDelimiters, preserveLatexMathDelimiters } from '../richContent/latexMath';
 import { installWikiEditorHint } from './wikiEditorHint';
@@ -90,6 +92,7 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [assetError, setAssetError] = useState(false);
+  const { progress: assetProgress, run: runAssetUpload } = useFileProgress(props.documentKey);
   const retryFilesRef = useRef<File[]>([]);
   const scopeRef = useRef(getWorkspaceContext());
   const themeRef = useRef(currentTheme.id);
@@ -470,21 +473,25 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
 
   const addFiles = async (files: File[], position = snapshot()) => {
     if (!files.length || propsRef.current.readOnly) return;
-    const key = propsRef.current.documentKey;
-    const editor = editorRef.current;
-    retryFilesRef.current = files;
-    filePositionRef.current = position;
-    setAssetError(false);
-    try {
-      const markdown = await wikiFilesMarkdown(files);
-      if (!mountedRef.current || propsRef.current.documentKey !== key || propsRef.current.readOnly || (scopeRef.current && !sameWorkspace(scopeRef.current))) return;
-      if (editor && editor !== editorRef.current) return;
-      restore(position);
-      insertMarkdown(markdown);
-      retryFilesRef.current = [];
-    } catch (error) {
-      if (mountedRef.current) { setAssetError(true); propsRef.current.onError?.(error); }
-    }
+    await runAssetUpload(async (report, isCurrent) => {
+      const key = propsRef.current.documentKey;
+      const editor = editorRef.current;
+      const scope = scopeRef.current;
+      const stillEditing = () => isCurrent() && mountedRef.current && propsRef.current.documentKey === key
+        && !propsRef.current.readOnly && (!scope || sameWorkspace(scope));
+      retryFilesRef.current = files;
+      filePositionRef.current = position;
+      setAssetError(false);
+      try {
+        const markdown = await wikiFilesMarkdown(files, report, stillEditing);
+        if (!stillEditing() || (editor && editor !== editorRef.current)) return;
+        restore(position);
+        insertMarkdown(markdown);
+        retryFilesRef.current = [];
+      } catch (error) {
+        if (stillEditing()) { setAssetError(true); propsRef.current.onError?.(error); }
+      }
+    });
   };
 
   useEffect(() => {
@@ -529,7 +536,7 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
         minHeight: 320,
         placeholder: tr('wiki:wikiEditor.contentPlaceholder'),
         toolbar: createWikiToolbar(accept => {
-          if (propsRef.current.readOnly || !inputRef.current) return;
+          if (propsRef.current.readOnly || !inputRef.current || inputRef.current.disabled) return;
           filePositionRef.current = snapshot();
           inputRef.current.accept = accept; inputRef.current.click();
         }, (prefix, suffix) => {
@@ -717,12 +724,20 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
         insertMarkdown(normalizeLatexMathDelimiters(text));
       }
     }}
-    onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+    onDragOver={event => {
+      if (event.dataTransfer.types.includes('Files')) {
+        event.preventDefault();
+        if (assetProgress || props.readOnly) event.dataTransfer.dropEffect = 'none';
+      }
+    }}
     onDropCapture={event => {
       if (blockReadOnly(event)) return;
       const files = Array.from<File>(event.dataTransfer.files);
       if (files.length) { event.preventDefault(); event.stopPropagation(); void addFiles(files); }
     }}>
+    {assetProgress && <div className="sticky top-0 z-10 border-b border-edge bg-card px-3 py-2">
+      <FileOperationProgress progress={assetProgress} label={tr('common:fileTransfer.uploading')} />
+    </div>}
     {!ready && !failed && <p role="status" className="py-4 text-sm text-quiet">{tr('wiki:wikiEditor.loading')}</p>}
     {failed && <>
       <p role="status" className="mb-3 text-xs text-warning">{tr('wiki:wikiEditor.fallback')}</p>
@@ -731,7 +746,7 @@ export const WikiMarkdownEditor = forwardRef<WikiMarkdownEditorHandle, Props>(fu
         onChange={event => { valueRef.current = event.target.value; props.onChange(event.target.value); resize(); }} />
     </>}
     <div ref={hostRef} className={failed ? 'hidden' : ''} />
-    <input ref={inputRef} type="file" multiple className="hidden" aria-label={tr('wiki:toolbar.attachment')} onChange={event => {
+    <input ref={inputRef} type="file" multiple className="hidden" aria-label={tr('wiki:toolbar.attachment')} disabled={Boolean(assetProgress)} onChange={event => {
       const files = Array.from<File>(event.target.files || []); event.target.value = '';
       void addFiles(files, filePositionRef.current || snapshot());
     }} />

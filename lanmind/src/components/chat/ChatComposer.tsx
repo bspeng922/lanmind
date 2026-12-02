@@ -45,8 +45,11 @@ import { localizeMessage } from '../../i18n/messages';
 import type { LanChatMessage, User } from '../../types';
 import { detectMentionQuery, formatMentionInsertion } from '../../utils/chatMentions';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
+import { useFileProgress, type FileProgress } from '../../hooks/useFileProgress';
+import { blobToDataUrl } from '../../utils/fileTransfer';
 import { ChatMentionPicker } from '../ChatMentionPicker';
 import { EmojiPicker } from '../EmojiPicker';
+import { FileOperationProgress } from '../common/FileOperationProgress';
 import { conversationKeyForTarget, type ActiveTargetType, type PastedImage } from './lanChatHelpers';
 
 export interface ChatComposerHandle {
@@ -61,6 +64,7 @@ interface ChatComposerProps {
   composerHeight: number;
   quotedMessage: LanChatMessage | null;
   sendError: string | null;
+  attachmentProgress: FileProgress | null;
   isSendingMessage: boolean;
   isCapturingScreenshot: boolean;
   onClearQuote: () => void;
@@ -86,6 +90,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
   composerHeight,
   quotedMessage,
   sendError,
+  attachmentProgress,
   isSendingMessage,
   isCapturingScreenshot,
   onClearQuote,
@@ -99,6 +104,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
   onCaptureScreenshot,
 }, ref) => {
   const activeConversationKey = conversationKeyForTarget(activeTarget);
+  const { progress: pasteProgress, run: runPaste } = useFileProgress(`${isOpen}:${activeConversationKey}`);
   const [inputText, setInputText] = useState('');
   const [pastedImages, setPastedImages] = useState<PastedImage[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -118,7 +124,6 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
   const screenshotMenuRef = useRef<HTMLDivElement>(null);
   const screenshotPopupRef = useRef<HTMLDivElement>(null);
   const screenshotMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const pasteRequestRef = useRef(0);
   const activeKeyRef = useRef(activeConversationKey);
   activeKeyRef.current = activeConversationKey;
 
@@ -133,12 +138,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
     setShowMentionPicker(false);
     setMentionQuery('');
     setPastedImages([]);
-    pasteRequestRef.current += 1;
   }, [isOpen, activeConversationKey]);
-
-  useEffect(() => () => {
-    pasteRequestRef.current += 1;
-  }, []);
 
   useEffect(() => {
     if (!screenshotMenuPos) return;
@@ -214,30 +214,22 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
       .filter((file): file is File => !!file);
     if (files.length === 0) return;
     event.preventDefault();
-    const request = pasteRequestRef.current;
-    void Promise.all(
-      files.map(
-        (file) =>
-          new Promise<PastedImage>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = () => reject(new Error(tr('chat:screenshot.pasteFailed')));
-            reader.onload = () =>
-              resolve({
-                id: crypto.randomUUID(),
-                dataUrl: reader.result as string,
-                fileName: file.name || `Screenshot-${Date.now()}.png`,
-                sizeBytes: file.size,
-              });
-            reader.readAsDataURL(file);
-          }),
-      ),
-    )
-      .then((images) => {
-        if (request === pasteRequestRef.current) setPastedImages((prev) => [...prev, ...images]);
-      })
-      .catch(() => {
-        if (request === pasteRequestRef.current) onSetSendError(tr('chat:screenshot.pasteFailed'));
-      });
+    void runPaste(async (report, isCurrent) => {
+      const images: PastedImage[] = [];
+      try {
+        for (const [index, file] of files.entries()) {
+          const fileName = file.name || `Screenshot-${Date.now()}.png`;
+          const position = { name: fileName, index: index + 1, count: files.length };
+          report({ ...position, loaded: 0, total: file.size });
+          const dataUrl = await blobToDataUrl(file, (loaded, total) => report({ ...position, loaded, total }));
+          if (!isCurrent()) return;
+          images.push({ id: crypto.randomUUID(), dataUrl, fileName, sizeBytes: file.size });
+        }
+        setPastedImages((previous) => [...previous, ...images]);
+      } catch {
+        if (isCurrent()) onSetSendError(tr('chat:screenshot.pasteFailed'));
+      }
+    });
   };
 
   const removePastedImage = useCallback((id: string) => {
@@ -245,7 +237,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
   }, []);
 
   const submitSend = async () => {
-    if (isSendingMessage || isReadOnly) return;
+    if (isSendingMessage || isReadOnly || pasteProgress || attachmentProgress) return;
     const trimmed = inputText.trim();
     const snapshotText = inputText;
     const snapshotKey = activeConversationKey;
@@ -315,10 +307,14 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
         />
 
         {sendError && (
-          <p className="mb-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-1.5 text-caption text-danger">
+          <p role="alert" className="mb-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-1.5 text-caption text-danger">
             {localizeMessage(sendError)}
           </p>
         )}
+        {(pasteProgress || attachmentProgress) && <div className="mb-2 space-y-2">
+          <FileOperationProgress progress={pasteProgress} label={tr('common:fileTransfer.preparing')} />
+          <FileOperationProgress progress={attachmentProgress} label={tr('common:fileTransfer.sending')} />
+        </div>}
 
         <div className="relative flex flex-1 min-h-0 flex-col">
           {showMentionPicker && activeTarget.type === 'group' && (
@@ -449,7 +445,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
-                  disabled={isReadOnly}
+                  disabled={isReadOnly || isSendingMessage || Boolean(attachmentProgress)}
                   className="chat-tool-btn p-1.5 hover:bg-hover text-sub hover:text-feature rounded-lg transition-colors text-xs flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40"
                   title={tr('chat:lanChatModal.sendImage')}
                 >
@@ -459,7 +455,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                 <button
                   type="button"
                   onClick={() => (isTauri() ? onDesktopFileUpload() : fileInputRef.current?.click())}
-                  disabled={isReadOnly}
+                  disabled={isReadOnly || isSendingMessage || Boolean(attachmentProgress)}
                   className="chat-tool-btn p-1.5 hover:bg-hover text-sub hover:text-info rounded-lg transition-colors text-xs flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40"
                   title={tr('chat:lanChatModal.sendFile')}
                 >
@@ -558,7 +554,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                 <button
                   type="button"
                   onClick={() => void submitSend()}
-                  disabled={(!inputText.trim() && pastedImages.length === 0) || isReadOnly || isSendingMessage}
+                  disabled={(!inputText.trim() && pastedImages.length === 0) || isReadOnly || isSendingMessage || Boolean(pasteProgress || attachmentProgress)}
                   className="theme-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-xs disabled:opacity-40 transition-all"
                 >
                   {isSendingMessage ? <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" /> : <Send className="w-3.5 h-3.5" />}

@@ -5,7 +5,8 @@ import { tr } from "../i18n/core";
  *
  * Desktop commands use Tauri IPC. Network task pages use the Rust HTTP API.
  */
-import { invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
+import type { ReportFileProgress, FileProgress } from '../hooks/useFileProgress';
 import { localizedError } from '../i18n/messages';
 import { currentLocale } from '../i18n/core';
 import type { LocaleState } from '../i18n/preferences';
@@ -587,9 +588,9 @@ export class ApiService {
     return desktop() ? invoke('sync_now') : null;
   }
 
-  static async registerFileForTransfer(path: string): Promise<FileOffer> {
+  static async registerFileForTransfer(path: string, report: ReportFileProgress): Promise<FileOffer> {
     if (!desktop()) throw localizedError(tr("common:api.fileTransferRequiresADesktopNode"));
-    return invoke('register_file_for_transfer', { path });
+    return invoke('register_file_for_transfer', { path, onProgress: new Channel<FileProgress>(report) });
   }
 
   static async captureChatScreenshot(hideWindow = false): Promise<void> {
@@ -671,12 +672,9 @@ export class ApiService {
       uploadedAt: new Date().toISOString(),
       isLocal: true,
     };
-    try {
-      const list = await this.getProjectFiles(projectId);
-      localStorage.setItem(scopedStorageKey(`lanmind_project_files:${projectId}`), JSON.stringify([record, ...list]));
-    } catch {
-      /* storage quota */
-    }
+    const storageKey = scopedStorageKey(`lanmind_project_files:${projectId}`);
+    const list = await this.getProjectFiles(projectId);
+    localStorage.setItem(storageKey, JSON.stringify([record, ...list]));
     return record;
   }
 
@@ -684,14 +682,17 @@ export class ApiService {
     projectId: string,
     targetDirectory: string,
     paths: string[],
-    currentUserId: string
+    currentUserId: string,
+    report?: ReportFileProgress
   ): Promise<ProjectFile[]> {
     if (desktop()) {
+      const onProgress = new Channel<FileProgress>(report);
       const raw = await invoke<any[]>('upload_project_files_from_paths', {
         projectId,
         targetDirectory,
         paths,
         currentUserId,
+        onProgress,
       });
       return (raw || []).map((file: any) => ({
         ...file,

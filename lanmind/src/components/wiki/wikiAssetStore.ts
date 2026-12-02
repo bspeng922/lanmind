@@ -144,14 +144,27 @@ if (typeof window !== 'undefined') {
     window.addEventListener('workspace:invalidated', () => releaseUnusedWikiAssetUrls(true));
     window.setInterval(() => releaseUnusedWikiAssetUrls(), 10000);
 }
-async function base64(blob: Blob): Promise<string> {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 8192)
-        binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return btoa(binary);
+type ReportFileProgress = import('../../hooks/useFileProgress').ReportFileProgress;
+type AssetProgress = (loaded?: number, total?: number) => void;
+
+function uploadAsset(url: string, blob: Blob, onProgress: AssetProgress): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        onProgress(0, blob.size);
+        request.upload.onprogress = (event) => {
+            if (event.lengthComputable) onProgress(event.loaded, event.total);
+        };
+        request.upload.onload = () => onProgress();
+        request.onload = () => {
+            if (request.status >= 200 && request.status < 300) resolve();
+            else reject(new Error(`Asset upload failed (${request.status})`));
+        };
+        request.onerror = request.onabort = () => reject(new Error('Asset upload failed'));
+        request.open('POST', url);
+        request.send(blob);
+    });
 }
-export async function persistAssetToBackend(path: string, blob: Blob, scope = scopeKey()): Promise<void> {
+export async function persistAssetToBackend(path: string, blob: Blob, scope = scopeKey(), onProgress?: AssetProgress): Promise<void> {
     if (publicView())
         throw new Error('Public viewers cannot upload assets');
     if (scope !== scopeKey())
@@ -159,27 +172,38 @@ export async function persistAssetToBackend(path: string, blob: Blob, scope = sc
     const name = candidates(path).at(-1)!.replace(/^assets\//, '');
     if ('__TAURI_INTERNALS__' in window) {
         const { invoke } = await import('../../services/api');
-        const base64Content = await base64(blob);
+        const { blobToDataUrl } = await import('../../utils/fileTransfer');
+        onProgress?.(0, blob.size);
+        const dataUrl = await blobToDataUrl(blob, onProgress);
+        const base64Content = dataUrl.slice(dataUrl.indexOf(',') + 1);
         if (scope !== scopeKey())
             throw new Error('Workspace changed');
+        onProgress?.();
         await invoke('save_wiki_asset', { name, base64Content });
     }
     else {
-        const res = await fetch(`/api/wiki/assets/${encodeURIComponent(name)}`, { method: 'POST', body: blob });
+        const url = `/api/wiki/assets/${encodeURIComponent(name)}`;
+        if (onProgress) return uploadAsset(url, blob, onProgress);
+        const res = await fetch(url, { method: 'POST', body: blob });
         if (!res.ok)
             throw new Error(`Asset upload failed (${res.status})`);
     }
 }
-export async function syncWikiDocumentAssets(markdown: string): Promise<void> {
+export async function syncWikiDocumentAssets(markdown: string, report?: ReportFileProgress, isCurrent = () => true): Promise<void> {
     const scope = scopeKey();
     const { renderWikiMarkdown } = await import('./wikiMarkdown');
     const host = document.createElement('div');
     host.innerHTML = renderWikiMarkdown(markdown);
     const paths = new Set(Array.from(host.querySelectorAll('img[src],a[href]')).map(n => n.getAttribute(n.tagName === 'IMG' ? 'src' : 'href') || '').filter(p => /^(?:\.\.?\/)*assets\//.test(p)));
-    for (const path of paths) {
+    for (const [index, path] of Array.from(paths).entries()) {
+        if (!isCurrent()) return;
         const record = await load(path, scope);
-        if (record)
-            await persistAssetToBackend(record.path, record.blob, scope);
+        if (!isCurrent()) return;
+        if (record) {
+            const position = { name: record.fileName, index: index + 1, count: paths.size };
+            report?.(position);
+            await persistAssetToBackend(record.path, record.blob, scope, report && ((loaded, total) => report({ ...position, loaded, total })));
+        }
         else if (!await getWikiAssetBlob(path))
             throw new Error(`Attachment unavailable: ${path}`);
         if (scope !== scopeKey())
@@ -187,7 +211,7 @@ export async function syncWikiDocumentAssets(markdown: string): Promise<void> {
     }
 }
 export function sanitizeAssetFileName(raw: string): string { return raw.trim().replace(/[\\/:*?"<>|\r\n]/g, '_').replace(/\s+/g, '_') || 'file'; }
-export async function saveWikiAsset(blob: File | Blob, originalName?: string): Promise<{
+export async function saveWikiAsset(blob: File | Blob, originalName?: string, onProgress?: AssetProgress): Promise<{
     assetPath: string;
     fileName: string;
     sizeBytes: number;
@@ -199,7 +223,7 @@ export async function saveWikiAsset(blob: File | Blob, originalName?: string): P
     const path = `assets/asset_${createId()}_${fileName}`;
     await put({ key: assetKey(path, scope), scope, path, blob, fileName, mimeType: blob.type || 'application/octet-stream', sizeBytes: blob.size, createdAt: Date.now() });
     try {
-        await persistAssetToBackend(path, blob, scope);
+        await persistAssetToBackend(path, blob, scope, onProgress);
     } catch (error) {
         console.warn('Attachment upload will be retried before sharing', error);
     }

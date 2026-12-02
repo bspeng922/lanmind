@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
@@ -619,14 +619,25 @@ impl NetworkRuntime {
         }
     }
 
-    pub fn register_file(&self, path: &Path) -> Result<FileOffer, String> {
+    pub fn register_file(&self, path: &Path, mut report: impl FnMut(u64, u64)) -> Result<FileOffer, String> {
         let metadata = std::fs::metadata(path).map_err(|e| format!("无法读取文件: {e}"))?;
         const MAX_FILE_SIZE: u64 = 2 * 1024 * 1024 * 1024;
         if metadata.len() > MAX_FILE_SIZE {
             return Err("单个文件不能超过 2GB".into());
         }
         let transfer_id = Uuid::new_v4().simple().to_string();
-        let sha256 = sha256_file(path)?;
+        let total = metadata.len();
+        report(0, total);
+        let mut last_update = Instant::now();
+        let sha256 = sha256_file_with_progress(path, |loaded| {
+            if last_update.elapsed() >= Duration::from_millis(100) {
+                report(loaded, total);
+                last_update = Instant::now();
+            }
+        })?;
+        if self.stopped.load(Ordering::Acquire) {
+            return Err("工作区已切换".into());
+        }
         self.files
             .lock()
             .map_err(|_| "文件传输状态不可用".to_string())?
@@ -734,16 +745,23 @@ impl NetworkRuntime {
 }
 
 pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
+    sha256_file_with_progress(path, |_| {})
+}
+
+fn sha256_file_with_progress(path: &Path, mut report: impl FnMut(u64)) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut digest = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
+    let mut loaded = 0;
     loop {
         let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
         if read == 0 {
             break;
         }
         digest.update(&buffer[..read]);
+        loaded += read as u64;
+        report(loaded);
     }
     Ok(format!("{:x}", digest.finalize()))
 }

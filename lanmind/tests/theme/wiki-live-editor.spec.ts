@@ -294,9 +294,11 @@ test('an attachment finishing after a workspace switch cannot enter either edito
   });
   await page.locator('input[type=file]').setInputFiles({ name: 'old-workspace.txt', mimeType: 'text/plain', buffer: Buffer.from('old workspace') });
   await page.waitForFunction(() => typeof (window as any).__finishWikiAsset === 'function');
+  await expect(page.getByRole('progressbar', { name: 'Uploading files…' })).toBeVisible();
   await page.getByRole('button', { name: 'Workspace B', exact: true }).click();
   await openWikiSource(page);
   await page.evaluate(() => (window as any).__finishWikiAsset());
+  await expect(page.getByRole('progressbar', { name: 'Uploading files…' })).toHaveCount(0);
   await expect(body(page)).toHaveValue('');
   await page.getByRole('button', { name: 'Workspace A', exact: true }).click();
   await openWikiSource(page);

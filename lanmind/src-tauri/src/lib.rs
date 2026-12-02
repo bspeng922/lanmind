@@ -3822,12 +3822,26 @@ fn sync_now(app: AppHandle, state: State<AppState>) -> models::NetworkStatus {
 }
 
 #[tauri::command]
-fn register_file_for_transfer(
-    state: State<AppState>,
-    path: String, workspace_context: WorkspaceContext) -> Result<models::FileOffer, String> {
-    let runtime = state.network.lock().map_err(|e| e.to_string())?;
-    with_workspace_db(&state,&workspace_context,|_| Ok(()))?;
-    runtime.register_file(std::path::Path::new(&path))
+async fn register_file_for_transfer(
+    state: State<'_, AppState>,
+    path: String,
+    workspace_context: WorkspaceContext,
+    on_progress: tauri::ipc::Channel<Value>,
+) -> Result<models::FileOffer, String> {
+    let runtime = {
+        let runtime = state.network.lock().map_err(|e| e.to_string())?;
+        with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
+        runtime.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = std::path::Path::new(&path);
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file");
+        runtime.register_file(path, |loaded, total| {
+            let _ = on_progress.send(json!({ "name": name, "loaded": loaded, "total": total }));
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -4040,66 +4054,111 @@ async fn upload_project_files_from_paths(
     project_id: String,
     target_directory: String,
     paths: Vec<String>,
-    current_user_id: String, workspace_context: WorkspaceContext) -> Result<Vec<models::ProjectFileRecord>, String> {
-    if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
-    with_workspace_db(&state,&workspace_context,|db| db.require_project_read(&project_id,&db.current_user_id()?))?;
+    current_user_id: String,
+    workspace_context: WorkspaceContext,
+    on_progress: tauri::ipc::Channel<Value>,
+) -> Result<Vec<models::ProjectFileRecord>, String> {
+    if current_user_id != workspace_context.user_id {
+        return Err("请求用户与会话身份不一致".into());
+    }
+    with_workspace_db(&state, &workspace_context, |db| {
+        db.require_project_read(&project_id, &db.current_user_id()?)
+    })?;
     use sha2::Digest;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let local_ip = local_ip_address::local_ip()
         .map(|ip| ip.to_string())
         .unwrap_or_else(|_| "127.0.0.1".into());
     let local_port = state.file_server.port();
+    let source_node_id = state.network.lock().map_err(|e| e.to_string())?.node_id.clone();
 
-    let mut created_files = Vec::new();
-
-    for p_str in paths {
-        let path = std::path::PathBuf::from(&p_str);
-        if !path.exists() {
-            continue;
-        }
-
+    let target_directory = target_directory.trim().trim_matches('/');
+    let mut selected = Vec::new();
+    for input in paths {
+        let path = std::path::PathBuf::from(input);
         if path.is_file() {
-            let filename = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("file")
-                .to_string();
-
-            let rel_path = if target_directory.trim().is_empty() {
-                filename.clone()
+            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file");
+            let relative = if target_directory.is_empty() {
+                name.to_owned()
             } else {
-                format!("{}/{}", target_directory.trim().trim_matches('/'), filename)
+                format!("{target_directory}/{name}")
             };
+            selected.push((path, relative));
+        } else if path.is_dir() {
+            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("folder");
+            let folder = if target_directory.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{target_directory}/{name}")
+            };
+            selected.extend(collect_files_recursive(&path, &path).into_iter()
+                .map(|(file, relative)| (file, format!("{folder}/{relative}"))));
+        }
+    }
 
-            let bytes = tokio::fs::read(&path)
+    let count = selected.len();
+    let mut created_files = Vec::with_capacity(count);
+    let mut buffer = vec![0u8; 256 * 1024];
+    for (index, (path, relative_path)) in selected.into_iter().enumerate() {
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file").to_owned();
+        let file_id = format!("pf-{}", uuid::Uuid::new_v4().simple());
+        let dest = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
+        let result = async {
+            let mut source = tokio::fs::File::open(&path)
                 .await
                 .map_err(|e| format!("读取文件失败 {}: {e}", path.display()))?;
-
-            let mut hasher = sha2::Sha256::new();
-            hasher.update(&bytes);
-            let sha256 = format!("{:x}", hasher.finalize());
-
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-            let mime_type = file_server::guess_mime_type(ext).to_string();
-
-            let file_id = format!("pf-{}", uuid::Uuid::new_v4().simple());
-            let dest = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
+            let total = source.metadata().await.ok().map(|metadata| metadata.len());
+            let report = |loaded: Option<u64>| {
+                let _ = on_progress.send(json!({
+                    "name": name,
+                    "index": index + 1,
+                    "count": count,
+                    "loaded": loaded,
+                    "total": total,
+                }));
+            };
+            report(Some(0));
             if let Some(parent) = dest.parent() {
-                let _ = tokio::fs::create_dir_all(parent).await;
+                tokio::fs::create_dir_all(parent)
+                    .await
+                    .map_err(|e| format!("创建目录失败: {e}"))?;
             }
-            tokio::fs::write(&dest, &bytes)
+            let mut output = tokio::fs::File::create(&dest)
                 .await
                 .map_err(|e| format!("写入文件失败: {e}"))?;
-
-            let record = models::ProjectFileRecord { workspace_id: Some(workspace_context.workspace_id.clone()),
+            let mut hasher = sha2::Sha256::new();
+            let mut size_bytes = 0u64;
+            let mut last_update = std::time::Instant::now();
+            loop {
+                let length = source.read(&mut buffer)
+                    .await
+                    .map_err(|e| format!("读取文件失败 {}: {e}", path.display()))?;
+                if length == 0 {
+                    break;
+                }
+                let chunk = &buffer[..length];
+                hasher.update(chunk);
+                output.write_all(chunk).await.map_err(|e| format!("写入文件失败: {e}"))?;
+                size_bytes += length as u64;
+                if last_update.elapsed() >= std::time::Duration::from_millis(100) {
+                    report(Some(size_bytes));
+                    last_update = std::time::Instant::now();
+                }
+            }
+            output.flush().await.map_err(|e| format!("写入文件失败: {e}"))?;
+            report(None);
+            let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
+            let record = models::ProjectFileRecord {
+                workspace_id: Some(workspace_context.workspace_id.clone()),
                 id: file_id,
                 project_id: project_id.clone(),
-                name: filename,
-                relative_path: rel_path,
-                size_bytes: bytes.len() as u64,
-                mime_type,
-                sha256,
-                source_node_id: state.network.lock().map_err(|e| e.to_string())?.node_id.clone(),
+                name,
+                relative_path,
+                size_bytes,
+                mime_type: file_server::guess_mime_type(ext).to_string(),
+                sha256: format!("{:x}", hasher.finalize()),
+                source_node_id: source_node_id.clone(),
                 source_address: local_ip.clone(),
                 source_http_port: local_port,
                 uploaded_by: current_user_id.clone(),
@@ -4107,70 +4166,14 @@ async fn upload_project_files_from_paths(
                 is_local: true,
                 http_url: None,
             };
-
             with_workspace_db(&state, &workspace_context, |db| db.insert_project_file(&record, true))?;
-            created_files.push(record);
-        } else if path.is_dir() {
-            let dir_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("folder")
-                .to_string();
-
-            let folder_base = if target_directory.trim().is_empty() {
-                dir_name
-            } else {
-                format!("{}/{}", target_directory.trim().trim_matches('/'), dir_name)
-            };
-
-            let collected = collect_files_recursive(&path, &path);
-            for (file_abs, rel_within_dir) in collected {
-                let full_rel = format!("{folder_base}/{rel_within_dir}");
-                let filename = file_abs
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("file")
-                    .to_string();
-
-                let bytes = tokio::fs::read(&file_abs)
-                    .await
-                    .map_err(|e| format!("读取文件失败 {}: {e}", file_abs.display()))?;
-
-                let mut hasher = sha2::Sha256::new();
-                hasher.update(&bytes);
-                let sha256 = format!("{:x}", hasher.finalize());
-
-                let ext = file_abs.extension().and_then(|e| e.to_str()).unwrap_or_default();
-                let mime_type = file_server::guess_mime_type(ext).to_string();
-
-                let file_id = format!("pf-{}", uuid::Uuid::new_v4().simple());
-                let dest = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
-                if let Some(parent) = dest.parent() {
-                    let _ = tokio::fs::create_dir_all(parent).await;
-                }
-                tokio::fs::write(&dest, &bytes)
-                    .await
-                    .map_err(|e| format!("写入文件失败: {e}"))?;
-
-                let record = models::ProjectFileRecord { workspace_id: Some(workspace_context.workspace_id.clone()),
-                    id: file_id,
-                    project_id: project_id.clone(),
-                    name: filename,
-                    relative_path: full_rel,
-                    size_bytes: bytes.len() as u64,
-                    mime_type,
-                    sha256,
-                    source_node_id: state.network.lock().map_err(|e| e.to_string())?.node_id.clone(),
-                    source_address: local_ip.clone(),
-                    source_http_port: local_port,
-                    uploaded_by: current_user_id.clone(),
-                    uploaded_at: Utc::now().to_rfc3339(),
-                    is_local: true,
-                    http_url: None,
-                };
-
-                with_workspace_db(&state, &workspace_context, |db| db.insert_project_file(&record, true))?;
-                created_files.push(record);
+            Ok(record)
+        }.await;
+        match result {
+            Ok(record) => created_files.push(record),
+            Err(error) => {
+                let _ = tokio::fs::remove_file(&dest).await;
+                return Err(error);
             }
         }
     }

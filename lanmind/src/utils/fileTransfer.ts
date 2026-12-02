@@ -13,13 +13,30 @@ export function formatFileSize(bytes: number | undefined | null): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
+type ReadProgress = (loaded: number, total: number) => void;
+
+function readBlob(blob: Blob, method: 'readAsDataURL' | 'readAsText', onProgress?: ReadProgress): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Unexpected file reader result'));
+    };
     reader.onerror = () => reject(reader.error || new Error('Failed to read blob'));
-    reader.readAsDataURL(blob);
+    reader.onabort = () => reject(reader.error || new Error('File reading cancelled'));
+    if (onProgress) reader.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    reader[method](blob);
   });
+}
+
+export function blobToDataUrl(blob: Blob, onProgress?: ReadProgress): Promise<string> {
+  return readBlob(blob, 'readAsDataURL', onProgress);
+}
+
+export function blobToText(blob: Blob, onProgress?: ReadProgress): Promise<string> {
+  return readBlob(blob, 'readAsText', onProgress);
 }
 
 /**

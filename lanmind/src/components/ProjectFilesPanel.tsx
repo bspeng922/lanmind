@@ -24,7 +24,10 @@ import { isTauri } from '@tauri-apps/api/core';
 import { Project, ProjectFile, ProjectFolder, User } from '../types';
 import { ApiService } from '../services/api';
 const FilePreviewModal = React.lazy(() => import('./FilePreviewModal').then(({ FilePreviewModal }) => ({ default: FilePreviewModal })));
-import { formatFileSize } from '../utils/fileTransfer';
+import { blobToDataUrl, formatFileSize } from '../utils/fileTransfer';
+import { useFileProgress } from '../hooks/useFileProgress';
+import { getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
+import { FileOperationProgress } from './common/FileOperationProgress';
 
 interface Props {
   project: Project;
@@ -51,7 +54,8 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
   const [query, setQuery] = useState('');
   const [previewFile, setPreviewFile] = useState<ProjectFile | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const { progress: uploadProgress, run: runUpload } = useFileProgress(`${project.id}:${currentUser.id}`);
+  const isUploading = Boolean(uploadProgress);
 
   // New folder modal state
   const [showCreateFolderModal, setShowCreateFolderModal] = useState(false);
@@ -62,14 +66,16 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
   const isAdmin = project.createdBy === currentUser.id || project.admins.includes(currentUser.id);
 
   // Load project files and folders
-  const loadData = async () => {
+  const loadData = async (isCurrent = () => true) => {
     try {
       const [filesList, foldersList] = await Promise.all([
         ApiService.getProjectFiles(project.id),
         ApiService.getProjectFolders(project.id),
       ]);
-      setFiles(filesList);
-      setFolders(foldersList);
+      if (isCurrent()) {
+        setFiles(filesList);
+        setFolders(foldersList);
+      }
     } catch (e) {
       console.error('Failed to load project files', e);
     }
@@ -125,106 +131,77 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
     }
   };
 
-  // Native upload files (bypasses browser security prompt)
-  const handleUploadFiles = async () => {
-    if (isTauri()) {
-      try {
-        const selected = await open({
-          title: tr("projects:projectFilesPanel.chooseFilesToUpload"),
-          multiple: true,
-          directory: false,
-        });
-        if (!selected) return;
-        const paths = Array.isArray(selected) ? selected : [selected];
-        if (paths.length === 0) return;
-
-        setIsUploading(true);
-        await ApiService.uploadProjectFilesFromPaths(project.id, currentPath, paths, currentUser.id);
-        await loadData();
-        showToast(tr("projects:projectFilesPanel.filesUploaded", { value0: paths.length }));
-      } catch (err: any) {
-        console.error('Native file upload failed', err);
-        alert(err?.message || tr("projects:projectFilesPanel.couldNotUploadFiles"));
-      } finally {
-        setIsUploading(false);
-      }
-    } else {
-      fileInputRef.current?.click();
+  const handleUpload = async (directory: boolean) => {
+    if (!isTauri()) {
+      (directory ? directoryInputRef : fileInputRef).current?.click();
+      return;
     }
-  };
-
-  // Native upload directory (bypasses browser security prompt)
-  const handleUploadDirectory = async () => {
-    if (isTauri()) {
-      try {
-        const selected = await open({
-          title: tr("projects:projectFilesPanel.chooseAFolderToUpload"),
-          multiple: false,
-          directory: true,
-        });
-        if (!selected || Array.isArray(selected)) return;
-
-        setIsUploading(true);
-        await ApiService.uploadProjectFilesFromPaths(project.id, currentPath, [selected], currentUser.id);
-        await loadData();
-        showToast(tr("projects:projectFilesPanel.folderAndFilesUploadedAndSynced"));
-      } catch (err: any) {
-        console.error('Native directory upload failed', err);
-        alert(err?.message || tr("projects:projectFilesPanel.couldNotUploadFolder"));
-      } finally {
-        setIsUploading(false);
-      }
-    } else {
-      directoryInputRef.current?.click();
+    const scope = getWorkspaceContext();
+    const inWorkspace = () => !scope || sameWorkspace(scope);
+    const onError = (error: unknown) => {
+      console.error('Native upload failed', error);
+      alert(error instanceof Error ? error.message : tr(directory
+        ? 'projects:projectFilesPanel.couldNotUploadFolder' : 'projects:projectFilesPanel.couldNotUploadFiles'));
+    };
+    try {
+      const selected = await open({
+        title: tr(directory ? 'projects:projectFilesPanel.chooseAFolderToUpload' : 'projects:projectFilesPanel.chooseFilesToUpload'),
+        multiple: !directory,
+        directory,
+      });
+      if (!selected || !inWorkspace()) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      if (!paths.length) return;
+      await runUpload(async (report, isCurrent) => {
+        const canContinue = () => isCurrent() && inWorkspace();
+        try {
+          const uploaded = await ApiService.uploadProjectFilesFromPaths(project.id, currentPath, paths, currentUser.id, report);
+          if (!canContinue()) return;
+          await loadData(canContinue);
+          if (canContinue()) showToast(directory ? tr('projects:projectFilesPanel.folderAndFilesUploadedAndSynced')
+            : tr('projects:projectFilesPanel.filesUploaded', { value0: uploaded.length }));
+        } catch (error) {
+          if (!canContinue()) return;
+          await loadData(canContinue);
+          if (canContinue()) onError(error);
+        }
+      });
+    } catch (error) {
+      if (inWorkspace()) onError(error);
     }
   };
 
   // Browser fallback file upload
   const handleBrowserFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(event.target.files || []) as File[];
+    const selected = Array.from(event.target.files || []);
+    event.target.value = '';
     if (selected.length === 0) return;
-    setIsUploading(true);
-
-    try {
-      for (const file of selected) {
-        const relative = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
-        let filePath = file.name;
-        if (relative) {
-          filePath = currentPath ? `${currentPath}/${relative}` : relative;
-        } else {
-          filePath = currentPath ? `${currentPath}/${file.name}` : file.name;
+    const scope = getWorkspaceContext();
+    await runUpload(async (report, isCurrent) => {
+      const canContinue = () => isCurrent() && (!scope || sameWorkspace(scope));
+      try {
+        for (const [index, file] of selected.entries()) {
+          const relative = file.webkitRelativePath || file.name;
+          const filePath = currentPath ? `${currentPath}/${relative}` : relative;
+          const position = { name: file.name, index: index + 1, count: selected.length };
+          report({ ...position, loaded: 0, total: file.size });
+          const dataUrl = await blobToDataUrl(file, (loaded, total) => report({ ...position, loaded, total }));
+          if (!canContinue()) return;
+          report(position);
+          await ApiService.saveProjectFile(project.id, file.name, filePath, dataUrl.slice(dataUrl.indexOf(',') + 1),
+            file.type || 'application/octet-stream', currentUser.id);
+          if (!canContinue()) return;
         }
-
-        const base64Content = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const result = String(reader.result || '');
-            const commaIndex = result.indexOf(',');
-            resolve(commaIndex !== -1 ? result.slice(commaIndex + 1) : result);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-
-        await ApiService.saveProjectFile(
-          project.id,
-          file.name,
-          filePath,
-          base64Content,
-          file.type || 'application/octet-stream',
-          currentUser.id
-        );
+        await loadData(canContinue);
+        if (canContinue()) showToast(tr("projects:projectFilesPanel.filesUploaded", { value0: selected.length }));
+      } catch (err: any) {
+        console.error('Browser upload failed', err);
+        if (canContinue()) {
+          await loadData(canContinue);
+          if (canContinue()) alert(err?.message || tr("projects:projectFilesPanel.couldNotUploadFiles"));
+        }
       }
-
-      await loadData();
-      showToast(tr("projects:projectFilesPanel.filesUploaded", { value0: selected.length }));
-    } catch (err: any) {
-      console.error('Browser upload failed', err);
-      alert(err?.message || tr("projects:projectFilesPanel.couldNotUploadFiles"));
-    } finally {
-      setIsUploading(false);
-      event.target.value = '';
-    }
+    });
   };
 
   // Download file
@@ -453,7 +430,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
 
             {/* Upload File Button (Icon Only, Native Dialog) */}
             <button
-              onClick={handleUploadFiles}
+              onClick={() => void handleUpload(false)}
               className="theme-btn-primary flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors"
               title={tr("projects:projectFilesPanel.uploadFiles")}
               aria-label={tr("projects:projectFilesPanel.uploadFiles")}
@@ -464,7 +441,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
 
             {/* Upload Directory Button (Icon Only, Native Dialog, no browser security prompt) */}
             <button
-              onClick={handleUploadDirectory}
+              onClick={() => void handleUpload(true)}
               className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-subtle/80 bg-card/80 text-sub hover:border-sky-500/60 hover:text-info hover:bg-hover transition-colors"
               title={tr("projects:projectFilesPanel.uploadFolder")}
               aria-label={tr("projects:projectFilesPanel.uploadFolder")}
@@ -497,16 +474,19 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
 
           {/* Subtitle */}
           <div className="mt-2 flex items-center justify-between text-caption text-quiet font-sans">
-            <span>{isUploading ? tr("projects:projectFilesPanel.loadingAndSyncingFiles") : tr("projects:projectFilesPanel.localUploadsLanFileAccess")}</span>
+            <span>{tr("projects:projectFilesPanel.localUploadsLanFileAccess")}</span>
             <span className="flex items-center gap-1 text-success">
               <Wifi className="h-3 w-3" />
               {tr("projects:projectFilesPanel.sharedOverHttp")}</span>
           </div>
+          {uploadProgress && <div className="mt-3">
+            <FileOperationProgress progress={uploadProgress} label={tr('common:fileTransfer.uploading')} />
+          </div>}
         </div>
 
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-success animate-in fade-in slide-in-from-top-1 font-sans">
+          <div role="status" className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-success animate-in fade-in slide-in-from-top-1 font-sans">
             <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-success" />
             <span className="truncate flex-1">{localizeMessage(toastMessage)}</span>
           </div>

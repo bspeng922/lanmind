@@ -45,6 +45,9 @@ import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { beginExportNotice, showToast } from '../utils/toast';
 import { GROUP_TO_LEGACY_STATUS } from '../utils/workItemState';
+import { blobToText } from '../utils/fileTransfer';
+import type { FileProgress } from '../hooks/useFileProgress';
+import { FileOperationProgress } from './common/FileOperationProgress';
 import {
   MigrationLog,
   IMPORT_HISTORY_STORAGE_KEY,
@@ -73,6 +76,7 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
   const [selectedProjectId, setSelectedProjectId] = useState<string>('personal');
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<FileProgress | null>(null);
   const importingRef = useRef(false);
   const pendingImport = useRef<{ key: string; id: string } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -206,7 +210,13 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
     let importedCount = 0;
     let failure: string | null = null;
     try {
-      const fileText = await uploadedFile.text();
+      const name = uploadedFile.name;
+      setImportProgress({ name, loaded: 0, total: uploadedFile.size });
+      const fileText = await blobToText(uploadedFile, (loaded, total) => {
+        if (sameWorkspace(scope)) setImportProgress({ name, loaded, total });
+      });
+      if (!sameWorkspace(scope)) return;
+      setImportProgress({ name });
       let parsedTasks: unknown[] = [];
 
       if (activeImporter === 'CSV') {
@@ -282,6 +292,7 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
     } finally {
       importingRef.current = false;
       setIsImporting(false);
+      setImportProgress(null);
     }
 
     if (!sameWorkspace(scope)) return;
@@ -642,6 +653,7 @@ export const SettingsImportPanel: React.FC<SettingsImportPanelProps> = ({
                     </button>
                   </div>
 
+                  <FileOperationProgress progress={importProgress} label={tr('settings:importSettings.importing')} />
                   {importError && (
                     <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
                       <AlertCircle className="w-4 h-4 shrink-0" />

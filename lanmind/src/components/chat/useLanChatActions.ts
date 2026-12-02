@@ -14,6 +14,9 @@ import { currentLocale } from '../../i18n/core';
 import { ApiService } from '../../services/api';
 import type { LanChatGroup, LanChatMessage, LanGroupAnnouncement, User } from '../../types';
 import { extractMentionIds } from '../../utils/chatMentions';
+import { blobToDataUrl } from '../../utils/fileTransfer';
+import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
+import { useFileProgress, type ReportFileProgress } from '../../hooks/useFileProgress';
 import type { ChatComposerHandle } from './ChatComposer';
 import type { ChatContextMenuState } from './ChatModalsAndOverlays';
 import {
@@ -76,6 +79,7 @@ export function useLanChatActions({
   onCreateTaskFromMessage,
 }: UseLanChatActionsOptions) {
   const [sendError, setSendError] = useState<string | null>(null);
+  const { progress: attachmentProgress, run: runAttachmentSend } = useFileProgress(`${isOpen}:${currentUser.id}:${activeConversationKey}`);
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [isCapturingScreenshot, setIsCapturingScreenshot] = useState(false);
   const [isClearingChat, setIsClearingChat] = useState(false);
@@ -328,26 +332,34 @@ export function useLanChatActions({
           }
         }
 
-        for (const image of imagesToSend) {
-          const message: LanChatMessage = {
-            id: `msg-${crypto.randomUUID()}`,
-            senderId: currentUser.id,
-            senderName: currentUser.nickname,
-            senderAvatar: currentUser.avatar,
-            type: 'image',
-            content: image.fileName,
-            fileName: image.fileName,
-            fileUrl: image.dataUrl,
-            fileSize: formatFileSize(image.sizeBytes),
-            timestamp: new Date().toISOString(),
-            readBy: [currentUser.id],
-            replyTo,
-          };
-          if (activeTarget.type === 'group') message.groupId = activeTarget.group.id;
-          if (activeTarget.type === 'user') message.receiverId = activeTarget.user.id;
-          const saved = isTauri() ? await ApiService.sendChatMessage(message) : message;
-          setMessages((previous) => appendUniqueMessage(previous, saved));
-          removeImage(image.id);
+        if (imagesToSend.length) {
+          const scope = getWorkspaceContext();
+          await runAttachmentSend(async (report, isCurrent) => {
+            for (const [index, image] of imagesToSend.entries()) {
+              if (!isCurrent() || (scope && !sameWorkspace(scope))) return;
+              report({ name: image.fileName, index: index + 1, count: imagesToSend.length });
+              const message: LanChatMessage = {
+                id: `msg-${crypto.randomUUID()}`,
+                senderId: currentUser.id,
+                senderName: currentUser.nickname,
+                senderAvatar: currentUser.avatar,
+                type: 'image',
+                content: image.fileName,
+                fileName: image.fileName,
+                fileUrl: image.dataUrl,
+                fileSize: formatFileSize(image.sizeBytes),
+                timestamp: new Date().toISOString(),
+                readBy: [currentUser.id],
+                replyTo,
+              };
+              if (activeTarget.type === 'group') message.groupId = activeTarget.group.id;
+              if (activeTarget.type === 'user') message.receiverId = activeTarget.user.id;
+              const saved = isTauri() ? await ApiService.sendChatMessage(message) : message;
+              if (scope && !sameWorkspace(scope)) return;
+              setMessages((previous) => appendUniqueMessage(previous, saved));
+              if (isCurrent()) removeImage(image.id);
+            }
+          });
         }
 
         if (conversationKeyForTarget(activeTargetRef.current) === activeConversationKey) setQuotedMessage(null);
@@ -360,7 +372,7 @@ export function useLanChatActions({
         setIsSendingMessage(false);
       }
     },
-    [activeConversationKey, activeTarget, activeTargetRef, currentUser, isActiveProjectGroupReadOnly, quotedMessage, setMessages, setQuotedMessage, users],
+    [activeConversationKey, activeTarget, activeTargetRef, currentUser, isActiveProjectGroupReadOnly, quotedMessage, runAttachmentSend, setMessages, setQuotedMessage, users],
   );
 
   const handleCaptureScreenshot = useCallback(
@@ -386,103 +398,73 @@ export function useLanChatActions({
     [composerRef, isActiveProjectGroupReadOnly],
   );
 
-  const handleImageUpload = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const supportedImage =
-        ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'].includes(file.type.toLowerCase()) ||
-        /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name);
-      if (!supportedImage) {
-        e.target.value = '';
-        window.alert(tr('chat:lanChatModal.chooseAPngJpgGifWebpBmp'));
-        return;
+  const sendAttachment = useCallback(async (type: 'image' | 'file', prepare: (report: ReportFileProgress) => Promise<{
+    fileName: string; url: string; sizeBytes: number;
+  }>) => {
+    const scope = getWorkspaceContext();
+    const inWorkspace = () => !scope || sameWorkspace(scope);
+    await runAttachmentSend(async (report, isCurrent) => {
+      setSendError(null);
+      try {
+        const file = await prepare(report);
+        if (!isCurrent() || !inWorkspace()) return;
+        report({ name: file.fileName });
+        const message: LanChatMessage = {
+          id: `msg-${Date.now()}`,
+          senderId: currentUser.id,
+          senderName: currentUser.nickname,
+          senderAvatar: currentUser.avatar,
+          type,
+          content: file.fileName,
+          fileUrl: file.url,
+          fileName: file.fileName,
+          fileSize: formatFileSize(file.sizeBytes),
+          timestamp: new Date().toISOString(),
+          readBy: [currentUser.id],
+        };
+        if (activeTarget.type === 'group') message.groupId = activeTarget.group.id;
+        if (activeTarget.type === 'user') message.receiverId = activeTarget.user.id;
+        const saved = isTauri() ? await ApiService.sendChatMessage(message) : message;
+        if (inWorkspace()) setMessages((previous) => appendUniqueMessage(previous, saved));
+      } catch (error) {
+        console.error('Failed to send LAN attachment', error);
+        if (isCurrent() && inWorkspace()) setSendError(tr('common:fileTransfer.sendFailed'));
       }
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const newMsg: LanChatMessage = {
-          id: `msg-${Date.now()}`,
-          senderId: currentUser.id,
-          senderName: currentUser.nickname,
-          senderAvatar: currentUser.avatar,
-          type: 'image',
-          content: file.name,
-          fileUrl: event.target?.result as string,
-          fileName: file.name,
-          fileSize: `${(file.size / 1024).toFixed(1)} KB`,
-          timestamp: new Date().toISOString(),
-          readBy: [currentUser.id],
-        };
-        if (activeTarget.type === 'group') newMsg.groupId = activeTarget.group.id;
-        else if (activeTarget.type === 'user') newMsg.receiverId = activeTarget.user.id;
-        try {
-          const savedMessage = isTauri() ? await ApiService.sendChatMessage(newMsg) : newMsg;
-          setMessages((prev) => appendUniqueMessage(prev, savedMessage));
-        } catch (error) {
-          console.error('Failed to send LAN image', error);
-        }
-      };
-      reader.readAsDataURL(file);
-      e.target.value = '';
-    },
-    [activeTarget, currentUser, setMessages],
-  );
+    });
+  }, [activeTarget, currentUser, runAttachmentSend, setMessages]);
 
-  const handleFileUpload = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const newMsg: LanChatMessage = {
-          id: `msg-${Date.now()}`,
-          senderId: currentUser.id,
-          senderName: currentUser.nickname,
-          senderAvatar: currentUser.avatar,
-          type: 'file',
-          content: file.name,
-          fileUrl: event.target?.result as string,
-          fileName: file.name,
-          fileSize: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
-          timestamp: new Date().toISOString(),
-          readBy: [currentUser.id],
-        };
-        if (activeTarget.type === 'group') newMsg.groupId = activeTarget.group.id;
-        else if (activeTarget.type === 'user') newMsg.receiverId = activeTarget.user.id;
-        setMessages((prev) => appendUniqueMessage(prev, newMsg));
-      };
-      reader.readAsDataURL(file);
-      e.target.value = '';
-    },
-    [activeTarget, currentUser, setMessages],
-  );
+  const sendPickedFile = (event: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'file') => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (type === 'image'
+      && !['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'].includes(file.type.toLowerCase())
+      && !/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name)) {
+      window.alert(tr('chat:lanChatModal.chooseAPngJpgGifWebpBmp'));
+      return;
+    }
+    void sendAttachment(type, async (report) => {
+      report({ name: file.name, loaded: 0, total: file.size });
+      const url = await blobToDataUrl(file, (loaded, total) => report({ name: file.name, loaded, total }));
+      return { fileName: file.name, url, sizeBytes: file.size };
+    });
+  };
 
-  const handleDesktopFileUpload = useCallback(async () => {
+  const handleDesktopFileUpload = async () => {
+    const scope = getWorkspaceContext();
     try {
       const selected = await open({ multiple: false, directory: false, title: tr('chat:lanChatModal.chooseAFileToSend') });
-      if (!selected || Array.isArray(selected)) return;
-      const offer = await ApiService.registerFileForTransfer(selected);
-      const newMessage: LanChatMessage = {
-        id: `msg-${Date.now()}`,
-        senderId: currentUser.id,
-        senderName: currentUser.nickname,
-        senderAvatar: currentUser.avatar,
-        type: 'file',
-        content: offer.fileName,
-        fileUrl: offer.url,
-        fileName: offer.fileName,
-        fileSize: formatFileSize(offer.sizeBytes),
-        timestamp: new Date().toISOString(),
-        readBy: [currentUser.id],
-      };
-      if (activeTarget.type === 'group') newMessage.groupId = activeTarget.group.id;
-      if (activeTarget.type === 'user') newMessage.receiverId = activeTarget.user.id;
-      const saved = await ApiService.sendChatMessage(newMessage);
-      setMessages((previous) => appendUniqueMessage(previous, saved));
+      if (!selected || Array.isArray(selected) || (scope && !sameWorkspace(scope))
+        || conversationKeyForTarget(activeTargetRef.current) !== activeConversationKey) return;
+      await sendAttachment('file', (report) => {
+        report({ name: selected.split(/[/\\]/).at(-1) });
+        return ApiService.registerFileForTransfer(selected, report);
+      });
     } catch (error) {
-      console.error('Failed to prepare LAN file transfer', error);
+      console.error('Failed to select LAN attachment', error);
+      if (!scope || sameWorkspace(scope)) setSendError(tr('common:fileTransfer.sendFailed'));
     }
-  }, [activeTarget, currentUser, setMessages]);
+  };
 
   const handleDownloadFile = useCallback(async (message: LanChatMessage) => {
     if (!message.fileUrl) return;
@@ -659,8 +641,9 @@ export function useLanChatActions({
     handleDeleteMessage,
     handleSendPayload,
     handleCaptureScreenshot,
-    handleImageUpload,
-    handleFileUpload,
+    attachmentProgress,
+    handleImageUpload: (event: React.ChangeEvent<HTMLInputElement>) => sendPickedFile(event, 'image'),
+    handleFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => sendPickedFile(event, 'file'),
     handleDesktopFileUpload,
     handleDownloadFile,
     handleClearCurrentChat,

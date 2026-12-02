@@ -1,5 +1,5 @@
 import { isComposingKeyboardEvent } from '../utils/keyboard';
-import { scopedStorageKey } from "../utils/workspaceContext";
+import { getWorkspaceContext, sameWorkspace, scopedStorageKey } from "../utils/workspaceContext";
 /**
  * TaskModal — Task Creation & Editing Dialog
  *
@@ -73,6 +73,8 @@ import { TaskContentSection } from './task/TaskContentSection';
 import { TaskSubWorkItemsSection } from './task/TaskSubWorkItemsSection';
 import { TaskPropertiesSidebar } from './task/TaskPropertiesSidebar';
 import { TaskAttachmentsSection } from './task/TaskAttachmentsSection';
+import { useFileProgress } from '../hooks/useFileProgress';
+import { blobToDataUrl } from '../utils/fileTransfer';
 import { TaskTagsEditor } from './TaskTagsEditor';
 import { stateOptions, REMINDER_OPTIONS } from './taskModalOptions';
 
@@ -173,6 +175,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   }, [taskToEdit]);
 
   const activeTask = taskToEdit ?? internalTask;
+  const { progress: attachmentProgress, run: runAttachmentRead } = useFileProgress(`${isOpen}:${activeTask?.id ?? ''}:${currentUser.id}`);
   const [activeDetailTab, setActiveDetailTab] = useState<'comments' | 'activity'>('comments');
   const [activityCount, setActivityCount] = useState<number | null>(null);
   const detailSectionRef = useRef<HTMLDivElement>(null);
@@ -495,19 +498,31 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   };
 
   const handleAttachmentPick = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files || []) as File[];
-    if (!files.length) return;
-    files.forEach((file) => {
-      if (file.size > 10 * 1024 * 1024) { setSaveError(tr("tasks:taskModal.exceeds10MbAndWasNotAdded", { value0: file.name })); return; }
-      const reader = new FileReader();
-      reader.onload = () => setAttachments((current) => [
-        ...current,
-        { id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: file.name, size: file.size, type: file.type, dataUrl: String(reader.result), addedAt: new Date().toISOString() },
-      ]);
-      reader.onerror = () => setSaveError(tr("tasks:taskModal.couldNotReadSelectItAgain", { value0: file.name }));
-      reader.readAsDataURL(file);
-    });
+    const files = Array.from(event.target.files || []);
     event.target.value = '';
+    if (!files.length) return;
+    const scope = getWorkspaceContext();
+    void runAttachmentRead(async (report, isCurrent) => {
+      const canContinue = () => isCurrent() && (!scope || sameWorkspace(scope));
+      setSaveError('');
+      for (const [index, file] of files.entries()) {
+        if (!canContinue()) return;
+        if (file.size > 10 * 1024 * 1024) {
+          setSaveError(tr('tasks:taskModal.exceeds10MbAndWasNotAdded', { value0: file.name }));
+          continue;
+        }
+        const position = { name: file.name, index: index + 1, count: files.length };
+        report({ ...position, loaded: 0, total: file.size });
+        try {
+          const dataUrl = await blobToDataUrl(file, (loaded, total) => report({ ...position, loaded, total }));
+          if (!canContinue()) return;
+          const attachment = { id: `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: file.name, size: file.size, type: file.type, dataUrl, addedAt: new Date().toISOString() };
+          setAttachments((current) => [...current, attachment]);
+        } catch {
+          if (canContinue()) setSaveError(tr('tasks:taskModal.couldNotReadSelectItAgain', { value0: file.name }));
+        }
+      }
+    });
   };
 
   const handleCopyLink = async () => {
@@ -574,7 +589,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || saving) return;
+    if (!title.trim() || saving || attachmentProgress) return;
     if (recurrence !== 'none' && !dueDate) {
       setSaveError(tr("tasks:taskModal.setTheFirstDueDateForA"));
       revealSchedule('due');
@@ -732,7 +747,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 placeholder={tr('tasks:taskModal.enterTaskTitle')} className="task-title-input" />
               <TaskContentSection key={activeTask?.id || 'create'} contentMode={contentMode} onContentModeChange={handleContentModeChange}
                 description={description} onDescriptionChange={updateDescription} subtasks={subtasks} onUpdateChecklist={updateChecklist} attachments={attachments} />
-              <TaskAttachmentsSection attachments={attachments} onPick={handleAttachmentPick} onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))} onPreview={setPreviewAttachment} />
+              <TaskAttachmentsSection attachments={attachments} progress={attachmentProgress} saving={saving} onPick={handleAttachmentPick} onRemove={(id) => setAttachments((current) => current.filter((file) => file.id !== id))} onPreview={setPreviewAttachment} />
               {!activeTask && <div className="task-create-properties"><TaskQuickPropertyChips {...quickProperties} /><TaskTagsEditor compact value={tags} onChange={setTags} suggestions={resolvedTagSuggestions} />
                 <button type="button" className="task-expand-button task-create-more" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}><SlidersHorizontal className="h-3.5 w-3.5" />{tr('tasks:taskEditor.moreSettings')}<ChevronDown data-open={advancedOpen} className="h-3.5 w-3.5" /></button>
                 <div className="task-create-advanced" hidden={!advancedOpen}>{properties}</div>
@@ -763,7 +778,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           <footer className="task-editor-footer">
             {!activeTask && <div className="task-create-project"><ThemeSelect portal searchable value={effectiveProjectId || ''} options={projectOptions} disabled={projectDisabled} onChange={changeProject} ariaLabel={tr('tasks:taskModal.chooseTaskProject')} /></div>}
             <div className="task-footer-actions"><button type="button" onClick={onClose} className="ui-cancel-button">{tr('tasks:taskModal.cancel')}</button>
-              <button type="submit" disabled={saving || !canEditCurrent} className="theme-btn-primary">{saving ? <><span className="task-save-spinner" />{tr('tasks:taskModal.saving')}</> : activeTask ? tr('tasks:taskEditor.saveChanges') : tr('tasks:taskModal.createTask')}</button>
+              <button type="submit" disabled={saving || Boolean(attachmentProgress) || !canEditCurrent} className="theme-btn-primary">{saving ? <><span className="task-save-spinner" />{tr('tasks:taskModal.saving')}</> : activeTask ? tr('tasks:taskEditor.saveChanges') : tr('tasks:taskModal.createTask')}</button>
             </div>
           </footer>
         </form>

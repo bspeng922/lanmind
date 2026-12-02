@@ -26,6 +26,10 @@ import {
   X,
 } from 'lucide-react';
 import { tr } from '../../i18n';
+import { useFileProgress } from '../../hooks/useFileProgress';
+import { blobToDataUrl } from '../../utils/fileTransfer';
+import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
+import { FileOperationProgress } from '../common/FileOperationProgress';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import { AIChatScrollBottomButton } from './AIChatScrollBottomButton';
 import { GroupedModelSelect } from './GroupedModelSelect';
@@ -75,23 +79,6 @@ interface AIComposerProps {
   onSetError: (msg: string) => void;
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read attachment'));
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result !== 'string') {
-        reject(new Error('Unexpected file reader result'));
-        return;
-      }
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 const toggleId = (list: string[], id: string, checked: boolean) =>
   checked ? [...list, id] : list.filter((value) => value !== id);
 
@@ -129,7 +116,8 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
 }, ref) => {
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<AIAttachment[]>([]);
-  const [extracting, setExtracting] = useState(false);
+  const { progress: attachmentProgress, run: runExtraction, reset: resetExtraction } = useFileProgress();
+  const extracting = Boolean(attachmentProgress);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [skillsMenuOpen, setSkillsMenuOpen] = useState(false);
   const [mcpMenuOpen, setMcpMenuOpen] = useState(false);
@@ -144,10 +132,11 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
   useImperativeHandle(ref, () => ({
     setDraft: (value: string) => setDraft(value),
     clear: () => {
+      resetExtraction();
       setDraft('');
       setAttachments([]);
     },
-  }), []);
+  }), [resetExtraction]);
 
   useEffect(() => {
     if (!skillsMenuOpen && !mcpMenuOpen && !rootsMenuOpen && !modeMenuOpen) return;
@@ -184,32 +173,39 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
   );
 
   const extractFiles = async (files: FileList | null) => {
-    if (!files) return;
-    setExtracting(true);
-    onSetError('');
-    try {
-      const selected = Array.from(files);
-      if (selected.length + attachments.length > 5) throw Error(tr('ai:v2.attachmentLimit'));
-      const added: AIAttachment[] = [];
-      for (const file of selected) {
-        if (file.size > 20_000_000) throw Error(tr('ai:v2.attachmentLimit'));
-        const base64Data = await fileToBase64(file);
-        const text = await AI.call<string>('document.extract', {
-          name: file.name,
-          data: base64Data,
-        });
-        added.push({ id: crypto.randomUUID(), name: file.name, text });
+    const selected = Array.from(files || []);
+    if (inputRef.current) inputRef.current.value = '';
+    if (!selected.length) return;
+    const scope = getWorkspaceContext();
+    await runExtraction(async (report, isCurrent) => {
+      const canContinue = () => isCurrent() && (!scope || sameWorkspace(scope));
+      onSetError('');
+      try {
+        if (selected.length + attachments.length > 5) throw Error(tr('ai:v2.attachmentLimit'));
+        const added: AIAttachment[] = [];
+        for (const [index, file] of selected.entries()) {
+          if (!canContinue()) return;
+          if (file.size > 20_000_000) throw Error(tr('ai:v2.attachmentLimit'));
+          const position = { name: file.name, index: index + 1, count: selected.length };
+          report({ ...position, loaded: 0, total: file.size });
+          const dataUrl = await blobToDataUrl(file, (loaded, total) => report({ ...position, loaded, total }));
+          if (!canContinue()) return;
+          report(position);
+          const text = await AI.call<string>('document.extract', {
+            name: file.name,
+            data: dataUrl.slice(dataUrl.indexOf(',') + 1),
+          });
+          added.push({ id: crypto.randomUUID(), name: file.name, text });
+        }
+        if (!canContinue()) return;
+        if ([...attachments, ...added].reduce((n, a) => n + a.text.length, 0) > 800_000) {
+          throw Error(tr('ai:v2.attachmentLimit'));
+        }
+        setAttachments((a) => [...a, ...added]);
+      } catch (e) {
+        if (canContinue()) onSetError(aiError(e));
       }
-      if ([...attachments, ...added].reduce((n, a) => n + a.text.length, 0) > 800_000) {
-        throw Error(tr('ai:v2.attachmentLimit'));
-      }
-      setAttachments((a) => [...a, ...added]);
-    } catch (e) {
-      onSetError(aiError(e));
-    } finally {
-      setExtracting(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+    });
   };
 
   const triggerSubmit = async () => {
@@ -267,6 +263,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
       )}
 
       <div className="rounded-2xl border border-edge bg-card p-3 shadow-soft focus-within:border-accent/80 focus-within:ring-1 focus-within:ring-accent/20 transition-all">
+        <FileOperationProgress progress={attachmentProgress} label={tr('common:fileTransfer.preparing')} />
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
             {attachments.map((a) => (

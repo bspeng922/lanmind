@@ -45,6 +45,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
   const [selected, setSelected] = useState<Selection | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<ShareProgress | null>(null);
+  const [uploadFile, setUploadFile] = useState<{ name: string; index: number; count: number } | null>(null);
   const [transferId, setTransferId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const scope = useRef(getWorkspaceContext());
@@ -137,12 +138,13 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
     } catch (e) { if (current()) setError(errorMessage(e)); }
   };
   const runTransfer = async (operation: (id: string) => Promise<void>) => {
+    if (activeTransfer.current) return;
     const id = crypto.randomUUID(); activeTransfer.current = id;
     cancelRequested.current = false;
     setTransferId(id); setTransfer(null); setCancelling(false); setError(''); setNotice('');
     try { await operation(id); if (current()) setNotice(tr('chat:shares.completed')); }
     catch (e) { if (current()) setError(errorMessage(e)); }
-    finally { activeTransfer.current = null; if (current()) { setTransferId(null); setTransfer(null); setCancelling(false); } }
+    finally { activeTransfer.current = null; if (current()) { setTransferId(null); setTransfer(null); setUploadFile(null); setCancelling(false); } }
   };
   const download = async (root: SharedRoot, path: string, name: string, directory: boolean) => {
     setError('');
@@ -162,8 +164,11 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       const source = await open({ multiple: true, directory: false, title: tr('chat:shares.upload') });
       if (!source || !current()) return;
       await runTransfer(async id => {
-        for (const path of Array.isArray(source) ? source : [source]) {
+        const paths = Array.isArray(source) ? source : [source];
+        for (const [index, path] of paths.entries()) {
           if (cancelRequested.current) throw new Error('SHARE_CANCELLED');
+          setTransfer(null);
+          setUploadFile({ name: path.split(/[/\\]/).at(-1) || path, index: index + 1, count: paths.length });
           await SharedFilesApi.upload(user.id, selection.root.id, selection.path, path, id);
           if (!current()) return;
         }
@@ -296,8 +301,10 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
         </div>)}
       </div>
       {transferBusy && <div className="border-t border-edge px-5 py-3">
-        <div className="mb-2 flex items-center gap-2 text-xs text-sub"><Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" /><span className="min-w-0 flex-1 truncate">{transfer?.name ?? tr('chat:shares.preparing')}</span><span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
-        <progress aria-label={tr('chat:shares.progress')} max={transfer?.total || 1} value={transfer?.received ?? 0} className="h-1.5 w-full accent-current text-info" />
+        <div className="mb-2 flex items-center gap-2 text-xs text-sub"><Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" /><span className="min-w-0 flex-1 truncate">{transfer?.name ?? uploadFile?.name ?? tr('chat:shares.preparing')}</span>
+          {uploadFile && uploadFile.count > 1 && <span className="shrink-0">{tr('common:fileTransfer.fileCount', uploadFile)}</span>}
+          <span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
+        <progress aria-label={tr(uploadFile ? 'common:fileTransfer.uploading' : 'chat:shares.progress')} max={transfer?.total || 1} value={transfer?.total ? transfer.received : undefined} className="h-1.5 w-full accent-current text-info" />
       </div>}
       <footer className="border-t border-edge px-5 py-3 text-[11px] leading-5 text-quiet">{tr('chat:shares.footer')}</footer>
     </div>

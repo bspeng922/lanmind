@@ -218,7 +218,22 @@ test('real children expand, can be edited, and new parents can create children',
 
 test('images insert, render, persist, and comments follow attachments', async ({ page }) => {
   await open(page);
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (file) {
+      if (!(file instanceof File) || file.name !== '资料.png') return read.call(this, file);
+      FileReader.prototype.readAsDataURL = read;
+      window.addEventListener('finish-task-attachment', () => read.call(this, file), { once: true });
+      this.dispatchEvent(new ProgressEvent('progress', { lengthComputable: true, loaded: file.size / 2, total: file.size }));
+    };
+  });
   await editor(page).getByLabel('添加任务附件').setInputFiles({ name: '资料.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG2kAAAAASUVORK5CYII=', 'base64') });
+  const progress = editor(page).getByRole('progressbar', { name: '正在准备文件…' });
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveAttribute('value', '50');
+  await expect(editor(page).getByRole('button', { name: '保存更改', exact: true })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-task-attachment')));
+  await expect(progress).toHaveCount(0);
   await editor(page).getByRole('button', { name: '插入附件图片' }).click();
   await editor(page).getByRole('button', { name: '资料.png', exact: true }).click();
   await editor(page).getByRole('button', { name: '预览', exact: true }).click();

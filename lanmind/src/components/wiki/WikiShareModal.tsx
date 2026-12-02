@@ -8,6 +8,8 @@ import type { WikiDocument } from './wikiTypes';
 import { loadWikiState, collectSubtreeIds } from './wikiStore';
 import { syncWikiDocumentAssets } from './wikiAssetStore';
 import { copyText } from '../../utils/clipboard';
+import { FileOperationProgress } from '../common/FileOperationProgress';
+import type { FileProgress } from '../../hooks/useFileProgress';
 export interface WikiShareModalProps {
     document: WikiDocument;
     isOpen: boolean;
@@ -19,6 +21,7 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
     const [shares, setShares] = useState<WikiShare[]>([]);
     const [descendants, setDescendants] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [assetProgress, setAssetProgress] = useState<FileProgress | null>(null);
     const [error, setError] = useState(false);
     const [copied, setCopied] = useState('');
     const generation = useRef(0);
@@ -30,6 +33,7 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
         setDescendants(false);
         setCopied('');
         setBusy(false);
+        setAssetProgress(null);
         if (!isOpen)
             return;
         Promise.all([ApiService.getWebStatus(), ApiService.getWikiShares(doc.id)]).then(([next, links]) => {
@@ -59,15 +63,18 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
     const create = async () => {
         const current = generation.current;
         const scope = getWorkspaceContext();
+        const stillCurrent = () => current === generation.current && (!scope || sameWorkspace(scope));
         setBusy(true);
+        setAssetProgress({});
         setError(false);
         try {
             const documents = loadWikiState(doc.workspaceId).documents;
             const ids = new Set(descendants ? collectSubtreeIds(documents, doc.id) : [doc.id]);
-            for (const page of [doc, ...documents.filter(page => page.id !== doc.id && ids.has(page.id))])
-                await syncWikiDocumentAssets(page.content);
-            if (scope && !sameWorkspace(scope))
-                throw new Error('Workspace changed');
+            for (const page of [doc, ...documents.filter(page => page.id !== doc.id && ids.has(page.id))]) {
+                if (!stillCurrent()) return;
+                await syncWikiDocumentAssets(page.content, (progress) => { if (stillCurrent()) setAssetProgress(progress); }, stillCurrent);
+            }
+            if (!stillCurrent()) return;
             const share = await ApiService.createWikiShare(doc.id, descendants);
             if (current === generation.current)
                 setShares(items => [...items, share]);
@@ -77,8 +84,10 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
                 setError(true);
         }
         finally {
-            if (current === generation.current)
+            if (current === generation.current) {
                 setBusy(false);
+                setAssetProgress(null);
+            }
         }
     };
     const revoke = async (share: WikiShare) => {
@@ -112,7 +121,7 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
         <input className="w-full rounded-lg bg-input p-2 text-xs text-main" readOnly aria-label={tr('wiki:wikiShare.webLinkTitle')} value={status?.running ? url(share) : ''}/>
         <div className="mt-2 flex gap-3 text-xs"><button disabled={!status?.running || busy} onClick={() => { void copyText(url(share)).then(() => setCopied(share.shareId)).catch(() => setError(true)); }} className="flex items-center gap-1 text-accent"><Copy className="h-3 w-3"/>{tr(copied === share.shareId ? 'wiki:wikiShare.copied' : 'wiki:wikiShare.copyLink')}</button><button disabled={busy} className="text-danger" onClick={() => void revoke(share)}>{tr('wiki:wikiShare.revokeLink')}</button></div>
       </div>)}</div>
-      {busy && <p role="status" className="mt-3 text-xs text-sub">{tr('wiki:wikiShare.preparingAssets')}</p>}
+      {assetProgress && <div className="mt-3"><FileOperationProgress progress={assetProgress} label={tr('wiki:wikiShare.preparingAssets')} /></div>}
       {error && <p role="alert" className="mt-3 text-xs text-danger">{tr('wiki:wikiShare.prepareFailed')}</p>}
     </div>
   </div>, document.body);

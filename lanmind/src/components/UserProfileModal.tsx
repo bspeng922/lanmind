@@ -2,6 +2,9 @@ import { tr, useLocale } from "../i18n";
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from '../types';
 import { ApiService } from '../services/api';
+import { useFileProgress } from '../hooks/useFileProgress';
+import { blobToDataUrl } from '../utils/fileTransfer';
+import { FileOperationProgress } from './common/FileOperationProgress';
 import { X, UserCheck, Sparkles, Check, Smile, HardDrive, Upload, Image as ImageIcon, UserRound } from 'lucide-react';
 
 interface UserProfileModalProps {
@@ -27,6 +30,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [avatar, setAvatar] = useState(currentUser.avatar || '👨‍💻');
   const [customAvatarInput, setCustomAvatarInput] = useState('');
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const { progress: imageProgress, run: runImageRead } = useFileProgress(`${isOpen}:${currentUser.id}`);
+  const [imageError, setImageError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -38,6 +43,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       setCustomAvatarInput('');
       setUploadedImage(currentUser.avatar && currentUser.avatar.startsWith('data:image') ? currentUser.avatar : null);
       setSuccess(false);
+      setImageError(false);
     }
   }, [isOpen, currentUser.id]);
 
@@ -45,6 +51,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
@@ -52,21 +59,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      if (result) {
-        setUploadedImage(result);
-        setAvatar(result);
-        setCustomAvatarInput('');
+    void runImageRead(async (report, isCurrent) => {
+      setImageError(false);
+      report({ name: file.name, loaded: 0, total: file.size });
+      try {
+        const result = await blobToDataUrl(file, (loaded, total) => report({ name: file.name, loaded, total }));
+        if (result && isCurrent()) {
+          setUploadedImage(result);
+          setAvatar(result);
+          setCustomAvatarInput('');
+        }
+      } catch {
+        if (isCurrent()) setImageError(true);
       }
-    };
-    reader.readAsDataURL(file);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nickname.trim()) return;
+    if (!nickname.trim() || imageProgress || loading) return;
 
     setLoading(true);
     try {
@@ -151,6 +162,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
+                disabled={Boolean(imageProgress) || loading}
                 className="flex-1 bg-card hover:bg-hover border border-subtle text-main px-3 py-2 rounded-xl flex items-center justify-center gap-2 font-medium transition-colors"
               >
                 <Upload className="w-4 h-4 text-info" />
@@ -172,6 +184,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               )}
             </div>
 
+            {imageProgress && <div className="mb-3"><FileOperationProgress progress={imageProgress} label={tr('common:fileTransfer.preparing')} /></div>}
+            {imageError && <p role="alert" className="mb-3 text-danger">{tr('common:fileTransfer.readFailed')}</p>}
             <div className="grid grid-cols-8 gap-2 bg-canvas p-2.5 rounded-xl border border-edge">
               {AVATAR_PRESETS.map((emoji) => (
                 <button
@@ -240,7 +254,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {tr("chat:userProfileModal.cancel")}</button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || Boolean(imageProgress)}
               className="theme-btn-primary px-5 py-2 font-bold rounded-xl shadow-panel flex items-center gap-1.5"
             >
               {loading ? (

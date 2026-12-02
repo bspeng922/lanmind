@@ -7,11 +7,12 @@ test.setTimeout(90_000);
 test('Wiki waits for attachment sync; a fresh anonymous browser can see images and download attachments', async ({ page, browser }) => {
   const assets = new Map<string, { body: Buffer; contentType: string }>();
   let releaseUpload!: () => void;
+  let syncingShare = false;
   const hold = new Promise<void>(resolve => { releaseUpload = resolve; });
   await page.route('**/api/wiki/assets/**', async route => {
     const key = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!);
     assets.set(key, { body: route.request().postDataBuffer()!, contentType: route.request().headers()['content-type'] });
-    await hold;
+    if (syncingShare) await hold;
     await route.fulfill({ json: { ok: true } });
   });
   await page.goto('/tests/theme/share.html');
@@ -27,11 +28,18 @@ test('Wiki waits for attachment sync; a fresh anonymous browser can see images a
   await page.getByRole('button', { name: 'Share Wiki', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const createLink = dialog.getByRole('button', { name: 'Create share link', exact: true });
+  syncingShare = true;
   await createLink.click();
-  await expect(createLink).toBeDisabled();
-  await expect(dialog.getByLabel('LAN Web Link', { exact: true })).toHaveCount(0);
-  releaseUpload();
+  const progress = dialog.getByRole('progressbar');
+  try {
+    await expect(createLink).toBeDisabled();
+    await expect(progress).toBeVisible();
+    await expect(dialog.getByLabel('LAN Web Link', { exact: true })).toHaveCount(0);
+  } finally {
+    releaseUpload();
+  }
   await expect(dialog.getByRole('button', { name: 'Copy Link', exact: true })).toBeEnabled();
+  await expect(progress).toHaveCount(0);
   const link = await dialog.getByLabel('LAN Web Link', { exact: true }).inputValue();
   expect(link).toContain('workspace=A&wiki=wiki-1');
   const shareId = new URL(link).searchParams.get('share');
@@ -73,7 +81,7 @@ test('Wiki waits for attachment sync; a fresh anonymous browser can see images a
     await reader.goto(link.replace('http://127.0.0.1:1421/?', `http://127.0.0.1:${address.port}/network.html?`));
     await expect(reader.getByRole('heading', { name: 'LAN guide', exact: true })).toBeVisible();
     await expect.poll(() => reader.locator('article img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(40);
-    const attachment = reader.getByRole('link', { name: '📎 共享附件.txt', exact: true });
+    const attachment = reader.getByRole('link', { name: '共享附件.txt', exact: true });
     await expect(attachment).toHaveAttribute('download', '共享附件.txt');
     const pending = reader.waitForEvent('download', { timeout: 15_000 });
     await attachment.click();

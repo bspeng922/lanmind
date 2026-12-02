@@ -506,6 +506,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
       composerHeight={composerHeight}
       quotedMessage={quotedMessage}
       sendError={actions.sendError}
+      attachmentProgress={actions.attachmentProgress}
       isSendingMessage={actions.isSendingMessage}
       isCapturingScreenshot={actions.isCapturingScreenshot}
       onClearQuote={() => setQuotedMessage(null)}

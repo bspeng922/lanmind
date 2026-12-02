@@ -19,6 +19,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeFile } from '@tauri-apps/plugin-fs';
 import { canonicalizeWikiAssetUrls, saveWikiAsset, getWikiAssetBlob, getWikiAssetUrl, encodeWikiAssetPath } from './wikiAssetStore';
+import type { ReportFileProgress } from '../../hooks/useFileProgress';
 
 const WIKI_ASSET_PATTERN = /^\/?(?:\.\.?\/)*assets\//;
 
@@ -84,10 +85,13 @@ export function clipboardFiles(data: DataTransfer): File[] {
   return files.length ? files : Array.from(data.files || []);
 }
 
-export async function wikiFilesMarkdown(files: File[]): Promise<string> {
+export async function wikiFilesMarkdown(files: File[], report?: ReportFileProgress, isCurrent = () => true): Promise<string> {
   const snippets = [];
-  for (const file of files) {
-    const { assetPath, fileName } = await saveWikiAsset(file, file.name);
+  for (const [index, file] of files.entries()) {
+    if (!isCurrent()) return '';
+    const position = { name: file.name, index: index + 1, count: files.length };
+    report?.(position);
+    const { assetPath, fileName } = await saveWikiAsset(file, file.name, report && ((loaded, total) => report({ ...position, loaded, total })));
     const label = fileName.replace(/[\\[\]]/g, '\\$&');
     const destination = encodeWikiAssetPath(assetPath);
     snippets.push(file.type.startsWith('image/') ? `![${label}](${destination})` : `[${label}](${destination})`);
