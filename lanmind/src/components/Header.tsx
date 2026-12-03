@@ -289,7 +289,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             data-no-drag
             onClick={onOpenCommandPalette}
-            className="hidden md:inline-flex h-8 w-full max-w-[260px] items-center justify-between gap-2 rounded-lg border border-edge bg-card/80 px-2.5 text-xs text-quiet hover:border-edge-strong hover:bg-card hover:text-sub transition-colors"
+            className="header-command-trigger hidden md:inline-flex h-8 w-full max-w-[260px] items-center justify-between gap-2 rounded-lg border border-edge bg-card/80 px-2.5 text-xs text-quiet hover:border-edge-strong hover:bg-card hover:text-sub transition-colors"
             title={tr("common:commandPalette.title")}
             aria-label={tr("common:commandPalette.title")}
           >

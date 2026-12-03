@@ -194,7 +194,7 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
       {operation && <FileOperationProgress progress={progress} label={tr('settings:attachmentResources.' + operation)} />}
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       {notice && <p role="status" className="text-xs text-success">{notice}</p>}
-      {scan && scan.entries.length === 0 && <p role="status" className="rounded-xl border border-edge bg-surface p-5 text-sm text-sub">
+      {scan && scan.entries.length === 0 && <p role="status" className="settings-card rounded-xl border border-edge bg-surface p-5 text-sm text-sub">
         {tr('settings:attachmentResources.empty')}
       </p>}
 
@@ -202,7 +202,7 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
         const entries = scan.entries.filter(entry => attachmentStatus(entry) === status);
         if (entries.length === 0) return null;
         return (
-          <section key={status} className="overflow-hidden rounded-xl border border-edge bg-surface">
+          <section key={status} className="settings-card overflow-hidden rounded-xl border border-edge bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3">
               <h3 className="text-sm font-semibold text-main">{tr('settings:attachmentResources.' + status, { count: entries.length })}</h3>
               {status === 'unreferenced' && eligible.length > 0 && <div className="flex flex-wrap gap-2">

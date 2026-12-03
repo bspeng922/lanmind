@@ -559,7 +559,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
 
   return (
     <div
-      className="flex h-full w-full min-h-0 min-w-0 select-none flex-col overflow-hidden bg-canvas font-sans text-main"
+      className="app-root flex h-full w-full min-h-0 min-w-0 select-none flex-col overflow-hidden bg-canvas font-sans text-main"
       data-context-menu-scope="app"
       data-task-recycle={activeView === 'task_recycle' || undefined}
       onContextMenu={(event) => {

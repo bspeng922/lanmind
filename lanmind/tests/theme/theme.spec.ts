@@ -126,6 +126,224 @@ test('theme preference persists, follows OS and propagates between windows', asy
   await expect(page.getByRole('button',{name:'跟随系统',exact:true})).toBeVisible();
 });
 
+test('liquid glass applies immediately and persists independently of the color theme', async ({page, context}, info) => {
+  const mainUrl = '/tests/theme/index.html?view=main';
+  const openAppearance = async () => {
+    await page.locator('.app-rail').getByRole('button', { name: '系统设置' }).click();
+    await page.getByRole('button', { name: '界面主题', exact: true }).click();
+  };
+
+  await page.goto(mainUrl);
+  await openAppearance();
+  await page.getByRole('button', { name: /^明亮 / }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const glass = page.getByRole('switch', { name: '液态玻璃效果', exact: true });
+  const navigation = page.locator('.settings-navigation');
+  await expect(glass).not.toBeChecked();
+  await expect(navigation).toHaveCSS('backdrop-filter', 'none');
+
+  const other = await context.newPage();
+  await other.goto(mainUrl);
+  const sidebar = other.locator('.app-sidebar');
+  await expect(sidebar).toHaveCSS('backdrop-filter', 'none');
+
+  await glass.press('Space');
+  await expect(glass).toBeChecked();
+  await expect(navigation).toHaveCSS('backdrop-filter', /^blur\(/);
+  await expect(page.locator('.app-shell-topbar')).toHaveCSS('backdrop-filter', /^blur\(/);
+  await expect(sidebar).toHaveCSS('backdrop-filter', /^blur\(/);
+  await page.locator('.app-shell').screenshot({ path: info.outputPath('glass-light.png'), animations: 'disabled' });
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByRole('switch', { name: /跟随系统/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(navigation).toHaveCSS('backdrop-filter', /^blur\(/);
+  await page.locator('.app-shell').screenshot({ path: info.outputPath('glass-dark.png'), animations: 'disabled' });
+
+  await page.reload();
+  await openAppearance();
+  await expect(glass).toBeChecked();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(navigation).toHaveCSS('backdrop-filter', /^blur\(/);
+
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(navigation).toHaveCSS('backdrop-filter', 'none');
+  await expect(page.locator('.settings-shell')).toHaveCSS('background-image', 'none');
+  await expect(glass).toBeChecked();
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.getByText('液态玻璃效果', { exact: true }).click();
+  await expect(glass).not.toBeChecked();
+  await expect(navigation).toHaveCSS('backdrop-filter', 'none');
+  await expect(sidebar).toHaveCSS('backdrop-filter', 'none');
+});
+
+test('liquid glass covers workspaces, modals, desktop calendar, and quick-add with reduced-transparency fallback', async ({page}) => {
+  await page.goto('/tests/theme/index.html?view=main');
+  await expect(page.locator('#lanmind-liquid-refract')).toHaveCount(0);
+
+  await page.locator('.app-rail').getByRole('button', { name: '系统设置' }).click();
+  await page.getByRole('button', { name: '界面主题', exact: true }).click();
+  const glass = page.getByRole('switch', { name: '液态玻璃效果', exact: true });
+  await glass.press('Space');
+  await expect(glass).toBeChecked();
+  await expect(page.locator('#lanmind-liquid-refract')).toHaveCount(1);
+
+  await expect(page.locator('.app-shell-canvas')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.settings-navigation')).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(page.locator('.settings-footer')).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(page.locator('.settings-card').first()).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.locator('.app-rail').getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await expect(page.locator('.ai-conversation-sidebar')).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(page.locator('.ai-conversation-header')).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.locator('.app-rail').getByRole('button', { name: 'Wiki 知识库', exact: true }).click();
+  await expect(page.locator('.wiki-page-tree')).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.getByRole('button', { name: '命令面板' }).click();
+  const palette = page.locator('.command-palette-dialog');
+  await expect(palette).toBeVisible();
+  await expect(palette).toHaveCSS('backdrop-filter', /url\("#lanmind-liquid-refract"\)/);
+  await expect(palette).toHaveCSS('backdrop-filter', /blur\(/);
+
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+  });
+  await expect(palette).toHaveCSS('background-color', /rgba\(21, 24, 30, 0\.84\)|rgba\(248, 249, 251, 0\.86\)/);
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  });
+  await expect(palette).toHaveCSS('background-color', /rgba\(21, 24, 30, 0\.92\)|rgba\(248, 249, 251, 0\.93\)/);
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }],
+  });
+  await cdp.detach();
+
+  await page.goto('/tests/theme/index.html?view=main');
+  await page.locator('.app-sidebar').getByText('看板视图', { exact: true }).click();
+  await expect(page.locator('.kanban-card').first()).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.goto('/tests/theme/index.html?view=settings');
+  await expect(page.locator('.settings-dialog')).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(page.locator('.settings-header')).toHaveCSS('backdrop-filter', /blur\(/);
+
+  // Quick-add standalone window gets aurora backdrop & glass card, and fits cleanly at 700x244 without scrollbars
+  await page.setViewportSize({ width: 700, height: 244 });
+  await page.goto('/tests/theme/index.html?view=quick-add');
+  const quickAddHost = page.locator('.quick-add-host-shell');
+  await expect(quickAddHost).not.toHaveCSS('background-image', 'none');
+  await expect(quickAddHost).toHaveCSS('scrollbar-width', 'none');
+  await expect(page.locator('.quick-add-card')).toHaveCSS('backdrop-filter', /blur\(/);
+  const quickAddOverflow = await quickAddHost.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(quickAddOverflow).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  // Desktop calendar enables blur when global glass is ON and disables blur (keeps tint) when OFF
+  await page.goto('/tests/theme/index.html?view=calendar-window&theme=dark');
+  await page.evaluate(() => {
+    localStorage.setItem('lanmind_desktop_cal_opacity', '80');
+    window.dispatchEvent(new CustomEvent('lanmind-desktop-cal-opacity-change', { detail: 80 }));
+  });
+  const calWin = page.locator('.desktop-calendar-window');
+  await expect(calWin).toHaveAttribute('data-glass-active', 'true');
+  await expect(calWin).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(calWin).toHaveCSS('border-radius', '20px');
+  await expect(calWin).toHaveCSS('background-color', 'rgba(15, 23, 42, 0.8)');
+  await expect(page.locator('.desktop-cal-mode-switch .lg-tab-bar-glass')).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.locator('[data-desktop-cal-opacity-btn]').click();
+  const calPopover = page.locator('.desktop-cal-popover');
+  await expect(calPopover).toBeVisible();
+  await expect(calPopover).toHaveCSS('backdrop-filter', /url\("#(lanmind-liquid-refract|glisse-backdrop-\d+)"\)/);
+  await expect(calPopover).toHaveCSS('backdrop-filter', /blur\(/);
+  await page.locator('[data-desktop-cal-opacity-btn]').click();
+
+  await page.evaluate(() => {
+    localStorage.setItem('lanmind-glass-effect', 'false');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lanmind-glass-effect', newValue: 'false' }));
+  });
+  await expect(calWin).not.toHaveAttribute('data-glass-active', 'true');
+  await expect(calWin).toHaveCSS('backdrop-filter', 'none');
+  await expect(calWin).toHaveCSS('border-radius', '0px');
+  await expect(calWin).toHaveCSS('background-color', 'rgba(15, 23, 42, 0.8)');
+});
+
+test('liquid glass switches, data cleanup cards, and in-app quick-add dialog stay crisp', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('lanmind-glass-effect', 'true');
+  });
+
+  await open(page, 'settings&tab=theme', 'light');
+  const uncheckedTrack = page.locator('.lg-switch[aria-checked="false"] .lg-switch-track').first();
+  await expect(uncheckedTrack).toHaveCSS('box-shadow', /inset/);
+
+  await open(page, 'settings&tab=basic', 'light');
+  const sliderCards = page.locator('.settings-card:has(.ui-slider-group)');
+  await expect(sliderCards).toHaveCount(2);
+  for (let i = 0; i < 2; i += 1) {
+    const cardBox = await sliderCards.nth(i).boundingBox();
+    const sliderBox = await sliderCards.nth(i).locator('.ui-slider-group').boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(sliderBox).not.toBeNull();
+    expect(sliderBox!.width).toBeGreaterThanOrEqual(cardBox!.width - 40);
+  }
+
+  await open(page, 'settings&tab=cleanup', 'dark');
+  await expect(page.locator('.settings-card').first()).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await open(page, 'settings&tab=cleanup', 'light');
+  await expect(page.locator('.settings-card').first()).toHaveCSS('backdrop-filter', /blur\(/);
+  expect(await contrastIssues(page)).toEqual([]);
+
+  await open(page, 'main', 'light');
+  await page.locator('.app-shell-topbar button[title*="快捷"], .app-shell-topbar button[aria-label*="快捷"]').first().click();
+  const quickAdd = page.locator('.quick-add-modal-card');
+  await expect(quickAdd).toBeVisible();
+  await expect(quickAdd).toHaveCSS('border-radius', '20px');
+  await expect(quickAdd).toHaveCSS('backdrop-filter', 'none');
+  await expect(quickAdd).toHaveCSS('background-color', 'rgb(248, 249, 251)');
+
+  await page.keyboard.press('Escape');
+  await expect(quickAdd).not.toBeVisible();
+
+  await page.locator('.task-list-card .task-card-title').first().click();
+  const editDialog = page.locator('.task-detail-panel--edit');
+  await expect(editDialog).toBeVisible();
+  await editDialog.locator('.task-detail-header [aria-haspopup="menu"]').click();
+  const moreMenu = page.locator('body > [role="menu"]');
+  await expect(moreMenu).toBeVisible();
+  const menuBox = await moreMenu.boundingBox();
+  expect(menuBox).not.toBeNull();
+  expect(menuBox!.x).toBeGreaterThan(20);
+  expect(menuBox!.y).toBeGreaterThan(20);
+  const hitInsideMenu = await moreMenu.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const probe = document.elementFromPoint(r.left + r.width / 2, r.top + r.height - 16);
+    return Boolean(probe && el.contains(probe));
+  });
+  expect(hitInsideMenu).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(moreMenu).not.toBeVisible();
+  await expect(editDialog).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(editDialog).not.toBeVisible();
+  await page.locator('.task-create-button').first().click();
+  const createDialog = page.locator('.task-detail-panel--create');
+  await expect(createDialog).toBeVisible();
+  await createDialog.locator('.task-create-more').click();
+  await createDialog.getByRole('button', { name: '选择循环频率' }).click();
+  await page.getByRole('option', { name: '每周' }).click();
+  const weekdayButtons = createDialog.locator('.task-recurrence-rule-box button');
+  await expect(weekdayButtons).toHaveCount(7);
+  const monBox = await weekdayButtons.first().boundingBox();
+  expect(monBox).not.toBeNull();
+  expect(monBox!.width).toBeGreaterThanOrEqual(60);
+  expect(monBox!.height).toBeLessThanOrEqual(28);
+});
+
 test('token overrides change panel surfaces and chat bubble borders', async ({page}) => {
   await open(page,'files');
   await page.locator('html').evaluate(el=>el.style.setProperty('--bg-surface','#fff8ee'));

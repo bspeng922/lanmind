@@ -36,6 +36,9 @@ import { AppLockSettings } from '../AppLockSettings';
 import { LanguageSelect } from '../LanguageSelect';
 import { ThemeSelect, type ThemeSelectOption } from '../ThemeSelect';
 import { WindowCloseSettings } from '../WindowCloseSettings';
+import { UiSwitch } from '../ui/UiSwitch';
+import { UiSlider } from '../ui/UiSlider';
+import { UiSegmentedControl } from '../ui/UiSegmentedControl';
 
 const NOTIFICATION_TONE_OPTIONS: ThemeSelectOption[] = [
   { value: 'chime', get label() { return tr('settings:settingsModal.chimeDefault'); }, tone: 'amber' },
@@ -124,7 +127,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         </h4>
       </div>
 
-      <div className="settings-language-row flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card settings-language-row flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main">{tr('settings:language.label')}</div>
           <p className="mt-1 text-meta leading-5 text-sub">{tr('settings:language.description')}</p>
@@ -132,27 +135,19 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         <LanguageSelect />
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main">{tr('settings:settingsModal.launchAtStartup')}</div>
           <p className="mt-1 text-meta leading-5 text-sub">
             {tr('settings:settingsModal.startLanmindInTheTrayWhenYou')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={autostartEnabled}
-          aria-label={tr('settings:settingsModal.launchAtStartup')}
+        <UiSwitch
+          checked={autostartEnabled}
           disabled={!desktopAvailable || autostartLoading}
-          onClick={onToggleAutostart}
-          className="ui-switch"
-          data-state={autostartEnabled ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb">
-            {autostartLoading && <Loader2 className="h-3 w-3 motion-safe:animate-spin text-quiet" />}
-          </span>
-        </button>
+          label={tr('settings:settingsModal.launchAtStartup')}
+          onChange={() => onToggleAutostart()}
+        />
       </div>
       {!desktopAvailable && (
         <p className="text-meta text-quiet">{tr('settings:settingsModal.startupIsOnlyAvailableInTheDesktop')}</p>
@@ -166,7 +161,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
 
       <WindowCloseSettings available={desktopAvailable} />
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <ListFilter className="h-3.5 w-3.5 text-info" />
@@ -176,20 +171,14 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.showCountsBesideTaskViewsAndProjects')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showSidebarTaskCounts}
-          aria-label={tr('settings:settingsModal.showUnfinishedTaskCounts')}
-          onClick={onToggleSidebarTaskCounts}
-          className="ui-switch"
-          data-state={showSidebarTaskCounts ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb" />
-        </button>
+        <UiSwitch
+          checked={showSidebarTaskCounts}
+          label={tr('settings:settingsModal.showUnfinishedTaskCounts')}
+          onChange={() => onToggleSidebarTaskCounts()}
+        />
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-success" />
@@ -199,20 +188,14 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.showLunarDatesSolarTermsAndTraditional')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showLunarCalendar}
-          aria-label={tr('settings:settingsModal.showLunarDatesAndSolarTerms')}
-          onClick={onToggleLunarCalendar}
-          className="ui-switch"
-          data-state={showLunarCalendar ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb" />
-        </button>
+        <UiSwitch
+          checked={showLunarCalendar}
+          label={tr('settings:settingsModal.showLunarDatesAndSolarTerms')}
+          onChange={() => onToggleLunarCalendar()}
+        />
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-info" />
@@ -222,29 +205,25 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.applyToCalendarsAndDatePickers')}
           </p>
         </div>
-        <div className="flex items-center rounded-lg border border-edge bg-surface p-1">
-          <button
-            type="button"
-            onClick={() => onSelectWeekStartDay('monday')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              weekStartDay === 'monday' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:text-main'
-            }`}
-          >
-            {tr('settings:settingsModal.mondayRecommended')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectWeekStartDay('sunday')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-              weekStartDay === 'sunday' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:text-main'
-            }`}
-          >
-            {tr('settings:settingsModal.sunday')}
-          </button>
-        </div>
+        <UiSegmentedControl
+          size="sm"
+          value={weekStartDay}
+          onChange={(val) => onSelectWeekStartDay(val as WeekStartDay)}
+          className="settings-weekstart-switch"
+          fallbackClassName="flex items-center rounded-lg border border-edge bg-surface p-1"
+          getFallbackItemClassName={(_, selected) =>
+            `px-3 py-1 text-xs font-semibold rounded-md transition-all ${
+              selected ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:text-main'
+            }`
+          }
+          items={[
+            { value: 'monday', label: tr('settings:settingsModal.mondayRecommended') },
+            { value: 'sunday', label: tr('settings:settingsModal.sunday') },
+          ]}
+        />
       </div>
 
-      <div className="rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="mb-3">
           <div className="text-xs font-bold text-main">{tr('settings:settingsModal.restDays')}</div>
           <p className="mt-1 text-meta leading-5 text-sub">
@@ -292,7 +271,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         </h4>
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Volume2 className="h-3.5 w-3.5 text-warning" />
@@ -302,20 +281,14 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.playASoundForTaskRemindersAnd')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={notificationSoundSettings.enabled}
-          aria-label={tr('settings:settingsModal.enableNotificationSound')}
-          onClick={onToggleNotificationSound}
-          className="ui-switch"
-          data-state={notificationSoundSettings.enabled ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb" />
-        </button>
+        <UiSwitch
+          checked={notificationSoundSettings.enabled}
+          label={tr('settings:settingsModal.enableNotificationSound')}
+          onChange={() => onToggleNotificationSound()}
+        />
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-main">{tr('settings:settingsModal.notificationSound')}</div>
           <p className="mt-1 text-meta leading-5 text-sub">
@@ -351,7 +324,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Timer className="h-3.5 w-3.5 text-warning" />
@@ -361,21 +334,15 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.closeNotificationsWhenTheTimerEndsOtherwise')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={notificationDurationSettings.autoDismiss}
-          aria-label={tr('settings:settingsModal.automaticallyCloseNotifications')}
-          onClick={onToggleAutoDismiss}
-          className="ui-switch"
-          data-state={notificationDurationSettings.autoDismiss ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb" />
-        </button>
+        <UiSwitch
+          checked={notificationDurationSettings.autoDismiss}
+          label={tr('settings:settingsModal.automaticallyCloseNotifications')}
+          onChange={() => onToggleAutoDismiss()}
+        />
       </div>
 
       <div
-        className={`rounded-xl border border-edge bg-canvas/60 p-4 space-y-3 transition-opacity ${
+        className={`settings-card rounded-xl border border-edge bg-canvas/60 p-4 space-y-3 transition-opacity ${
           notificationDurationSettings.autoDismiss ? 'opacity-100' : 'opacity-60'
         }`}
       >
@@ -398,46 +365,31 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
           </span>
         </div>
 
-        <div className="relative pt-1">
-          <input
-            type="range"
+        <div className="pt-1 w-full">
+          <UiSlider
             min={MIN_NOTIFICATION_DURATION_SECONDS}
             max={MAX_NOTIFICATION_DURATION_SECONDS}
-            step="1"
+            step={1}
             disabled={!notificationDurationSettings.autoDismiss}
             value={notificationDurationSettings.durationSeconds}
-            onChange={(e) => onDurationSecondsChange(Number(e.target.value))}
-            className="w-full h-1.5 bg-card rounded-lg appearance-none cursor-pointer accent-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40"
+            onChange={onDurationSecondsChange}
+            ariaLabel={tr('settings:settingsModal.autoCloseDuration')}
+            accentTone="warning"
+            ticks={[
+              { value: MIN_NOTIFICATION_DURATION_SECONDS, label: tr('settings:settingsModal.3s') },
+              {
+                value: DEFAULT_NOTIFICATION_DURATION_SECONDS,
+                label: (
+                  <>
+                    {tr('settings:settingsModal.10s')}
+                    <span className="ml-0.5 text-[9px] opacity-75">{tr('settings:settingsModal.default')}</span>
+                  </>
+                ),
+              },
+              { value: 20, label: tr('settings:settingsModal.20s') },
+              { value: MAX_NOTIFICATION_DURATION_SECONDS, label: tr('settings:settingsModal.30s') },
+            ]}
           />
-          <div className="relative mt-1 h-4 text-caption text-quiet font-mono select-none">
-            <span className="absolute left-0">{tr('settings:settingsModal.3s')}</span>
-            <span
-              className="absolute -translate-x-1/2 text-center"
-              style={{
-                left: `${
-                  ((DEFAULT_NOTIFICATION_DURATION_SECONDS - MIN_NOTIFICATION_DURATION_SECONDS) /
-                    (MAX_NOTIFICATION_DURATION_SECONDS - MIN_NOTIFICATION_DURATION_SECONDS)) *
-                  100
-                }%`,
-              }}
-            >
-              {tr('settings:settingsModal.10s')}
-              <span className="text-[9px] opacity-75">{tr('settings:settingsModal.default')}</span>
-            </span>
-            <span
-              className="absolute -translate-x-1/2 text-center"
-              style={{
-                left: `${
-                  ((20 - MIN_NOTIFICATION_DURATION_SECONDS) /
-                    (MAX_NOTIFICATION_DURATION_SECONDS - MIN_NOTIFICATION_DURATION_SECONDS)) *
-                  100
-                }%`,
-              }}
-            >
-              {tr('settings:settingsModal.20s')}
-            </span>
-            <span className="absolute right-0 text-right">{tr('settings:settingsModal.30s')}</span>
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -465,7 +417,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-warning" />
@@ -517,7 +469,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
         </h4>
       </div>
 
-      <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
+      <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4">
         <div className="min-w-0">
           <div className="text-xs font-bold text-main flex items-center gap-1.5">
             <Eye className="h-3.5 w-3.5 text-info" />
@@ -527,20 +479,14 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
             {tr('settings:settingsModal.showCompletedTasksAfterUnfinishedTasksWith')}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showCompletedDesktopTasks}
-          aria-label={tr('settings:settingsModal.showCompletedTasksInDesktopCalendar')}
-          onClick={onToggleShowCompletedDesktopTasks}
-          className="ui-switch"
-          data-state={showCompletedDesktopTasks ? 'checked' : 'unchecked'}
-        >
-          <span className="ui-switch-thumb" />
-        </button>
+        <UiSwitch
+          checked={showCompletedDesktopTasks}
+          label={tr('settings:settingsModal.showCompletedTasksInDesktopCalendar')}
+          onChange={() => onToggleShowCompletedDesktopTasks()}
+        />
       </div>
 
-      <div className="rounded-xl border border-edge bg-canvas/60 p-4 space-y-3">
+      <div className="settings-card rounded-xl border border-edge bg-canvas/60 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <span className="block text-xs font-bold text-main">
@@ -552,44 +498,42 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
           </div>
           <span className="font-mono text-xs font-bold text-info">{desktopCalOpacity}%</span>
         </div>
-        <input
-          type="range"
-          min={DESKTOP_CALENDAR_MIN_OPACITY}
-          max={DESKTOP_CALENDAR_MAX_OPACITY}
-          step="1"
-          value={desktopCalOpacity}
-          onChange={(e) => onDesktopCalOpacityChange(Number(e.target.value))}
-          className="w-full h-1.5 bg-card rounded-lg appearance-none cursor-pointer accent-[var(--info)]"
-        />
-        <div className="flex items-center justify-between gap-2 text-caption text-quiet font-mono">
-          <button
-            type="button"
-            onClick={() => onDesktopCalOpacityChange(0)}
-            className={`transition-colors ${desktopCalOpacity === 0 ? 'text-info font-bold' : 'hover:text-sub'}`}
-          >
-            {tr('settings:settingsModal.0TransparentDefault')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onDesktopCalOpacityChange(30)}
-            className={`transition-colors ${desktopCalOpacity === 30 ? 'text-info font-bold' : 'hover:text-sub'}`}
-          >
-            {tr('settings:settingsModal.30')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onDesktopCalOpacityChange(60)}
-            className={`transition-colors ${desktopCalOpacity === 60 ? 'text-info font-bold' : 'hover:text-sub'}`}
-          >
-            {tr('settings:settingsModal.60')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onDesktopCalOpacityChange(100)}
-            className={`transition-colors ${desktopCalOpacity === 100 ? 'text-info font-bold' : 'hover:text-sub'}`}
-          >
-            {tr('settings:settingsModal.darkBackground', { value0: DESKTOP_CALENDAR_MAX_OPACITY })}
-          </button>
+        <div className="pt-1 w-full">
+          <UiSlider
+            min={DESKTOP_CALENDAR_MIN_OPACITY}
+            max={DESKTOP_CALENDAR_MAX_OPACITY}
+            step={1}
+            value={desktopCalOpacity}
+            onChange={onDesktopCalOpacityChange}
+            ariaLabel={tr('settings:settingsModal.desktopCalendarBackgroundOpacity')}
+            accentTone="info"
+            ticks={[
+              {
+                value: DESKTOP_CALENDAR_MIN_OPACITY,
+                label: tr('settings:settingsModal.0TransparentDefault'),
+                active: desktopCalOpacity === 0,
+                onClick: () => onDesktopCalOpacityChange(0),
+              },
+              {
+                value: 30,
+                label: tr('settings:settingsModal.30'),
+                active: desktopCalOpacity === 30,
+                onClick: () => onDesktopCalOpacityChange(30),
+              },
+              {
+                value: 60,
+                label: tr('settings:settingsModal.60'),
+                active: desktopCalOpacity === 60,
+                onClick: () => onDesktopCalOpacityChange(60),
+              },
+              {
+                value: DESKTOP_CALENDAR_MAX_OPACITY,
+                label: tr('settings:settingsModal.darkBackground', { value0: DESKTOP_CALENDAR_MAX_OPACITY }),
+                active: desktopCalOpacity === DESKTOP_CALENDAR_MAX_OPACITY,
+                onClick: () => onDesktopCalOpacityChange(DESKTOP_CALENDAR_MAX_OPACITY),
+              },
+            ]}
+          />
         </div>
       </div>
     </section>

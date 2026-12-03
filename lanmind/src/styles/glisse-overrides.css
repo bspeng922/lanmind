@@ -1,0 +1,565 @@
+/**
+ * glisse-overrides.css — Unlayered bridge ensuring `glisse` optical components and
+ * unified Apple Liquid Glass controls respect LanMind's explicit toggle, nested theme
+ * boundaries, portal positioning, high-contrast legibility, and crisp spring motion.
+ *
+ * CALLING SPEC:
+ *   Loaded unlayered after `glisse`'s prepended stylesheet in `src/index.css`.
+ *   Applies `--lg-*` optical variables cleanly per `[data-theme]` boundary (including
+ *   nested Desktop Calendar tones), styles `.ui-glisse-segmented` single-DOM pills,
+ *   and prevents reduced-transparency OS defaults from washing out active glass.
+ */
+
+:root[data-glass-effect],
+:root[data-glass-effect][data-theme="dark"],
+:root[data-glass-effect] [data-theme="dark"] {
+  --lg-foreground: var(--text-main);
+  --lg-muted: var(--text-sub);
+  --lg-glass: rgba(21, 24, 30, 0.76);
+  --lg-sidebar-glass: rgba(21, 24, 30, 0.78);
+  --lg-glass-active: rgba(37, 43, 55, 0.88);
+  --lg-glass-clear: rgba(255, 255, 255, 0.08);
+  --lg-glass-clear-active: rgba(255, 255, 255, 0.16);
+  --lg-edge: var(--border-main);
+  --lg-surface: rgba(21, 24, 30, 0.84);
+  --lg-surface-edge: var(--border-strong);
+  --lg-shadow: rgb(0 0 0 / 0.50);
+  --lg-highlight: rgb(255 255 255 / 0.12);
+  --lg-hover: var(--bg-hover);
+  --lg-separator: var(--border-main);
+  --lg-field-glass: rgba(18, 21, 26, 0.80);
+  --lg-field-glass-active: rgba(18, 21, 26, 0.96);
+  --lg-field-outline: var(--border-main);
+  --lg-field-shade: rgb(0 0 0 / 0.24);
+  --lg-field-saturate: 1.65;
+  --lg-field-gain: 1.05;
+  --lg-field-shine: 0.22;
+  --lg-placeholder: var(--text-placeholder);
+  --lg-rim-shine: 0.22;
+  --lg-lens-shine: 1;
+  --lg-segment-track: rgba(32, 37, 48, 0.76);
+  --lg-segment-thumb: rgba(44, 51, 66, 0.94);
+  --lg-segment-label: var(--text-main);
+  --lg-segment-lens: rgb(255 255 255 / 0.08);
+  --lg-track: rgba(32, 37, 48, 0.88);
+  --lg-switch-off-ring: var(--border-strong);
+  --lg-rail: rgba(32, 37, 48, 0.88);
+  --lg-slider-ring: rgb(255 255 255 / 0.22);
+}
+
+:root[data-glass-effect][data-theme="light"],
+:root[data-glass-effect] [data-theme="light"] {
+  --lg-foreground: var(--text-main);
+  --lg-muted: var(--text-sub);
+  --lg-glass: rgba(248, 249, 251, 0.78);
+  --lg-sidebar-glass: rgba(248, 249, 251, 0.80);
+  --lg-glass-active: rgba(255, 255, 255, 0.92);
+  --lg-glass-clear: rgba(255, 255, 255, 0.30);
+  --lg-glass-clear-active: rgba(255, 255, 255, 0.56);
+  --lg-edge: var(--border-main);
+  --lg-surface: rgba(248, 249, 251, 0.86);
+  --lg-surface-edge: var(--border-strong);
+  --lg-shadow: rgb(17 19 24 / 0.14);
+  --lg-highlight: rgb(17 19 24 / 0.06);
+  --lg-hover: var(--bg-hover);
+  --lg-separator: var(--border-main);
+  --lg-field-glass: rgba(255, 255, 255, 0.82);
+  --lg-field-glass-active: rgba(255, 255, 255, 0.98);
+  --lg-field-outline: var(--border-main);
+  --lg-field-shade: rgb(17 19 24 / 0.06);
+  --lg-field-saturate: 1.65;
+  --lg-field-gain: 1.01;
+  --lg-field-shine: 0.35;
+  --lg-placeholder: var(--text-placeholder);
+  --lg-rim-shine: 0.35;
+  --lg-lens-shine: -1.5;
+  --lg-segment-track: rgba(236, 239, 243, 0.86);
+  --lg-segment-thumb: rgba(255, 255, 255, 0.98);
+  --lg-segment-label: var(--text-main);
+  --lg-segment-lens: rgb(17 19 24 / 0.04);
+  --lg-track: rgba(203, 213, 225, 0.75);
+  --lg-switch-off-ring: var(--border-strong);
+  --lg-rail: rgba(223, 227, 232, 0.90);
+  --lg-slider-ring: rgb(17 19 24 / 0.16);
+}
+
+/* Preserve fixed / absolute utility positioning when combined with `.lg-glass` */
+.lg-glass.fixed {
+  position: fixed;
+}
+.lg-glass.absolute {
+  position: absolute;
+}
+
+/* Pure CSS Apple macOS Liquid Glass Switches & Sliders (deterministic across Chromium/WebView2) */
+:root[data-glass-effect] .ui-glisse-switch.lg-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: visible;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch.is-sm {
+  width: 34px;
+  height: 18px;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch .lg-switch-track {
+  position: relative;
+  inset: 0;
+  margin: 0;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--lg-track);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 65%);
+  border: 1px solid var(--lg-switch-off-ring, var(--lg-edge));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.16);
+  -webkit-mask: none;
+  mask: none;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch[aria-checked="true"] .lg-switch-track {
+  background-color: var(--accent);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 55%, transparent 100%);
+  border-color: color-mix(in srgb, var(--accent) 70%, rgba(255, 255, 255, 0.35));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 2px 8px -1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch .lg-switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(244, 247, 252, 0.94) 100%);
+  box-shadow:
+    0 1px 3px rgb(15 23 42 / 0.28),
+    0 0 0 0.5px rgb(15 23 42 / 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transform: translate(0, -50%) scale(1);
+  transition: transform 220ms cubic-bezier(0.22, 1.18, 0.36, 1), box-shadow 150ms ease;
+  pointer-events: none;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch.is-sm .lg-switch-thumb {
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch[aria-checked="true"] .lg-switch-thumb {
+  transform: translate(18px, -50%) scale(1);
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch.is-sm[aria-checked="true"] .lg-switch-thumb {
+  transform: translate(16px, -50%) scale(1);
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch:not(:disabled):active .lg-switch-thumb {
+  transform: translate(0, -50%) scale(1.08);
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch[aria-checked="true"]:not(:disabled):active .lg-switch-thumb {
+  transform: translate(18px, -50%) scale(1.08);
+}
+
+:root[data-glass-effect] .ui-glisse-switch.lg-switch.is-sm[aria-checked="true"]:not(:disabled):active .lg-switch-thumb {
+  transform: translate(16px, -50%) scale(1.08);
+}
+
+:root[data-glass-effect] :is(.desktop-cal-popover, .quick-add-modal-card).lg-glass {
+  box-sizing: border-box;
+}
+
+/* Preserve notification, popover & tray translucent glass over explicit styling */
+:root[data-glass-effect] :is(.notification-card, .tray-unread-card).lg-glass {
+  background-color: var(--glass-tint-floating);
+  --lg-blur: 24px;
+  --lg-gain: 1.06;
+  --lg-saturate: 1.95;
+}
+
+:root[data-glass-effect] .quick-add-card:not(.quick-add-modal-card).lg-glass {
+  background-color: var(--glass-tint-quickadd, var(--glass-tint-floating));
+  background-image: var(--glass-sheen);
+  --lg-blur: 28px;
+  --lg-gain: 1.04;
+  --lg-saturate: 1.75;
+}
+
+:root[data-glass-effect] .notification-inner-card.lg-glass {
+  background-color: var(--glass-tint-inner);
+  --lg-blur: 14px;
+  --lg-gain: 1.03;
+  --lg-saturate: 1.75;
+}
+
+:root[data-glass-effect] :is(.desktop-cal-popover, .desktop-cal-day-popover, .notification-snooze-menu).lg-glass {
+  background-color: var(--glass-tint-popover);
+  --lg-blur: 24px;
+  --lg-gain: 1.06;
+  --lg-saturate: 2.0;
+}
+
+@supports (backdrop-filter: url(#lanmind-liquid-refract)) {
+  :root[data-glass-effect] :is(
+    .notification-card,
+    .tray-unread-card,
+    .quick-add-card:not(.quick-add-modal-card),
+    .desktop-cal-popover,
+    .desktop-cal-day-popover,
+    .notification-snooze-menu,
+    .glass-panel,
+    .glass-popover
+  ).lg-glass {
+    --lg-filter: url("#lanmind-liquid-refract") var(--lg-finish);
+  }
+}
+
+/* Preserve .lg-tab-lens transparent rest state if rendered */
+:root[data-glass-effect] .lg-tab-lens.lg-glass {
+  background-color: transparent;
+}
+
+/* Unified single-DOM Liquid Glass Segmented Control (prevents label duplication/mask halos) */
+.ui-glisse-segmented.lg-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 9999px;
+  box-sizing: border-box;
+  height: 30px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ui-glisse-segmented.lg-segmented > .lg-tab-bar-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background-color: var(--lg-segment-track);
+  background-image: none;
+  -webkit-backdrop-filter: blur(14px) saturate(185%);
+  backdrop-filter: blur(14px) saturate(185%);
+  border: 1px solid var(--lg-edge);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.ui-glisse-segmented .ui-segmented-track {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+}
+
+.ui-glisse-segmented .ui-segmented-thumb {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: var(--lg-segment-thumb);
+  transition: transform 240ms cubic-bezier(0.22, 1.16, 0.36, 1), background-color 140ms ease;
+}
+
+:root[data-glass-effect][data-theme="light"] .ui-glisse-segmented .ui-segmented-thumb,
+:root[data-glass-effect] [data-theme="light"] .ui-glisse-segmented .ui-segmented-thumb {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255),
+    0 1px 4px rgb(15 23 42 / 0.16),
+    0 0 0 0.5px rgb(15 23 42 / 0.08);
+}
+
+:root[data-glass-effect][data-theme="dark"] .ui-glisse-segmented .ui-segmented-thumb,
+:root[data-glass-effect] [data-theme="dark"] .ui-glisse-segmented .ui-segmented-thumb {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 2px 6px rgb(0 0 0 / 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-glisse-segmented .ui-segmented-thumb {
+    transition: none;
+  }
+}
+
+.ui-glisse-segmented .ui-segmented-btn.lg-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--lg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.ui-glisse-segmented .ui-segmented-btn.lg-tab[data-selected] {
+  color: var(--lg-segment-label);
+  font-weight: 600;
+}
+
+.ui-glisse-segmented .ui-segmented-btn.lg-tab:hover:not([data-selected]) {
+  color: var(--lg-segment-label);
+}
+
+.ui-glisse-segmented.settings-weekstart-switch {
+  height: 30px;
+  min-width: 210px;
+}
+
+.ui-glisse-segmented.desktop-cal-mode-switch {
+  height: 26px;
+  min-width: 124px;
+}
+
+.ui-glisse-segmented.desktop-cal-mode-switch .ui-segmented-btn.lg-tab {
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.ui-glisse-segmented.desktop-cal-tone-switch {
+  display: flex;
+  width: 100%;
+  height: 30px;
+}
+
+.ui-glisse-segmented.calendar-mode-switch {
+  height: 28px;
+  min-width: 132px;
+}
+
+.ui-slider-group {
+  width: 100%;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  touch-action: none;
+  user-select: none;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider .lg-slider-track {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--lg-rail);
+  border: 1px solid var(--lg-switch-off-ring, var(--lg-edge));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider .lg-slider-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(10px + (100% - 20px) * var(--ui-slider-progress, 0));
+  border-radius: 9999px;
+  background: var(--ui-slider-accent, var(--accent));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, transparent 65%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider .lg-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(10px + (100% - 20px) * var(--ui-slider-progress, 0));
+  width: 20px;
+  height: 16px;
+  margin: 0;
+  scale: 1;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99) 0%, rgba(240, 245, 252, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 2px 6px rgb(15 23 42 / 0.24),
+    0 0 0 0.5px var(--lg-slider-ring, rgb(15 23 42 / 0.18)),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transform: translate(-50%, -50%);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider:not(.is-disabled):hover .lg-slider-thumb,
+:root[data-glass-effect] .ui-glisse-slider.lg-slider:not(.is-disabled):active .lg-slider-thumb {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider .ui-slider-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0.001;
+  cursor: pointer;
+  z-index: 2;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+:root[data-glass-effect] .ui-glisse-slider.lg-slider.is-disabled .ui-slider-native {
+  cursor: not-allowed;
+}
+
+.ui-slider-scale {
+  position: relative;
+  width: 100%;
+  height: 24px;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.ui-slider-tick {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.ui-slider-tick.is-start {
+  align-items: flex-start;
+  transform: translateX(-10px);
+}
+
+.ui-slider-tick.is-end {
+  align-items: flex-end;
+  transform: translateX(calc(-100% + 10px));
+}
+
+.ui-slider-pip {
+  width: 1.5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--border-strong, currentColor);
+  opacity: 0.55;
+  margin-bottom: 2px;
+}
+
+.ui-slider-tick.is-start .ui-slider-pip {
+  margin-left: 9px;
+}
+
+.ui-slider-tick.is-end .ui-slider-pip {
+  margin-right: 9px;
+}
+
+.ui-slider-tick-label {
+  background: transparent;
+  border: 0;
+  padding: 1px 4px;
+  border-radius: 9999px;
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+button.ui-slider-tick-label {
+  cursor: pointer;
+}
+
+button.ui-slider-tick-label:hover:not(:disabled) {
+  color: var(--text-main);
+  background: var(--bg-hover);
+}
+
+.ui-slider-tick-label.is-active {
+  color: var(--ui-slider-accent, var(--accent-text));
+  font-weight: 700;
+}
+
+/* Explicit user activation overrides system reduced-transparency so Liquid Glass stays visibly translucent. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass-effect] .lg-glass:not(.lg-tab-lens):not(.lg-tab-bar-glass) {
+    background-color: var(--lg-glass);
+    background-image: var(--lg-rim, none);
+    -webkit-backdrop-filter: blur(var(--lg-blur, 18px)) var(--lg-filter, var(--lg-finish));
+    backdrop-filter: blur(var(--lg-blur, 18px)) var(--lg-filter, var(--lg-finish));
+  }
+
+  :root[data-glass-effect] .ui-glisse-segmented > .lg-tab-bar-glass {
+    background-color: var(--lg-segment-track);
+    background-image: none;
+    -webkit-backdrop-filter: blur(14px) saturate(185%);
+    backdrop-filter: blur(14px) saturate(185%);
+  }
+
+  :root[data-glass-effect] .lg-tab-lens.lg-glass {
+    background-color: transparent;
+  }
+
+  :root[data-glass-effect] :is(.lg-switch-thumb, .lg-slider-thumb) {
+    -webkit-backdrop-filter: blur(var(--lg-thumb-blur, 2px)) saturate(1.5);
+    backdrop-filter: blur(var(--lg-thumb-blur, 2px)) saturate(1.5);
+  }
+
+  :root[data-glass-effect] .lg-thumb-face {
+    opacity: 0.92 !important;
+  }
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root[data-glass-effect] :is(.lg-glass, .ui-glisse-segmented.lg-segmented > .lg-tab-bar-glass) {
+    background-color: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

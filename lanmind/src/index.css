@@ -12,6 +12,8 @@
 @import "./styles/task-list.css" layer(components);
 @import "./styles/i18n.css" layer(components);
 @import "./styles/layout.css" layer(components);
+@import "./styles/glass-effect.css" layer(theme-variants);
+@import "./styles/glisse-overrides.css";
 
 /* Tailwind variants and alpha modifiers apply to complete semantic utilities. */
 @theme inline {

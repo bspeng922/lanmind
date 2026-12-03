@@ -632,9 +632,9 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
               onOpenCreateGroup={handleOpenCreateGroup}
               onSelectTarget={session.selectTarget}
             />
-            <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas" aria-label={workspaceConversationTitle}>
+            <section className="lan-chat-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas" aria-label={workspaceConversationTitle}>
               {headerBar}
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
+              <div className="lan-chat-thread-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
                 {conversationView}
                 {composerElement}
               </div>
@@ -650,7 +650,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 bg-overlay backdrop-blur-md z-50 flex items-center justify-center transition-all ${
+      className={`fixed inset-0 bg-overlay z-50 flex items-center justify-center transition-all ${
         isMaximized ? 'p-0 sm:p-2' : 'p-4'
       }`}
       onClick={(e) => e.stopPropagation()}

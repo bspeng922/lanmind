@@ -5,6 +5,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, ChevronDown, Gant
 import { Project, Task, User } from '../types';
 import { DEFAULT_PROJECT_LAYOUT, defaultSortDirection, EMPTY_TASK_FILTERS, ProjectLayout, ProjectView, TaskFilterField, TaskSortMode } from '../utils/taskLayout';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
+import { UiSwitch } from './ui/UiSwitch';
 
 export const PROJECT_VIEWS = [
   { value: 'project', get label() { return tr("tasks:taskLayoutPanel.list"); }, icon: ListTodo },
@@ -152,8 +153,13 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
     <div className="px-3.5 pt-3 pb-2 text-xs font-semibold text-main">{tr('tasks:taskLayoutPanel.sortingAndFilters2')}</div>
     <div className="flex items-center justify-between gap-3 px-3.5 py-3 text-xs text-main">
       <div><span>{tr('tasks:taskLayoutPanel.completedTasks')}</span>{layout.statusFilter.length > 0 && <p className="mt-1 text-[10px] text-quiet">{tr('tasks:taskLayoutPanel.explicitStatuses')}</p>}</div>
-      <button type="button" role="switch" disabled={layout.statusFilter.length > 0} aria-label={scope === 'project' ? tr('tasks:taskLayoutPanel.showCompletedProjectTasks') : tr('tasks:taskLayoutPanel.showCompletedTasks')} aria-checked={layout.showCompleted} className="ui-switch disabled:opacity-40"
-        data-state={layout.showCompleted ? 'checked' : 'unchecked'} onClick={() => onLayoutChange({ showCompleted: !layout.showCompleted })}><span className="ui-switch-thumb" /></button>
+      <UiSwitch
+        size="sm"
+        disabled={layout.statusFilter.length > 0}
+        label={scope === 'project' ? tr('tasks:taskLayoutPanel.showCompletedProjectTasks') : tr('tasks:taskLayoutPanel.showCompletedTasks')}
+        checked={layout.showCompleted}
+        onChange={(next) => onLayoutChange({ showCompleted: next })}
+      />
     </div>
     <details open className="project-layout-section">
       <summary>{tr('tasks:taskLayoutPanel.sort')}<ChevronDown className="h-3.5 w-3.5" /></summary>

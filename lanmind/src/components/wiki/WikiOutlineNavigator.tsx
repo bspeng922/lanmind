@@ -185,7 +185,7 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
         <div
           role="dialog"
           aria-label={tr('wiki:navigator.outline')}
-          className="flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"
+          className="wiki-outline-card flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="mb-2 flex items-center justify-between border-b border-edge/40 pb-1.5 px-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-main">
@@ -246,7 +246,7 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
           onClick={() => setIsExpanded(true)}
           aria-label={tr('wiki:navigator.outline')}
           title={`${tr('wiki:navigator.outline')} (${tr('wiki:navigator.headingsCount', { count: headings.length })})`}
-          className="group flex flex-col items-end gap-1.5 rounded-full bg-surface/70 backdrop-blur-sm border border-edge/40 px-1.5 py-2.5 shadow-xs transition-all hover:bg-surface hover:shadow-md hover:border-edge cursor-pointer"
+          className="wiki-outline-pill group flex flex-col items-end gap-1.5 rounded-full bg-surface/70 backdrop-blur-sm border border-edge/40 px-1.5 py-2.5 shadow-xs transition-all hover:bg-surface hover:shadow-md hover:border-edge cursor-pointer"
         >
           {headings.map((h, idx) => {
             const isActive = h.id === effectiveActiveId;

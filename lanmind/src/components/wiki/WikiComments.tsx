@@ -275,7 +275,7 @@ export const WikiComments: React.FC<WikiCommentsProps> = ({
                 return (
                   <div
                     key={comment.id}
-                    className="flex items-start gap-3 rounded-xl border border-edge/60 bg-surface/70 p-3.5 transition-colors hover:bg-surface"
+                    className="wiki-comment-item flex items-start gap-3 rounded-xl border border-edge/60 bg-surface/70 p-3.5 transition-colors hover:bg-surface"
                   >
                     {/* 头像 */}
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent text-xs font-bold overflow-hidden">

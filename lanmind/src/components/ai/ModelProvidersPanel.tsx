@@ -388,7 +388,7 @@ export const ModelProvidersPanel: React.FC = () => {
   return (
     <div className="provider-settings space-y-6 animate-in fade-in duration-200">
       {/* 顶部：AI 助手名称配置卡片 */}
-      <section aria-labelledby="ai-assistant-heading" className="rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
+      <section aria-labelledby="ai-assistant-heading" className="settings-card rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
         <div className="provider-assistant-row flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/20 text-accent font-bold">
@@ -434,7 +434,7 @@ export const ModelProvidersPanel: React.FC = () => {
         </div>
       </section>
 
-      <section aria-labelledby={`${modalTitleId}-image-model`} className="rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
+      <section aria-labelledby={`${modalTitleId}-image-model`} className="settings-card rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
         <div className="provider-assistant-row flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h4 id={`${modalTitleId}-image-model`} className="text-xs font-bold text-main">{tr("ai:image.defaultModel")}</h4>
@@ -479,11 +479,11 @@ export const ModelProvidersPanel: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="provider-editor relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
-            <div className="provider-editor-header flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/30">
+          <div className="provider-editor settings-dialog glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+            <div className="provider-editor-header flex items-center justify-between border-b border-edge/70 px-6 py-4">
             <div className="flex items-center gap-2">
               <span id={modalTitleId} className="text-sm font-bold text-main">
                 {isCreating ? tr("ai:v2.createConnectionTitle") : tr("ai:v2.editConnectionTitle", { name: draft.name })}
@@ -497,7 +497,7 @@ export const ModelProvidersPanel: React.FC = () => {
               disabled={busy}
               aria-label={tr("ai:v2.close")}
               onClick={cancelEdit}
-              className="ui-icon-button flex items-center justify-center rounded-lg text-sub hover:bg-hover hover:text-main transition-colors"
+              className="ui-modal-close-btn ui-icon-button flex items-center justify-center rounded-full text-sub hover:bg-hover hover:text-main transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -682,12 +682,12 @@ export const ModelProvidersPanel: React.FC = () => {
           </div>
 
           {/* 弹窗底部操作栏 */}
-          <div className="provider-editor-footer flex items-center justify-end border-t border-edge bg-canvas/40 px-6 py-3.5">
+          <div className="provider-editor-footer flex items-center justify-end gap-2.5 border-t border-edge/70 px-6 py-3.5">
             <button
               type="button"
               disabled={busy}
               onClick={cancelEdit}
-              className="ui-button border border-edge bg-surface font-semibold text-sub hover:bg-hover hover:text-main disabled:opacity-50"
+              className="ui-cancel-button ui-button rounded-full border border-edge bg-surface font-semibold text-sub hover:bg-hover hover:text-main disabled:opacity-50"
             >
               {tr("ai:v2.cancel")}
             </button>
@@ -696,7 +696,7 @@ export const ModelProvidersPanel: React.FC = () => {
               disabled={busy}
               aria-busy={pendingAction === "save"}
               onClick={saveDraft}
-              className="ui-button bg-accent font-semibold text-on-accent hover:bg-accent/90 transition-colors disabled:opacity-50 shadow-soft"
+              className="theme-btn-primary ui-button rounded-full bg-accent font-semibold text-on-accent transition-all disabled:opacity-50 shadow-soft"
             >
               {pendingAction === "save" && <><progress aria-label={tr("ai:v2.saveConnection")} className="sr-only" /><Loader2 aria-hidden="true" className="w-3.5 h-3.5 motion-safe:animate-spin" /></>}
               <span>{tr("ai:v2.saveConnection")}</span>
@@ -740,7 +740,7 @@ export const ModelProvidersPanel: React.FC = () => {
               return (
                 <div
                   key={c.id}
-                  className="provider-connection group relative flex flex-col justify-between border border-edge bg-surface p-4 hover:border-accent/40 transition-colors"
+                  className="provider-connection settings-card group relative flex flex-col justify-between border border-edge bg-surface p-4 hover:border-accent/40 transition-colors"
                 >
                   <div>
                     {/* 卡片头部 */}

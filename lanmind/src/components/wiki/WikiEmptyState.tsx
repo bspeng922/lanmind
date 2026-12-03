@@ -14,8 +14,8 @@ export const WikiEmptyState: React.FC<{ onCreate: () => void }> = ({ onCreate })
   useLocale();
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas px-6 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-edge bg-surface text-info">
+    <div className="wiki-empty-state flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas px-6 text-center">
+      <span className="wiki-empty-badge flex h-12 w-12 items-center justify-center rounded-xl border border-edge bg-surface text-info">
         <BookOpen className="h-5 w-5" aria-hidden="true" />
       </span>
       <h2 className="text-sm font-semibold text-main">{tr('wiki:wikiEmpty.title')}</h2>

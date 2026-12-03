@@ -160,7 +160,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-4 sm:px-8 sm:py-6 space-y-4">
       {/* Overview & Metric Summary Header */}
-      <div className="rounded-2xl border border-edge/80 bg-surface/60 p-4 sm:p-5 shadow-sm backdrop-blur-sm">
+      <div className="report-summary-card rounded-2xl border border-edge/80 bg-surface/60 p-4 sm:p-5 shadow-sm backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge/60 pb-3.5">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
@@ -336,7 +336,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
             return (
               <li
                 key={task.id}
-                className="group relative rounded-xl border border-edge/80 bg-surface/50 p-4 transition-all duration-200 hover:border-accent/40 hover:bg-surface/85 hover:shadow-xs"
+                className="report-task-item group relative rounded-xl border border-edge/80 bg-surface/50 p-4 transition-all duration-200 hover:border-accent/40 hover:bg-surface/85 hover:shadow-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">

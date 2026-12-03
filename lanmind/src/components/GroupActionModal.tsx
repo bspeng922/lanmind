@@ -159,7 +159,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               event.preventDefault();
               void handleTransferGroup();
             }}
-            className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-surface/95 p-6 shadow-popover backdrop-blur-md animate-in zoom-in-95 duration-150"
+            className="glass-panel w-full max-w-md rounded-2xl border border-amber-500/30 bg-surface/95 p-6 shadow-popover backdrop-blur-md animate-in zoom-in-95 duration-150"
           >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3">
@@ -288,7 +288,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               event.preventDefault();
               void handleDeleteGroup();
             }}
-            className="w-full max-w-md rounded-2xl border border-rose-500/35 bg-surface/95 p-6 shadow-popover shadow-rose-950/25 backdrop-blur-md animate-in zoom-in-95 duration-150"
+            className="glass-panel w-full max-w-md rounded-2xl border border-rose-500/35 bg-surface/95 p-6 shadow-popover shadow-rose-950/25 backdrop-blur-md animate-in zoom-in-95 duration-150"
           >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3">

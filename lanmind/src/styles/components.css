@@ -1052,6 +1052,7 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
 }
 
 .lan-chat-sidebar {
+  inline-size: 16rem;
   background-color: var(--bg-canvas);
   border-color: var(--border-main);
 }
@@ -1324,7 +1325,22 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   color: var(--text-main);
   outline: none;
   box-shadow: var(--inset-shadow);
+  min-height: 4.5rem;
+  max-height: 11rem;
+  scrollbar-width: none;
   transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+@supports (field-sizing: content) {
+  .quick-add-textarea {
+    field-sizing: content;
+  }
+}
+
+.quick-add-textarea::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .quick-add-textarea:focus,

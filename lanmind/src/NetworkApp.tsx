@@ -257,7 +257,7 @@ export const NetworkApp: React.FC = () => {
     </span>
   );
 
-  return <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-main">
+  return <div className="network-shell flex h-dvh flex-col overflow-hidden bg-canvas text-main">
     <header className="network-header flex min-h-12 flex-wrap md:flex-nowrap shrink-0 items-center justify-between gap-x-2.5 gap-y-2 border-b border-edge bg-surface/95 backdrop-blur-sm px-3 md:px-4 py-1.5 select-none">
       {/* 左侧：移动端抽屉开关 + 品牌标识 */}
       <div className="order-1 flex items-center gap-2 shrink-0 min-w-0">
@@ -336,7 +336,7 @@ export const NetworkApp: React.FC = () => {
     {error && <div role="alert" className="flex items-center justify-between gap-2 border-b border-danger/25 bg-danger/8 px-4 py-2 text-xs text-danger"><span>{localizeMessage(error)}</span><button type="button" className="rounded p-0.5 hover:bg-danger/15 transition-colors" title={tr("network:networkApp.dismiss")} aria-label={tr("network:networkApp.dismiss")} onClick={() => setError('')}><X className="h-3.5 w-3.5" /></button></div>}
     <div className="flex min-h-0 flex-1">
       {menuOpen && <button type="button" aria-label={tr("network:networkApp.closeProjectNavigation")} className="fixed inset-0 z-20 bg-overlay backdrop-blur-xs md:hidden" onClick={() => setMenuOpen(false)} />}
-      <aside className={`${menuOpen ? 'fixed inset-y-0 left-0 z-30 flex shadow-popover' : 'hidden'} sidebar-scroll-region w-60 shrink-0 flex-col border-r border-edge bg-surface md:static md:flex md:w-56 md:shadow-none`}>
+      <aside className={`${menuOpen ? 'fixed inset-y-0 left-0 z-30 flex shadow-popover' : 'hidden'} network-sidebar sidebar-scroll-region w-60 shrink-0 flex-col border-r border-edge bg-surface md:static md:flex md:w-56 md:shadow-none`}>
         <div className="flex items-center justify-between gap-2 border-b border-subtle px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/12 text-xs font-semibold text-accent-text">

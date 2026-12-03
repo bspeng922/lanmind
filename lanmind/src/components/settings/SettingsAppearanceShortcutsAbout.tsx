@@ -7,12 +7,13 @@
  *   <SettingsAboutTab desktopAvailable={boolean} appVersion={string | null} />
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import {
   AlertCircle,
   Check,
   Info,
   Keyboard,
+  Layers,
   Monitor,
   Palette,
   ShieldCheck,
@@ -21,11 +22,41 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import { tr } from '../../i18n';
 import { localizeMessage } from '../../i18n/messages';
 import type { ThemeConfig, ThemePreference } from '../../types';
 import type { AppIconConfig, AppIconId } from '../../utils/appIcon';
 import { DEFAULT_SHORTCUTS, type ShortcutItem } from '../ShortcutModal';
+import { UiSwitch } from '../ui/UiSwitch';
+
+const GlassEffectSetting = () => {
+  const { glassEffectEnabled, setGlassEffectEnabled } = useTheme();
+  const id = useId();
+
+  return (
+    <label htmlFor={`${id}-switch`} className="settings-card flex w-full cursor-pointer items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4 transition-colors hover:border-subtle hover:bg-hover/50">
+      <span className="flex min-w-0 items-center gap-3">
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-feature/10 text-feature">
+          <Layers className="h-4 w-4" />
+        </span>
+        <span className="min-w-0">
+          <span id={`${id}-title`} className="block text-xs font-bold text-main">{tr('settings:settingsModal.glassEffect')}</span>
+          <span id={`${id}-description`} className="mt-1 block text-meta leading-4 text-sub">
+            {tr('settings:settingsModal.glassEffectDescription')}
+          </span>
+        </span>
+      </span>
+      <UiSwitch
+        id={`${id}-switch`}
+        checked={glassEffectEnabled}
+        ariaLabelledBy={`${id}-title`}
+        ariaDescribedBy={`${id}-description`}
+        onChange={setGlassEffectEnabled}
+      />
+    </label>
+  );
+};
 
 interface SettingsThemeTabProps {
   themePreference: ThemePreference;
@@ -56,13 +87,7 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
       </p>
     </div>
 
-    <button
-      type="button"
-      role="switch"
-      aria-checked={themePreference === 'system'}
-      onClick={() => onSetThemeId(themePreference === 'system' ? currentTheme.id : 'system')}
-      className="flex w-full items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4 text-left transition-colors hover:border-subtle hover:bg-hover/50"
-    >
+    <div className="settings-card flex w-full items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4 text-left transition-colors hover:border-subtle hover:bg-hover/50">
       <span className="flex min-w-0 items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info">
           <Monitor className="h-4 w-4" />
@@ -74,10 +99,12 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
           </span>
         </span>
       </span>
-      <span aria-hidden="true" className="ui-switch" data-state={themePreference === 'system' ? 'checked' : 'unchecked'}>
-        <span className="ui-switch-thumb" />
-      </span>
-    </button>
+      <UiSwitch
+        checked={themePreference === 'system'}
+        label={tr('settings:settingsModal.followSystem')}
+        onChange={() => onSetThemeId(themePreference === 'system' ? currentTheme.id : 'system')}
+      />
+    </div>
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {allThemes.map((theme) => {
@@ -93,7 +120,7 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
                 ? { borderColor: accentColor, boxShadow: `0 8px 24px color-mix(in srgb, ${accentColor} 15%, transparent)` }
                 : undefined
             }
-            className={`p-3.5 rounded-xl border text-left transition-all duration-200 relative group flex flex-col justify-between ${
+            className={`settings-card p-3.5 rounded-xl border text-left transition-all duration-200 relative group flex flex-col justify-between ${
               isSelected ? 'bg-card/90 ring-1' : 'bg-canvas/60 border-edge hover:border-subtle hover:bg-hover/50'
             }`}
           >
@@ -101,8 +128,8 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center space-x-2.5">
                   <div
-                    className="w-4 h-4 rounded-full shadow-inner flex-shrink-0 border border-subtle"
-                    style={{ background: theme.previewColor }}
+                    className="w-4 h-4 rounded-full flex-shrink-0 border border-edge-strong"
+                    style={{ background: theme.previewColor, boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px var(--border-subtle)' }}
                   />
                   <span className="text-xs font-bold text-main group-hover:text-info transition-colors">
                     {theme.name}
@@ -124,6 +151,8 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
       })}
     </div>
 
+    <GlassEffectSetting />
+
     <div className="pt-4 border-t border-edge">
       <div className="mb-3">
         <h4 className="text-xs font-bold text-main flex items-center gap-2">
@@ -143,7 +172,7 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
               onClick={() => onSetIconTheme(icon.id)}
               title={icon.name}
               aria-label={icon.name}
-              className={`relative p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+              className={`settings-card relative p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
                 isSelected
                   ? 'bg-card/90 border-accent ring-2 ring-accent/40 shadow-sm scale-105'
                   : 'bg-canvas/60 border-edge hover:border-subtle hover:bg-hover hover:scale-105'
@@ -205,7 +234,7 @@ export const SettingsShortcutsTab: React.FC<SettingsShortcutsTabProps> = ({
         return (
           <div
             key={item.id}
-            className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
+            className={`settings-card p-3 rounded-xl border flex items-center justify-between transition-all ${
               isRecording ? 'border-warning/60 bg-warning/10 ring-1 ring-warning' : 'bg-canvas/60 border-edge hover:bg-hover/40'
             }`}
           >
@@ -227,7 +256,7 @@ export const SettingsShortcutsTab: React.FC<SettingsShortcutsTabProps> = ({
               className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all min-w-[100px] text-center ${
                 isRecording
                   ? 'motion-safe:animate-pulse border-warning/60 bg-warning/30 font-bold text-main'
-                  : 'bg-card hover:bg-hover text-warning border-subtle hover:border-warning/40'
+                  : 'theme-btn-secondary hover:border-warning/40 text-warning'
               }`}
             >
               {isRecording ? tr('settings:settingsModal.pressAShortcut') : item.keyLabel}
@@ -264,7 +293,7 @@ export const SettingsAboutTab: React.FC<{ desktopAvailable: boolean; appVersion:
       <p className="text-xs text-sub mt-1">{tr('settings:settingsModal.applicationInformationAndFeatures')}</p>
     </div>
 
-    <div className="p-4 bg-canvas/80 border border-edge rounded-2xl flex items-start space-x-4">
+    <div className="settings-card p-4 bg-canvas/80 border border-edge rounded-2xl flex items-start space-x-4">
       <div className="w-12 h-12 rounded-2xl bg-accent flex items-center justify-center shadow-soft flex-shrink-0 mt-0.5">
         <Zap className="w-7 h-7 text-on-accent" />
       </div>
@@ -286,28 +315,28 @@ export const SettingsAboutTab: React.FC<{ desktopAvailable: boolean; appVersion:
     </div>
 
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-      <div className="p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
+      <div className="settings-card p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
         <div className="flex items-center space-x-2 text-success text-xs font-bold">
           <Wifi className="w-3.5 h-3.5" />
           <span>{tr('settings:settingsModal.lanCollaboration')}</span>
         </div>
         <p className="text-meta text-sub leading-normal">{tr('settings:settingsModal.automaticPeerDiscoveryAndIncrementalSyncWithout')}</p>
       </div>
-      <div className="p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
+      <div className="settings-card p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
         <div className="flex items-center space-x-2 text-feature text-xs font-bold">
           <Sparkles className="w-3.5 h-3.5" />
           <span>{tr('settings:settingsModal.aiTools')}</span>
         </div>
         <p className="text-meta text-sub leading-normal">{tr('settings:settingsModal.connectAModelApiForTaskAnalysis')}</p>
       </div>
-      <div className="p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
+      <div className="settings-card p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
         <div className="flex items-center space-x-2 text-info text-xs font-bold">
           <Sliders className="w-3.5 h-3.5" />
           <span>{tr('settings:settingsModal.viewsAndCollaboration')}</span>
         </div>
         <p className="text-meta text-sub leading-normal">{tr('settings:settingsModal.listKanbanCalendarAndTimelineViewsWith')}</p>
       </div>
-      <div className="p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
+      <div className="settings-card p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
         <div className="flex items-center space-x-2 text-warning text-xs font-bold">
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>{tr('settings:settingsModal.localData')}</span>

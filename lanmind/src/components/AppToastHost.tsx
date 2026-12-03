@@ -74,7 +74,7 @@ export const AppToastHost: React.FC = () => {
             onBlur={item.isExport ? (event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setExportHasFocus(false);
             } : undefined}
-            className="flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-edge bg-elevated px-3.5 py-2 text-xs font-medium text-main shadow-popover motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-150"
+            className="app-toast flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-edge bg-elevated px-3.5 py-2 text-xs font-medium text-main shadow-popover motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-150"
           >
             <Icon className={`h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
             <span>{item.message}</span>

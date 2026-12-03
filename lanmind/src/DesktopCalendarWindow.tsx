@@ -19,6 +19,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Eye, EyeOff, Palette, Sun, Sliders, X } from 'lucide-react';
 import { tr, useLocale } from './i18n';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { UiGlass } from './components/ui/UiGlass';
+import { UiSlider } from './components/ui/UiSlider';
+import { UiSegmentedControl } from './components/ui/UiSegmentedControl';
+import { UiSwitch } from './components/ui/UiSwitch';
 import { AppLockGate } from './components/AppLockGate';
 import { DesktopCalendarTaskModal } from './components/DesktopCalendarTaskModal';
 import { TaskInfoModal } from './components/TaskInfoModal';
@@ -62,7 +66,7 @@ const DESKTOP_CAL_VIEW_MODE_KEY = 'lanmind_desktop_cal_mode';
 
 function DesktopCalendarContent() {
   const { locale } = useLocale();
-  const { currentTheme } = useTheme();
+  const { currentTheme, glassEffectEnabled } = useTheme();
 
   const [themeTone, setThemeTone] = useState<DesktopCalendarTone>(() => {
     return normalizeDesktopCalendarThemeTone(localStorage.getItem(DESKTOP_CALENDAR_THEME_TONE_KEY));
@@ -317,18 +321,15 @@ function DesktopCalendarContent() {
       const rgb = hexToRgb(customColor) || { r: 15, g: 23, b: 42 };
       return {
         backgroundColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`,
-        backdropFilter: opacity > 0 ? 'blur(16px)' : undefined,
       };
     }
     if (!isLight) {
       return {
         backgroundColor: `rgba(15, 23, 42, ${alpha})`,
-        backdropFilter: opacity > 0 ? 'blur(16px)' : undefined,
       };
     }
     return {
       backgroundColor: `rgba(248, 250, 252, ${alpha})`,
-      backdropFilter: opacity > 0 ? 'blur(16px)' : undefined,
     };
   }, [themeTone, customColor, opacity, isLight]);
 
@@ -338,6 +339,8 @@ function DesktopCalendarContent() {
         }`}
       style={computedBgStyle}
       data-theme={isLight ? 'light' : 'dark'}
+      data-tone={themeTone}
+      data-glass-active={glassEffectEnabled ? 'true' : undefined}
     >
       {/* Header */}
       <DesktopHeader
@@ -387,9 +390,10 @@ function DesktopCalendarContent() {
 
       {/* Opacity & Appearance Popover */}
       {showOpacityPopover && (
-        <div
+        <UiGlass
+          variant="regular"
           data-no-drag="true"
-          className="absolute right-3 top-12 z-50 max-h-[calc(100vh-3.75rem)] w-64 overflow-y-auto scrollbar-thin rounded-xl border border-edge bg-surface/95 p-3.5 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95"
+          className="desktop-cal-popover absolute right-3 top-12 z-50 max-h-[calc(100vh-3.75rem)] w-64 overflow-y-auto scrollbar-thin rounded-2xl border border-edge bg-surface/95 p-3.5 shadow-2xl animate-in fade-in zoom-in-95"
         >
           <div className="flex items-center justify-between pb-2 border-b border-edge">
             <span className="text-xs font-semibold text-main">
@@ -398,7 +402,7 @@ function DesktopCalendarContent() {
             <button
               type="button"
               onClick={() => setShowOpacityPopover(false)}
-              className="rounded p-0.5 text-sub hover:bg-hover hover:text-main"
+              className="desktop-cal-btn rounded-full p-1 text-sub hover:bg-hover hover:text-main"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -409,32 +413,24 @@ function DesktopCalendarContent() {
             <div>
               <div className="flex items-center justify-between text-xs text-sub mb-1">
                 <span>{tr('calendar:desktopCalendarWindow.backgroundOpacity')}</span>
-                <span className="font-mono text-xs font-semibold text-accent">{opacity}%</span>
+                <span className="font-mono text-xs font-semibold text-accent-text">{opacity}%</span>
               </div>
-              <input
-                type="range"
+              <UiSlider
                 min={DESKTOP_CALENDAR_MIN_OPACITY}
                 max={DESKTOP_CALENDAR_MAX_OPACITY}
                 step={1}
                 value={opacity}
-                onChange={(e) => handleOpacityChange(Number(e.target.value))}
-                className="w-full accent-accent h-1.5 rounded-lg cursor-pointer bg-edge"
+                onChange={handleOpacityChange}
+                ariaLabel={tr('calendar:desktopCalendarWindow.backgroundOpacity')}
+                accentTone="info"
+                className="desktop-cal-opacity-slider"
+                ticks={[0, 30, 60, 100].map((presetVal) => ({
+                  value: presetVal,
+                  label: `${presetVal}%`,
+                  active: opacity === presetVal,
+                  onClick: () => handleOpacityChange(presetVal),
+                }))}
               />
-              <div className="flex items-center justify-between gap-1 text-[10px] text-quiet font-mono mt-1">
-                {[0, 30, 60, 100].map((presetVal) => (
-                  <button
-                    key={presetVal}
-                    type="button"
-                    onClick={() => handleOpacityChange(presetVal)}
-                    className={`px-1.5 py-0.5 rounded transition-colors ${opacity === presetVal
-                        ? 'text-accent font-bold bg-accent/10'
-                        : 'hover:text-main hover:bg-hover'
-                      }`}
-                  >
-                    {presetVal}%
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Background Tone / Color Selection */}
@@ -442,32 +438,42 @@ function DesktopCalendarContent() {
               <span className="text-xs text-sub block">
                 {tr('calendar:desktopCalendarWindow.translucentBackground')}
               </span>
-              <div className="grid grid-cols-2 gap-1.5 p-0.5 rounded-lg bg-muted/80 border border-edge">
-                <button
-                  type="button"
-                  onClick={() => handleThemeToneChange('system')}
-                  className={`px-2 py-1 text-xs font-medium rounded-md transition-all flex items-center justify-center gap-1.5 ${themeTone === 'system'
-                      ? 'bg-accent text-white shadow-xs font-semibold'
-                      : 'text-sub hover:text-main hover:bg-hover'
-                    }`}
-                  title={tr('calendar:desktopCalendarWindow.useTheApplicationTheme')}
-                >
-                  <Sun className="h-3 w-3 shrink-0" />
-                  <span>{tr('calendar:desktopCalendarWindow.followTheme')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleThemeToneChange('custom')}
-                  className={`px-2 py-1 text-xs font-medium rounded-md transition-all flex items-center justify-center gap-1.5 ${themeTone === 'custom'
-                      ? 'bg-accent text-white shadow-xs font-semibold'
-                      : 'text-sub hover:text-main hover:bg-hover'
-                    }`}
-                  title={tr('calendar:desktopCalendarWindow.chooseABackgroundColor')}
-                >
-                  <Palette className="h-3 w-3 shrink-0" />
-                  <span>{tr('calendar:desktopCalendarWindow.customColor')}</span>
-                </button>
-              </div>
+              <UiSegmentedControl
+                size="sm"
+                value={themeTone}
+                onChange={(val) => handleThemeToneChange(val as DesktopCalendarTone)}
+                ariaLabel={tr('calendar:desktopCalendarWindow.translucentBackground')}
+                className="desktop-cal-tone-switch"
+                fallbackClassName="grid grid-cols-2 gap-1.5 p-0.5 rounded-lg bg-muted/80 border border-edge"
+                getFallbackItemClassName={(_, selected) =>
+                  `px-2 py-1 text-xs font-medium rounded-md transition-all flex items-center justify-center gap-1.5 ${selected
+                    ? 'bg-accent text-white shadow-xs font-semibold'
+                    : 'text-sub hover:text-main hover:bg-hover'
+                  }`
+                }
+                items={[
+                  {
+                    value: 'system',
+                    title: tr('calendar:desktopCalendarWindow.useTheApplicationTheme'),
+                    label: (
+                      <span className="inline-flex items-center gap-1">
+                        <Sun className="h-3 w-3 shrink-0" />
+                        <span>{tr('calendar:desktopCalendarWindow.followTheme')}</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: 'custom',
+                    title: tr('calendar:desktopCalendarWindow.chooseABackgroundColor'),
+                    label: (
+                      <span className="inline-flex items-center gap-1">
+                        <Palette className="h-3 w-3 shrink-0" />
+                        <span>{tr('calendar:desktopCalendarWindow.customColor')}</span>
+                      </span>
+                    ),
+                  },
+                ]}
+              />
 
               {/* Custom Color Palette & Presets */}
               {themeTone === 'custom' && (
@@ -489,7 +495,7 @@ function DesktopCalendarContent() {
                         title={tr('calendar:desktopCalendarWindow.openColorPicker')}
                       />
                     </label>
-                    <span className="font-mono text-xs font-semibold text-accent px-1.5 py-0.5 rounded bg-accent/10 border border-accent/20 shrink-0">
+                    <span className="font-mono text-xs font-semibold text-accent-text px-1.5 py-0.5 rounded bg-accent/15 border border-accent/30 shrink-0">
                       {customColor.toUpperCase()}
                     </span>
                   </div>
@@ -526,18 +532,18 @@ function DesktopCalendarContent() {
             {/* Show completed toggle */}
             <div className="flex items-center justify-between pt-2 border-t border-edge">
               <span className="text-xs text-sub">{tr('calendar:desktopCalendarWindow.showCompletedTasks')}</span>
-              <input
-                type="checkbox"
+              <UiSwitch
+                size="sm"
                 checked={showCompleted}
-                onChange={(e) => {
-                  setShowCompleted(e.target.checked);
-                  localStorage.setItem(DESKTOP_CALENDAR_SHOW_COMPLETED_KEY, String(e.target.checked));
+                label={tr('calendar:desktopCalendarWindow.showCompletedTasks')}
+                onChange={(checked) => {
+                  setShowCompleted(checked);
+                  localStorage.setItem(DESKTOP_CALENDAR_SHOW_COMPLETED_KEY, String(checked));
                 }}
-                className="rounded accent-accent size-4 cursor-pointer"
               />
             </div>
           </div>
-        </div>
+        </UiGlass>
       )}
 
       {/* Quick Task Note Modal */}

@@ -146,7 +146,7 @@ export const ChatMentionPicker: React.FC<ChatMentionPickerProps> = ({
     return (
       <div
         ref={containerRef}
-        className="absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-edge bg-surface/95 p-3 text-center text-xs text-quiet shadow-popover backdrop-blur-md animate-in fade-in duration-100"
+        className="glass-popover absolute bottom-full left-0 z-50 mb-2 w-72 rounded-xl border border-edge bg-surface/95 p-3 text-center text-xs text-quiet shadow-popover backdrop-blur-md animate-in fade-in duration-100"
       >
         {tr('chat:lanChatModal.noMatchingMembers')}
       </div>
@@ -156,7 +156,7 @@ export const ChatMentionPicker: React.FC<ChatMentionPickerProps> = ({
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-full left-0 z-50 mb-2 flex max-h-60 w-72 flex-col overflow-hidden rounded-xl border border-edge bg-surface/95 shadow-popover backdrop-blur-md animate-in fade-in zoom-in-95 duration-100 select-none"
+      className="glass-popover absolute bottom-full left-0 z-50 mb-2 flex max-h-60 w-72 flex-col overflow-hidden rounded-xl border border-edge bg-surface/95 shadow-popover backdrop-blur-md animate-in fade-in zoom-in-95 duration-100 select-none"
     >
       {/* Mini header */}
       <div className="flex items-center gap-1.5 border-b border-edge/80 px-3 py-1.5 text-[10px] font-bold text-sub">

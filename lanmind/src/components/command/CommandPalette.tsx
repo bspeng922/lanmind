@@ -89,7 +89,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
         role="dialog"
         aria-modal="true"
         aria-label={tr('common:commandPalette.title')}
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-elevated shadow-popover animate-in fade-in zoom-in-95 duration-150"
+        className="command-palette-dialog w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-elevated shadow-popover animate-in fade-in zoom-in-95 duration-150"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-subtle px-3.5">

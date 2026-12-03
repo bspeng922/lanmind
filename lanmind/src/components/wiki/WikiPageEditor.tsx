@@ -445,7 +445,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   };
 
   return (
-    <article className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+    <article className="wiki-article relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
       {/* 页面顶栏：面包屑、保存发布与更多菜单 */}
       <WikiEditorTopBar
         doc={doc}

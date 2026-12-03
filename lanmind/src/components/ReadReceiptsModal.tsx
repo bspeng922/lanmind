@@ -67,7 +67,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md"
+        className="glass-panel w-full max-w-xl overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -142,9 +142,9 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-16 left-3 z-40 w-72 rounded-2xl border border-subtle/80 bg-surface/95 p-3 shadow-popover backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+      className="glass-popover absolute bottom-16 left-3 z-40 w-72 rounded-2xl border border-subtle/80 bg-surface/95 p-3 shadow-popover backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
       style={{
-        boxShadow: '0 20px 40px -10px rgba(0,0,0,0.7), 0 0 0 1px var(--border-subtle)',
+        boxShadow: 'var(--popover-shadow)',
       }}
     >
       {/* Header with Title and Close Button */}

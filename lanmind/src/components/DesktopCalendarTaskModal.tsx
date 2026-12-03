@@ -300,21 +300,18 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md p-4 animate-in fade-in duration-150 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-150 select-none"
       onClick={(event) => event.stopPropagation()}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-subtle/80 bg-surface/95 p-5 shadow-popover space-y-4 text-main animate-in zoom-in-95 duration-150 backdrop-blur-xl"
-        style={{
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-        }}
+        className="desktop-cal-task-modal glass-panel w-full max-w-lg rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 text-main animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
         <div className="flex items-center justify-between border-b border-edge pb-3">
           <div className="flex items-center space-x-2.5">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-gradient-to-br from-blue-500 to-indigo-600 shadow-panel shadow-blue-500/20">
-              <Zap className="w-3.5 h-3.5 text-main" />
+              <Zap className="w-3.5 h-3.5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -345,7 +342,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-sub hover:text-main hover:bg-hover transition-colors"
+              className="ui-modal-close-btn"
               title={tr("calendar:desktopCalendarTaskModal.exitEsc")}
             >
               <X className="w-4 h-4" />
@@ -458,7 +455,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
           <button
             type="button"
             onClick={handleOpenFull}
-            className="flex items-center gap-1.5 rounded-xl border border-subtle bg-card/80 px-3 py-1.5 text-xs font-semibold text-main hover:bg-hover hover:text-main transition-all shadow-soft"
+            className="theme-btn-secondary flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold"
           >
             <Maximize2 className="w-3.5 h-3.5 text-info" />
             <span>{tr("calendar:desktopCalendarTaskModal.openFullTaskForm")}</span>

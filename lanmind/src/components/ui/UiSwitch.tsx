@@ -1,32 +1,76 @@
+/**
+ * UiSwitch — Unified Apple macOS Liquid Glass toggle switch shared across Settings, AI, Plugins, and Feature panels.
+ *
+ * CALLING SPEC:
+ *   <UiSwitch checked={bool} onChange={(next) => ...} label="..." />
+ *
+ * SIDE EFFECTS / COMPATIBILITY:
+ *   - Uses a pure CSS spring-motion pill switch (`role="switch"`, `aria-checked`, `data-state`) with
+ *     high-contrast Light/Dark glass rims and luminous ON track so controls never disappear inside
+ *     nested `backdrop-filter` / scrolling WebView2 containers.
+ */
+
 import React from 'react';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface UiSwitchProps {
+  id?: string;
   checked: boolean;
   disabled?: boolean;
-  label: string;
+  label?: string;
+  ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   size?: 'sm' | 'md';
   onChange: (next: boolean) => void;
   className?: string;
 }
 
-/**
- * Unified modern toggle switch shared across Settings, AI, Plugins and Feature panels.
- */
 export const UiSwitch: React.FC<UiSwitchProps> = ({
+  id,
   checked,
   disabled = false,
   label,
+  ariaLabelledBy,
+  ariaDescribedBy,
   size = 'md',
   onChange,
   className = '',
 }) => {
+  const { glassEffectEnabled } = useTheme();
   const isSmall = size === 'sm';
+
+  if (glassEffectEnabled) {
+    return (
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
+        data-state={checked ? 'checked' : 'unchecked'}
+        data-size={size}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`ui-glisse-switch lg-switch ${isSmall ? 'is-sm' : ''} ${className}`.trim()}
+      >
+        <span aria-hidden="true" className="lg-switch-track">
+          <span className="lg-switch-thumb" />
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       data-state={checked ? 'checked' : 'unchecked'}
       disabled={disabled}
       onClick={() => onChange(!checked)}

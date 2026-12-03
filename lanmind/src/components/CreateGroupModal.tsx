@@ -284,12 +284,12 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="lan-chat-submodal bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
+      <div className="lan-chat-submodal settings-dialog glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Pinned Header */}
-        <div className="flex-shrink-0 flex items-center justify-between border-b border-edge px-5 py-3.5 bg-canvas/40">
+        <div className="flex-shrink-0 flex items-center justify-between border-b border-edge/70 px-5 py-3.5">
           <div className="flex items-center space-x-2.5">
             <div className="p-2 bg-accent/15 text-accent rounded-xl border border-accent/20">
               <Users className="w-4 h-4" />
@@ -302,7 +302,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-sub hover:text-main rounded-lg hover:bg-hover transition-colors"
+            className="ui-modal-close-btn p-1.5 text-sub hover:text-main rounded-full hover:bg-hover transition-colors"
             aria-label={tr("chat:createGroupModal.closeCreateGroupDialog")}
           >
             <X className="w-4 h-4" />
@@ -420,16 +420,16 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
               />
             </div>
 
-            <div className="mb-2 flex rounded-lg border border-edge bg-canvas p-0.5" role="tablist" aria-label={tr("chat:createGroupModal.memberSource")}>
+            <div className="mb-2.5 flex rounded-full border border-edge/80 bg-canvas/50 p-1 gap-1" role="tablist" aria-label={tr("chat:createGroupModal.memberSource")}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={memberSource === 'people'}
                 onClick={() => setMemberSource('people')}
-                className={`flex-1 rounded-md px-2 py-1 text-xs font-semibold transition-all ${
+                className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                   memberSource === 'people'
-                    ? 'bg-accent text-on-accent shadow-soft'
-                    : 'text-sub hover:bg-hover'
+                    ? 'border-subtle bg-surface text-main shadow-soft'
+                    : 'border-transparent text-sub hover:text-main hover:bg-hover/60'
                 }`}
               >{tr("chat:createGroupModal.people", { value0: visibleSelectableGroupUsers.length })}</button>
               <button
@@ -437,10 +437,10 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
                 role="tab"
                 aria-selected={memberSource === 'org'}
                 onClick={() => setMemberSource('org')}
-                className={`flex-1 rounded-md px-2 py-1 text-xs font-semibold transition-all ${
+                className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                   memberSource === 'org'
-                    ? 'bg-accent text-on-accent shadow-soft'
-                    : 'text-sub hover:bg-hover'
+                    ? 'border-subtle bg-surface text-main shadow-soft'
+                    : 'border-transparent text-sub hover:text-main hover:bg-hover/60'
                 }`}
               >{tr("chat:createGroupModal.localOrganizations", { value0: safeLocalDirectory.units.length })}</button>
             </div>
@@ -517,7 +517,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="ui-cancel-button px-4 py-2 rounded-xl text-xs transition-colors"
+              className="ui-cancel-button px-4 py-2 rounded-full text-xs transition-colors"
             >
               {tr("chat:createGroupModal.cancel")}
             </button>
@@ -526,7 +526,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
               form="create-group-form"
               disabled={!name.trim() || otherMembersCount === 0 || isSubmitting}
               title={otherMembersCount === 0 ? tr('chat:createGroupModal.selectAtLeastOneMember') : ""}
-              className="btn-confirm-group theme-btn-primary disabled:opacity-40 font-bold px-4 py-2 rounded-xl text-xs transition-all shadow-soft"
+              className="btn-confirm-group theme-btn-primary disabled:opacity-40 font-bold px-5 py-2 rounded-full text-xs transition-all shadow-soft"
             >
               {isSubmitting ? tr("chat:createGroupModal.creating") : tr("chat:createGroupModal.createGroup")}
             </button>

@@ -215,7 +215,7 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
         <p className="mt-1 text-xs text-sub">{tr('settings:importSettings.formDescription')}</p>
         {!desktop && <p className="mt-1 text-xs text-sub">{tr('common:api.taskImportIsOnlyAvailableInThe')}</p>}
       </div>
-      <form aria-labelledby={headingId} className="space-y-5 rounded-2xl border border-edge bg-surface p-5 sm:p-6"
+      <form aria-labelledby={headingId} className="settings-card space-y-5 rounded-2xl border border-edge bg-surface p-5 sm:p-6"
         onSubmit={event => { event.preventDefault(); void executeImport(); }}>
         <div className="space-y-2">
           <h3 className="text-xs font-semibold text-main">{tr('settings:importSettings.inputFile')}</h3>
@@ -288,7 +288,7 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
           </div>
         </div>
 
-        <div className="rounded-2xl border border-edge overflow-x-auto bg-surface shadow-xs">
+        <div className="settings-card rounded-2xl border border-edge overflow-x-auto bg-surface shadow-xs">
           <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="border-b border-edge bg-canvas/60 text-quiet font-semibold">
               <tr>

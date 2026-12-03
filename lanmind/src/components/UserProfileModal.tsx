@@ -123,7 +123,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         </div>
 
         {/* User Card Preview */}
-        <div className="bg-canvas border border-edge p-4 rounded-xl flex items-center space-x-4">
+        <div className="settings-card bg-canvas border border-edge p-4 rounded-xl flex items-center space-x-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-indigo-600/30 border border-blue-500/40 flex items-center justify-center text-3xl shadow-inner flex-shrink-0 overflow-hidden">
             {isImageAvatar ? (
               <img src={currentDisplayAvatar} alt="Avatar Preview" className="w-full h-full object-cover" />
@@ -163,7 +163,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={Boolean(imageProgress) || loading}
-                className="flex-1 bg-card hover:bg-hover border border-subtle text-main px-3 py-2 rounded-xl flex items-center justify-center gap-2 font-medium transition-colors"
+                className="theme-btn-secondary flex-1 border px-3 py-2 rounded-xl flex items-center justify-center gap-2 font-medium transition-colors"
               >
                 <Upload className="w-4 h-4 text-info" />
                 <span>{uploadedImage ? tr("chat:userProfileModal.chooseAnotherAvatarImage") : tr("chat:userProfileModal.uploadAvatarImage")}</span>
@@ -186,7 +186,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
             {imageProgress && <div className="mb-3"><FileOperationProgress progress={imageProgress} label={tr('common:fileTransfer.preparing')} /></div>}
             {imageError && <p role="alert" className="mb-3 text-danger">{tr('common:fileTransfer.readFailed')}</p>}
-            <div className="grid grid-cols-8 gap-2 bg-canvas p-2.5 rounded-xl border border-edge">
+            <div className="settings-card grid grid-cols-8 gap-2 bg-canvas p-2.5 rounded-xl border border-edge">
               {AVATAR_PRESETS.map((emoji) => (
                 <button
                   type="button"
@@ -198,8 +198,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   }}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center text-lg transition-all ${
                     avatar === emoji && !customAvatarInput && !uploadedImage
-                      ? 'bg-blue-600 text-on-solid scale-110 shadow-panel shadow-blue-600/40 ring-2 ring-blue-400'
-                      : 'bg-surface hover:bg-hover text-sub'
+                      ? 'bg-accent text-on-accent scale-110 shadow-panel ring-2 ring-accent/45'
+                      : 'bg-hover/40 hover:bg-hover text-sub'
                   }`}
                 >
                   {emoji}
@@ -249,7 +249,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="ui-cancel-button px-4 py-2 rounded-xl font-semibold"
+              className="ui-cancel-button px-4 py-2 rounded-full font-semibold"
             >
               {tr("chat:userProfileModal.cancel")}</button>
             <button

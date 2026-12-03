@@ -445,7 +445,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
             {/* 自定义色盘与色值控制面板 */}
             {isCustomSelected && (
-              <div className="project-custom-color-panel mt-2.5 flex items-center justify-between gap-3 p-2.5 rounded-xl">
+              <div className="settings-card project-custom-color-panel mt-2.5 flex items-center justify-between gap-3 p-2.5 rounded-xl">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <label className="relative flex items-center cursor-pointer group" title={tr("projects:projectModal.chooseAnotherColor")}>
                     <span
@@ -513,12 +513,12 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex rounded-lg border border-edge bg-canvas p-0.5" role="tablist" aria-label={tr("projects:projectModal.memberSource")}>
+              <div className="flex rounded-full border border-edge bg-hover/50 p-0.5" role="tablist" aria-label={tr("projects:projectModal.memberSource")}>
                 <button
                   type="button"
                   onClick={() => setMemberSource('people')}
-                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    memberSource === 'people' ? 'bg-accent text-on-accent' : 'text-sub hover:bg-hover'
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    memberSource === 'people' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:bg-hover'
                   }`}
                 >
                   <Users className="w-3 h-3" />
@@ -527,8 +527,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setMemberSource('org')}
-                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    memberSource === 'org' ? 'bg-accent text-on-accent' : 'text-sub hover:bg-hover'
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    memberSource === 'org' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:bg-hover'
                   }`}
                 >
                   <FolderTree className="w-3 h-3" />
@@ -574,7 +574,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 adminIds={admins}
               />
             ) : (
-              <div className="bg-canvas border border-edge rounded-xl p-3 space-y-2 max-h-48 overflow-y-auto">
+              <div className="settings-card bg-canvas border border-edge rounded-xl p-3 space-y-2 max-h-48 overflow-y-auto">
                 {filteredUsers.length === 0 ? (
                   <div className="py-6 text-center text-xs text-quiet">{tr("projects:projectModal.noMatchingMembers")}</div>
                 ) : (
@@ -586,7 +586,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     const roleLabel = isCreator ? tr("projects:projectModal.projectCreator") : isAdmin ? tr("projects:projectModal.projectAdministrator") : isMember ? tr("projects:projectModal.member") : tr("projects:projectModal.notJoined");
 
                     return (
-                      <div key={u.id} className="flex items-center justify-between p-2 rounded-lg bg-surface border border-edge">
+                      <div key={u.id} className="flex items-center justify-between p-2.5 rounded-xl bg-hover/45 border border-edge">
                         <div>
                           <div className="font-semibold text-main">{u.nickname}</div>
                           <div className="text-[10px] text-quiet">{u.id}</div>

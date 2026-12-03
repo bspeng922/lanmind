@@ -26,6 +26,7 @@ import { getLunarDateInfo } from '../../utils/lunar';
 import { splitTaskDueDate } from '../../utils/taskDateTime';
 import { extractTaskTimeRange, formatMinutesToTime } from '../../utils/calendarLayout';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
+import { UiGlass } from '../ui/UiGlass';
 
 interface DesktopAgendaStreamProps {
   currentDate: Date;
@@ -121,13 +122,12 @@ export function DesktopAgendaStream({
         const d = day.dateObj.getDate();
 
         return (
-          <div
+          <UiGlass
+            variant="regular"
             key={day.dateStr}
-            className={`flex flex-col rounded-xl border p-2.5 transition-all ${
+            className={`desktop-cal-agenda-card flex flex-col rounded-2xl border p-2.5 transition-all ${
               isToday
-                ? isLight
-                  ? 'bg-white/70 border-accent/40 shadow-xs'
-                  : 'bg-black/35 border-accent/50 shadow-xs'
+                ? `desktop-cal-agenda-today ${isLight ? 'bg-white/70 border-accent/40 shadow-xs' : 'bg-black/35 border-accent/50 shadow-xs'}`
                 : isLight
                 ? 'bg-white/40 border-black/10'
                 : 'bg-black/20 border-white/10'
@@ -182,7 +182,7 @@ export function DesktopAgendaStream({
                 <button
                   type="button"
                   onClick={() => onOpenNewTask(day.dateStr)}
-                  className={`flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-xs transition-colors text-left border border-dashed border-transparent hover:border-current/20 ${
+                  className={`desktop-cal-agenda-empty flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-xs transition-colors text-left border border-dashed border-transparent hover:border-current/20 ${
                     isLight ? 'text-slate-400 hover:text-slate-600' : 'text-slate-500 hover:text-slate-300'
                   }`}
                 >
@@ -206,7 +206,7 @@ export function DesktopAgendaStream({
                         backgroundColor: style.background,
                         borderColor: style.borderColor,
                       }}
-                      className={`group flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs transition-all cursor-pointer hover:brightness-105 active:scale-[0.99] ${
+                      className={`desktop-cal-agenda-item group flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs transition-all cursor-pointer hover:brightness-105 active:scale-[0.99] ${
                         isDone ? 'opacity-50 line-through' : ''
                       }`}
                     >
@@ -253,7 +253,7 @@ export function DesktopAgendaStream({
                 })
               )}
             </div>
-          </div>
+          </UiGlass>
         );
       })}
     </div>

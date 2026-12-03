@@ -18,6 +18,7 @@ import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Grid } from
 import { currentLocale, tr } from '../../i18n';
 import { WeekStartDay } from '../../types';
 import { formatYMD, getIsoWeekNumber, getWeekDays } from '../../utils/calendarGrid';
+import { UiSegmentedControl } from '../ui/UiSegmentedControl';
 
 export type CalendarViewMode = 'day' | 'week' | 'month';
 
@@ -106,41 +107,25 @@ export function CalendarHeader({
         </div>
 
         {/* View Switcher Segmented Control */}
-        <div className="flex items-center rounded-lg border border-subtle bg-canvas p-0.5">
-          <button
-            type="button"
-            onClick={() => onViewModeChange('day')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              viewMode === 'day'
+        <UiSegmentedControl
+          size="sm"
+          value={viewMode}
+          onChange={(val) => onViewModeChange(val as CalendarViewMode)}
+          className="calendar-mode-switch"
+          fallbackClassName="calendar-mode-switch flex items-center rounded-lg border border-subtle bg-canvas p-0.5"
+          getFallbackItemClassName={(_, selected) =>
+            `flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              selected
                 ? 'bg-surface text-main shadow-sm font-semibold'
                 : 'text-sub hover:text-main'
-            }`}
-          >
-            <span>{tr('calendar:calendarView.dayView', { defaultValue: '日' })}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange('week')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              viewMode === 'week'
-                ? 'bg-surface text-main shadow-sm font-semibold'
-                : 'text-sub hover:text-main'
-            }`}
-          >
-            <span>{tr('calendar:calendarView.weekView', { defaultValue: '周' })}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange('month')}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              viewMode === 'month'
-                ? 'bg-surface text-main shadow-sm font-semibold'
-                : 'text-sub hover:text-main'
-            }`}
-          >
-            <span>{tr('calendar:calendarView.monthView', { defaultValue: '月' })}</span>
-          </button>
-        </div>
+            }`
+          }
+          items={[
+            { value: 'day', label: <span>{tr('calendar:calendarView.dayView', { defaultValue: '日' })}</span> },
+            { value: 'week', label: <span>{tr('calendar:calendarView.weekView', { defaultValue: '周' })}</span> },
+            { value: 'month', label: <span>{tr('calendar:calendarView.monthView', { defaultValue: '月' })}</span> },
+          ]}
+        />
 
         {unscheduledCount > 0 && onToggleShowUndated && (
           <button

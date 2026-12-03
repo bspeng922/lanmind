@@ -70,7 +70,7 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
 
       {/* Floating Theme Menu */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-72 origin-top-right rounded-xl border border-subtle/80 bg-surface p-2 shadow-popover backdrop-blur-md z-50 animate-in fade-in zoom-in-95 duration-120">
+        <div className="theme-quick-switcher-menu absolute right-0 top-full mt-2 w-72 origin-top-right rounded-xl border border-subtle/80 bg-surface p-2 shadow-popover backdrop-blur-md z-50 animate-in fade-in zoom-in-95 duration-120">
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-edge/80 mb-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-sub">
               <Palette className="h-3.5 w-3.5 text-info" />

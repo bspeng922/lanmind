@@ -10,6 +10,7 @@ import { formatTaskDateTime } from '../../utils/timeFormat';
 import { formatRecurrenceLabel } from '../../utils/recurrence';
 import { TaskTagUsage } from '../../utils/taskTags';
 import { tr, useLocale } from '../../i18n';
+import { UiSlider } from '../ui/UiSlider';
 
 interface TaskPropertiesSidebarProps {
   task?: Task | null;
@@ -112,17 +113,20 @@ export const TaskPropertiesSidebar: React.FC<TaskPropertiesSidebarProps> = (prop
       </div>
 
       {props.recurrence === 'weekly' && (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <span className="text-[11px] text-quiet">{tr('tasks:taskModal.repeatWeekdays')}</span>
-          <div className="flex items-center gap-1">
+          <div className="grid grid-cols-7 gap-1.5">
             {WEEKDAY_NAMES.map(({ day, key, fullKey }) => {
               const active = (props.recurrenceRule?.daysOfWeek || []).includes(day);
               return (
                 <button
                   type="button"
                   key={day}
+                  aria-pressed={active}
                   onClick={() => toggleWeekday(day)}
-                  className={`flex h-6 w-6 items-center justify-center rounded text-xs font-medium transition-colors ${
+                  className={`flex h-6 w-full min-w-0 items-center justify-center rounded-md font-medium transition-colors ${
+                    mode === 'create' ? 'text-xs' : 'text-[11px]'
+                  } ${
                     active
                       ? 'bg-accent text-on-accent shadow-2xs'
                       : 'border border-edge bg-surface text-sub hover:bg-hover hover:text-main'
@@ -187,15 +191,16 @@ export const TaskPropertiesSidebar: React.FC<TaskPropertiesSidebarProps> = (prop
 
   const progress = (
     <div className="task-progress-control">
-      <input
-        type="range"
-        aria-label={tr('tasks:taskModal.completionProgress')}
-        min={0}
-        max={100}
-        step={5}
-        value={props.progress}
-        onChange={(event) => props.onProgressChange(Number(event.target.value))}
-      />
+      <div className="flex-1 min-w-0">
+        <UiSlider
+          min={0}
+          max={100}
+          step={5}
+          value={props.progress}
+          ariaLabel={tr('tasks:taskModal.completionProgress')}
+          onChange={props.onProgressChange}
+        />
+      </div>
       <output>{props.progress}%</output>
     </div>
   );

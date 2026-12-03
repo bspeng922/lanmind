@@ -59,9 +59,9 @@ export const WikiSearchResults: React.FC<WikiSearchResultsProps> = ({
   return (
     <section
       aria-label={tr('wiki:wikiSearch.title')}
-      className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
+      className="wiki-search-view flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas"
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-2">
+      <div className="wiki-search-header flex shrink-0 items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-2">
         <h2 className="truncate text-xs font-semibold text-main">{tr('wiki:wikiSearch.title')}</h2>
         <span className="shrink-0 text-[10px] text-quiet">
           {tr('wiki:wikiSearch.resultCount', { value0: hits.length })}
@@ -81,7 +81,7 @@ export const WikiSearchResults: React.FC<WikiSearchResultsProps> = ({
               const path = pathOf(hit.document.id);
               return (
                 <li key={hit.document.id}>
-                  <div className="rounded-lg border border-subtle bg-surface px-3 py-2 transition-colors hover:border-edge">
+                  <div className="wiki-search-item rounded-lg border border-subtle bg-surface px-3 py-2 transition-colors hover:border-edge">
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"

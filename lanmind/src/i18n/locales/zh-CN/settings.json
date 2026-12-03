@@ -284,6 +284,8 @@
   "settingsModal.chooseAThemeChangesApplyImmediatelyAnd": "选择界面主题，立即生效并保存到本机。",
   "settingsModal.followSystem": "跟随系统",
   "settingsModal.useTitaniumLightInLightModeAnd": "系统浅色模式使用钛白明亮，深色模式使用深蓝星空",
+  "settingsModal.glassEffect": "液态玻璃效果",
+  "settingsModal.glassEffectDescription": "为界面面板、浮层、提醒弹窗和桌面日历添加液态玻璃效果。",
   "settingsModal.globalKeyboardShortcuts": "自定义快捷键",
   "settingsModal.selectAShortcutButtonAndPressA": "点击右侧按钮并按下键盘组合键。建议使用",
   "settingsModal.ctrlAltKey": "Ctrl + Alt + 键",

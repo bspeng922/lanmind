@@ -50,13 +50,19 @@ const renderConversationRow = (options: ConversationRowOptions) => (
     type="button"
     onClick={options.onSelect}
     data-active={options.selected}
-    className={`flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors ${
+    className={`relative flex w-full min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-all ${
       options.selected
-        ? 'border-accent/50 bg-accent/10'
-        : 'border-transparent hover:bg-hover'
+        ? 'border-accent/40 bg-accent/15 shadow-2xs ring-1 ring-accent/15'
+        : 'border-transparent hover:bg-hover/70'
     }`}
   >
-    <span className="relative flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-md border border-subtle bg-card text-xs">
+    <span
+      aria-hidden="true"
+      className={`h-5 w-[3px] flex-shrink-0 rounded-full transition-colors ${
+        options.selected ? 'bg-accent' : 'bg-transparent'
+      }`}
+    />
+    <span className="relative flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg border border-subtle bg-card text-xs">
       {options.avatar}
       {options.online !== undefined && (
         <span
@@ -238,7 +244,7 @@ export const ChatWorkspaceSidebar: React.FC<ChatWorkspaceSidebarProps> = ({
       </div>
 
       <div className="shrink-0 px-2 py-2">
-        <label className="flex items-center gap-2 rounded-md border border-subtle bg-input px-2">
+        <label className="flex items-center gap-2 rounded-xl border border-subtle bg-input px-2.5">
           <Search className="h-3.5 w-3.5 shrink-0 text-quiet" />
           <input
             value={conversationSearch}
@@ -471,7 +477,7 @@ export const ChatModalSidebar: React.FC<ChatModalSidebarProps> = ({
   const broadcastUnread = unreadByKey.get('broadcast') ?? 0;
 
   return (
-    <div className="lan-chat-sidebar sidebar-scroll sidebar-scroll-region w-64 flex-shrink-0 bg-canvas/70 border-r border-edge p-3 space-y-3 flex flex-col overflow-y-auto">
+    <div className="lan-chat-sidebar sidebar-scroll sidebar-scroll-region flex-shrink-0 bg-canvas/70 border-r border-edge p-3 space-y-3 flex flex-col overflow-y-auto">
       <div>
         <div
           onClick={onToggleBroadcastCollapsed}
@@ -549,7 +555,7 @@ export const ChatModalSidebar: React.FC<ChatModalSidebarProps> = ({
                   data-active={isSelected}
                   className={`chat-group-item w-full p-2 rounded-xl border text-left flex items-center space-x-2.5 text-xs transition-all ${
                     isSelected
-                      ? 'bg-accent/15 border-accent/60 text-accent font-bold shadow-soft'
+                      ? 'bg-accent/15 border-accent/45 text-main font-semibold shadow-2xs ring-1 ring-accent/15'
                       : 'bg-surface/80 border-edge/80 text-sub hover:bg-hover/60'
                   }`}
                 >
@@ -621,7 +627,7 @@ export const ChatModalSidebar: React.FC<ChatModalSidebarProps> = ({
                   data-active={isSelected}
                   className={`chat-node-item w-full min-w-0 p-2 rounded-xl border text-left flex items-center space-x-2 text-xs transition-all ${
                     isSelected
-                      ? 'bg-info/20 border-info/50 text-info font-bold'
+                      ? 'bg-accent/15 border-accent/45 text-main font-semibold shadow-2xs ring-1 ring-accent/15'
                       : 'bg-surface/60 border-edge/60 text-sub hover:bg-hover/60'
                   }`}
                 >

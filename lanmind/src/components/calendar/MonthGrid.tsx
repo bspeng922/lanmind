@@ -89,10 +89,10 @@ export function MonthGrid({
   };
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col bg-card/70 overflow-hidden">
+    <div className="calendar-month-shell flex flex-1 min-h-0 flex-col bg-card/70 overflow-hidden">
       {/* Days of Week Header Bar */}
       <div
-        className={`grid shrink-0 grid-cols-7 overflow-y-auto bg-surface/80 border-b border-edge text-center text-xs font-semibold text-sub select-none ${
+        className={`calendar-month-weekdays grid shrink-0 grid-cols-7 overflow-y-auto bg-surface/80 border-b border-edge text-center text-xs font-semibold text-sub select-none ${
           compact ? 'py-1.5' : 'py-2'
         }`}
         style={{ scrollbarGutter: 'stable' }}
@@ -113,7 +113,7 @@ export function MonthGrid({
             return (
               <div
                 key={cell.dateStr || index}
-                className={`${compact ? 'p-1.5' : 'p-2'} min-w-0 bg-canvas/30 text-xs text-quiet select-none`}
+                className={`${compact ? 'p-1.5' : 'p-2'} calendar-day-outside min-w-0 bg-canvas/30 text-xs text-quiet select-none`}
               >
                 <div className="flex items-center gap-1.5">
                   <span>{cell.dayNum}</span>

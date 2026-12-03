@@ -324,12 +324,12 @@ export function AgentSettingsPanel({
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="relative flex max-h-[90vh] w-[720px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+          <div className="settings-dialog glass-panel relative flex max-h-[90vh] w-[720px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
             {/* 弹窗头部 */}
-            <div className="flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/30">
+            <div className="flex items-center justify-between border-b border-edge/70 px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <span id={modalTitleId} className="text-sm font-bold text-main">
                   {draft.kind === "skill"
@@ -344,7 +344,7 @@ export function AgentSettingsPanel({
                 type="button"
                 onClick={() => setDraft(null)}
                 disabled={busy}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-sub hover:bg-hover hover:text-main transition-colors"
+                className="ui-modal-close-btn flex h-7 w-7 items-center justify-center rounded-full text-sub hover:bg-hover hover:text-main transition-colors"
                 title={tr("ai:schedules.close")}
               >
                 <X size={16} />
@@ -618,10 +618,10 @@ export function AgentSettingsPanel({
             </div>
 
             {/* 弹窗底部操作栏 */}
-            <div className="flex items-center justify-end gap-2.5 border-t border-edge bg-canvas/40 px-6 py-3.5">
+            <div className="flex items-center justify-end gap-2.5 border-t border-edge/70 px-6 py-3.5">
               <button
                 type="button"
-                className="rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+                className="ui-cancel-button rounded-full border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
                 onClick={() => setDraft(null)}
                 disabled={busy}
               >
@@ -629,7 +629,7 @@ export function AgentSettingsPanel({
               </button>
               <button
                 type="button"
-                className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-on-accent hover:bg-accent/90 transition-colors disabled:opacity-50 shadow-soft"
+                className="theme-btn-primary flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-xs font-semibold text-on-accent transition-all disabled:opacity-50 shadow-soft"
                 disabled={busy || (draft.kind === "mcp" && mcpMode === "json" ? !!jsonError : !draft.name.trim())}
                 onClick={() =>
                   void run(async () => {

@@ -315,7 +315,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         </div>
       )}
 
-      <form aria-labelledby={headingId} onSubmit={event => { event.preventDefault(); void handleExport(); }} className="space-y-5 rounded-2xl border border-edge bg-surface p-5 shadow-soft sm:p-6">
+      <form aria-labelledby={headingId} onSubmit={event => { event.preventDefault(); void handleExport(); }} className="settings-card space-y-5 rounded-2xl border border-edge bg-surface p-5 shadow-soft sm:p-6">
         <fieldset disabled={isExporting} className="min-w-0">
           <legend className="mb-2 text-xs font-semibold text-main">{tr('settings:exportSettings.exportingProject')}</legend>
           <div className="grid gap-2 md:grid-cols-3">
@@ -441,7 +441,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         </div>
 
         <div role="status" className={historyWarning ? 'text-xs text-danger' : undefined}>{historyWarning}</div>
-        <div className="rounded-2xl border border-edge overflow-x-auto bg-surface">
+        <div className="settings-card rounded-2xl border border-edge overflow-x-auto bg-surface">
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="border-b border-edge bg-canvas/60 text-quiet font-semibold">
               <tr>

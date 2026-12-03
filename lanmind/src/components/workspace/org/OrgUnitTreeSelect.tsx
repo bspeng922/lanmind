@@ -367,7 +367,7 @@ export const OrgUnitTreeSelect: React.FC<OrgUnitTreeSelectProps> = ({
             } : undefined)
           : undefined
       }
-      className={`flex flex-col overflow-hidden rounded-xl border border-edge bg-surface/98 backdrop-blur-md shadow-popover ${menuPosition?.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'}`}
+      className={`glass-popover flex flex-col overflow-hidden rounded-xl border border-edge bg-surface/98 backdrop-blur-md shadow-popover ${menuPosition?.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'}`}
     >
       {/* 顶部搜索框 */}
       <div className="border-b border-edge p-2">

@@ -96,7 +96,7 @@ export const AIUserPromptsTimeline: React.FC<AIUserPromptsTimelineProps> = ({
         <div
           role="dialog"
           aria-label={tr('ai:v2.promptsTimeline')}
-          className="flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"
+          className="ai-prompts-timeline-card flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="mb-2 flex items-center justify-between border-b border-edge/40 pb-1.5 px-1">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-main">
@@ -162,7 +162,7 @@ export const AIUserPromptsTimeline: React.FC<AIUserPromptsTimelineProps> = ({
           onClick={() => setIsExpanded(true)}
           title={tr('ai:v2.promptsTimeline')}
           aria-label={tr('ai:v2.promptsTimeline')}
-          className="group flex flex-col items-end gap-1.5 rounded-full bg-surface/70 backdrop-blur-sm border border-edge/40 px-1.5 py-2.5 shadow-xs transition-all hover:bg-surface hover:shadow-md hover:border-edge"
+          className="ai-prompts-timeline-pill group flex flex-col items-end gap-1.5 rounded-full bg-surface/70 backdrop-blur-sm border border-edge/40 px-1.5 py-2.5 shadow-xs transition-all hover:bg-surface hover:shadow-md hover:border-edge"
         >
           {prompts.map((p) => {
             const isActive = p.id === activePromptId;

@@ -4,6 +4,25 @@ import { ThemeId, ThemePreference } from '../types';
 export const DEFAULT_THEME_ID: ThemeId = 'dark';
 export const LIGHT_THEME_ID: ThemeId = 'light';
 export const SYSTEM_THEME_PREFERENCE: ThemePreference = 'system';
+export const GLASS_EFFECT_STORAGE_KEY = 'lanmind-glass-effect';
+
+export const readGlassEffectPreference = () => localStorage.getItem(GLASS_EFFECT_STORAGE_KEY) === 'true';
+
+export const applyGlassEffect = (enabled: boolean) => {
+  document.documentElement.toggleAttribute('data-glass-effect', enabled);
+  if (typeof document === 'undefined') return;
+  if (!enabled) {
+    document.querySelector('[data-lanmind-glass-filters]')?.remove();
+    return;
+  }
+  if (!document.querySelector('[data-lanmind-glass-filters]')) {
+    void import('./liquidGlassFilters').then(({ syncLiquidGlassFilters }) => {
+      if (document.documentElement.hasAttribute('data-glass-effect')) {
+        syncLiquidGlassFilters(true);
+      }
+    });
+  }
+};
 
 const THEME_IDS = THEME_PRESETS.map((theme) => theme.id);
 

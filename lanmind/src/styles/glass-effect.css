@@ -1,0 +1,1187 @@
+/**
+ * glass-effect.css — Authentic Apple macOS Liquid Glass styling aligned with `glisse`.
+ *
+ * CALLING SPEC:
+ *   Activated when `html[data-glass-effect]` is present (managed by ThemeContext & preload-theme.ts).
+ *   Covers every UI surface & nested theme boundary uniformly:
+ *     - Full-viewport atmospheric canvas mesh + transparent view wrappers
+ *     - L1 Chrome: Titlebar, Rail, Sidebars, Toolbars, Footers
+ *     - L1.2 Recessed Wells: Kanban Columns, Vault Record List, Outside Calendar Cells
+ *     - L1.5 Content Cards: Task Cards, Kanban Cards, Calendar Days, Settings Cards,
+ *       Report Cards, AI Cards/Composer, Wiki Toolbars/Search/Comments, Chat Bubbles/Composer
+ *     - Form Controls: Text Inputs, Textareas (excluding borderless document titles), Selects, Buttons
+ *     - L2 Floating Panels: Modals (crisp dimmed backdrop scrim without pre-blur), Settings Dialog, Command Palette
+ *     - L3 Portals & Menus: Dropdowns, Context Menus, Date Pickers, Popovers, Toasts
+ *     - L4 Standalone Widgets: Desktop Calendar (respecting independent custom tones), Notification, Quick Add, Tray
+ */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root[data-glass-effect],
+  :root[data-glass-effect][data-theme="dark"],
+  :root[data-glass-effect] [data-theme="dark"] {
+    /* Pure component translucency preserving Obsidian Carbon (#0f1115 / #15181e / #1b1f27 / #222732) */
+    --glass-opacity-chrome: 0.76;
+    --glass-opacity-sidebar: 0.78;
+    --glass-opacity-column: 0.62;
+    --glass-opacity-card: 0.74;
+    --glass-opacity-card-hover: 0.88;
+    --glass-opacity-panel: 0.84;
+    --glass-opacity-popover: 0.88;
+    --glass-opacity-floating: 0.80;
+    --glass-opacity-inner: 0.56;
+
+    --glass-tint-chrome: rgba(21, 24, 30, var(--glass-opacity-chrome));
+    --glass-tint-sidebar: rgba(21, 24, 30, var(--glass-opacity-sidebar));
+    --glass-tint-column: rgba(15, 17, 21, var(--glass-opacity-column));
+    --glass-tint-card: rgba(27, 31, 39, var(--glass-opacity-card));
+    --glass-tint-card-hover: rgba(37, 43, 55, var(--glass-opacity-card-hover));
+    --glass-tint-panel: rgba(21, 24, 30, var(--glass-opacity-panel));
+    --glass-tint-popover: rgba(34, 39, 50, var(--glass-opacity-popover));
+    --glass-tint-floating: rgba(21, 24, 30, var(--glass-opacity-floating));
+    --glass-tint-inner: rgba(27, 31, 39, var(--glass-opacity-inner));
+    --glass-tint-quickadd: rgba(21, 24, 30, 0.80);
+
+    --glass-field-bg: rgba(18, 21, 26, 0.80);
+    --glass-field-bg-hover: rgba(27, 31, 39, 0.90);
+    --glass-field-bg-active: rgba(18, 21, 26, 0.96);
+    --glass-field-border: var(--border-main);
+    --glass-field-rim-top: rgba(255, 255, 255, 0.14);
+    --glass-field-rim-bottom: rgba(0, 0, 0, 0.25);
+    --glass-overlay-dim: var(--overlay);
+    --glass-modal-mist: none;
+    --glass-modal-surface: none;
+    --glass-modal-bg: rgba(21, 24, 30, 0.84);
+    --quick-add-glass-backdrop:
+      radial-gradient(ellipse 80% 60% at 15% 10%, rgba(53, 108, 244, 0.14), transparent 62%),
+      linear-gradient(160deg, rgba(21, 24, 30, 0.88) 0%, rgba(15, 17, 21, 0.94) 100%);
+
+    --glass-rim: rgba(255, 255, 255, 0.20);
+    --glass-rim-soft: rgba(255, 255, 255, 0.08);
+    --glass-edge-shade: rgba(0, 0, 0, 0.40);
+    --glass-border: var(--border-main);
+    --glass-sheen: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.015) 24%,
+      transparent 48%
+    );
+    --glass-blur-chrome: blur(22px) saturate(165%);
+    --glass-blur-card: blur(18px) saturate(160%);
+    --glass-blur-panel: blur(28px) saturate(175%);
+    --glass-blur-popover: blur(24px) saturate(175%);
+    --glass-blur-floating: blur(24px) saturate(175%);
+    --glass-blur-field: blur(14px) saturate(150%);
+
+    --glass-shadow-chrome:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 -1px 0 var(--glass-edge-shade);
+    --glass-shadow-card:
+      inset 0 1px 0 var(--glass-rim-soft),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.07),
+      0 6px 18px -4px rgba(0, 0, 0, 0.36);
+    --glass-shadow-panel:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      0 24px 64px -12px rgba(0, 0, 0, 0.62);
+    --glass-shadow-popover:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      0 18px 46px -8px rgba(0, 0, 0, 0.54);
+  }
+
+  :root[data-glass-effect][data-theme="light"],
+  :root[data-glass-effect] [data-theme="light"] {
+    /* Pure component translucency preserving Crisp Studio (#f3f4f6 / #f8f9fb / #ffffff) */
+    --glass-opacity-chrome: 0.78;
+    --glass-opacity-sidebar: 0.80;
+    --glass-opacity-column: 0.65;
+    --glass-opacity-card: 0.76;
+    --glass-opacity-card-hover: 0.90;
+    --glass-opacity-panel: 0.86;
+    --glass-opacity-popover: 0.90;
+    --glass-opacity-floating: 0.82;
+    --glass-opacity-inner: 0.65;
+
+    --glass-tint-chrome: rgba(248, 249, 251, var(--glass-opacity-chrome));
+    --glass-tint-sidebar: rgba(248, 249, 251, var(--glass-opacity-sidebar));
+    --glass-tint-column: rgba(243, 244, 246, var(--glass-opacity-column));
+    --glass-tint-card: rgba(255, 255, 255, var(--glass-opacity-card));
+    --glass-tint-card-hover: rgba(255, 255, 255, var(--glass-opacity-card-hover));
+    --glass-tint-panel: rgba(248, 249, 251, var(--glass-opacity-panel));
+    --glass-tint-popover: rgba(255, 255, 255, var(--glass-opacity-popover));
+    --glass-tint-floating: rgba(248, 249, 251, var(--glass-opacity-floating));
+    --glass-tint-inner: rgba(255, 255, 255, var(--glass-opacity-inner));
+    --glass-tint-quickadd: rgba(248, 249, 251, 0.84);
+
+    --glass-field-bg: rgba(255, 255, 255, 0.82);
+    --glass-field-bg-hover: rgba(255, 255, 255, 0.92);
+    --glass-field-bg-active: rgba(255, 255, 255, 0.98);
+    --glass-field-border: var(--border-main);
+    --glass-field-rim-top: rgba(255, 255, 255, 0.94);
+    --glass-field-rim-bottom: rgba(17, 19, 24, 0.06);
+    --glass-overlay-dim: var(--overlay);
+    --glass-modal-mist: none;
+    --glass-modal-surface: none;
+    --glass-modal-bg: rgba(248, 249, 251, 0.86);
+    --quick-add-glass-backdrop:
+      radial-gradient(ellipse 80% 60% at 15% 10%, rgba(29, 78, 216, 0.10), transparent 62%),
+      linear-gradient(160deg, rgba(255, 255, 255, 0.88) 0%, rgba(243, 244, 246, 0.94) 100%);
+
+    --glass-rim: rgba(255, 255, 255, 0.92);
+    --glass-rim-soft: rgba(255, 255, 255, 0.56);
+    --glass-edge-shade: rgba(17, 19, 24, 0.08);
+    --glass-border: var(--border-main);
+    --glass-sheen: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.30) 0%,
+      rgba(255, 255, 255, 0.05) 28%,
+      transparent 54%
+    );
+    --glass-blur-chrome: blur(22px) saturate(165%);
+    --glass-blur-card: blur(18px) saturate(160%);
+    --glass-blur-panel: blur(28px) saturate(175%);
+    --glass-blur-popover: blur(24px) saturate(175%);
+    --glass-blur-floating: blur(24px) saturate(175%);
+    --glass-blur-field: blur(14px) saturate(150%);
+
+    --glass-shadow-chrome:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 -1px 0 var(--glass-edge-shade);
+    --glass-shadow-card:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      0 4px 14px -4px rgba(17, 19, 24, 0.08);
+    --glass-shadow-panel:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      0 24px 60px -12px rgba(17, 19, 24, 0.22);
+    --glass-shadow-popover:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      0 18px 44px -10px rgba(17, 19, 24, 0.16);
+  }
+
+  /* Main app shells retain native theme canvas color (`--bg-canvas`); standalone shortcut QuickAdd window keeps atmospheric framing */
+  :root[data-glass-effect] .quick-add-host-shell {
+    background-image: var(--quick-add-glass-backdrop);
+  }
+
+  /* Clear outer wrappers so backdrop shines continuously under all panels & cards */
+  :root[data-glass-effect] :is(
+    .app-shell-canvas,
+    .app-shell-topbar .app-header,
+    .app-view-slot,
+    .settings-content-shell,
+    .settings-content-scroll,
+    .task-list-view,
+    .kanban-view,
+    .timeline-view,
+    .calendar-view,
+    .calendar-month-shell,
+    .calendar-timegrid-scroll,
+    .calendar-weekdays-corner,
+    .task-recycle-view,
+    .report-studio,
+    .report-studio-grid,
+    .ai-v2,
+    .wiki-workspace,
+    .wiki-article,
+    .wiki-document-scroll,
+    .wiki-empty-state,
+    .wiki-search-view,
+    .lan-chat-workspace,
+    .lan-chat-layout,
+    .lan-chat-stage,
+    .lan-chat-thread-shell,
+    .vault-workspace,
+    .vault-status-view,
+    .vault-record-detail,
+    .vault-record-empty,
+    .vault-unlock-view,
+    .vault-banner-footer,
+    .optical-shell
+  ) {
+    background-color: transparent;
+  }
+
+  /* Clear modal backdrop scrim without blurring the overlay itself, so dialogs refract real content behind them */
+  :root[data-glass-effect] :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) {
+    background-color: var(--glass-overlay-dim);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* L1: Chrome, Navigation Topbars, Toolbars & Footers */
+  :root[data-glass-effect] :is(
+    .app-shell-topbar,
+    .settings-header,
+    .settings-footer,
+    .project-toolbar,
+    .task-list-toolbar,
+    .kanban-toolbar,
+    .timeline-toolbar,
+    .timeline-sticky-header,
+    .timeline-sticky-corner,
+    .calendar-navigation,
+    .calendar-undated,
+    .calendar-weekdays-bar,
+    .calendar-month-weekdays,
+    .calendar-timegrid-axis,
+    .ai-conversation-header,
+    .wiki-topbar,
+    .wiki-status-bar,
+    .wiki-search-header,
+    .lan-chat-header,
+    .lan-chat-subheader,
+    .lan-chat-input-bar,
+    .vault-header,
+    .vault-list-toolbar,
+    .report-studio-hero,
+    .network-header,
+    .app-lock-topbar,
+    .task-detail-header,
+    .task-editor-footer,
+    .project-files-header,
+    .project-files-toolbar,
+    .project-files-footer
+  ) {
+    background-color: var(--glass-tint-chrome);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-chrome);
+    backdrop-filter: var(--glass-blur-chrome);
+    box-shadow: var(--glass-shadow-chrome);
+    border-color: var(--glass-border);
+  }
+
+  /* Keep translucent chrome dropdowns/menus above sibling glass panes & cards */
+  :root[data-glass-effect] .app-shell-topbar {
+    position: relative;
+    z-index: 35;
+  }
+
+  :root[data-glass-effect] :is(.project-toolbar, .task-list-toolbar, .kanban-toolbar, .timeline-toolbar) {
+    position: relative;
+    z-index: 25;
+  }
+
+  :root[data-glass-effect] .task-detail-header {
+    position: relative;
+    z-index: 15;
+  }
+
+  :root[data-glass-effect] .task-list-card:focus-within {
+    position: relative;
+    z-index: 20;
+  }
+
+  :root[data-glass-effect] .task-list-card:has([aria-expanded="true"]) {
+    position: relative;
+    z-index: 20;
+  }
+
+  /* Properties sidebar & inline editor chrome inside dialogs stay softly translucent without harsh white stripes */
+  :root[data-glass-effect] .task-properties-panel {
+    background-color: var(--glass-tint-column);
+    background-image: none;
+    -webkit-backdrop-filter: blur(14px) saturate(165%);
+    backdrop-filter: blur(14px) saturate(165%);
+    border-color: var(--glass-border);
+  }
+
+  :root[data-glass-effect] .task-editor-toolbar {
+    background-color: var(--glass-tint-column);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--glass-border);
+  }
+
+  :root[data-glass-effect] .task-content-modes button {
+    border-radius: 9999px;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  }
+
+  :root[data-glass-effect] .task-content-modes button[aria-pressed="true"] {
+    background-color: var(--glass-field-bg-hover);
+    color: var(--text-main);
+    box-shadow: inset 0 1px 0 var(--glass-field-rim-top), 0 1px 4px rgba(0, 0, 0, 0.12);
+  }
+
+  /* Sidebars & Rail (authentic macOS cool-tinted sidebar material) */
+  :root[data-glass-effect] :is(
+    .app-rail,
+    .app-sidebar,
+    .settings-navigation,
+    .ai-conversation-sidebar,
+    .wiki-page-tree,
+    .lan-chat-conversations,
+    .lan-chat-sidebar,
+    .vault-folders,
+    .network-sidebar
+  ) {
+    background-color: var(--glass-tint-sidebar);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-chrome);
+    backdrop-filter: var(--glass-blur-chrome);
+    box-shadow: var(--glass-shadow-chrome);
+    border-color: var(--glass-border);
+  }
+
+  /* L1.2: Recessed Container Wells & Kanban Columns */
+  :root[data-glass-effect] :is(
+    .kanban-column,
+    .vault-record-list,
+    .calendar-day-outside,
+    .timeline-task-cell,
+    .timeline-row
+  ) {
+    background-color: var(--glass-tint-column);
+    -webkit-backdrop-filter: blur(14px) saturate(165%);
+    backdrop-filter: blur(14px) saturate(165%);
+    border-color: var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+  }
+
+  :root[data-glass-effect] .kanban-column {
+    border-radius: 16px;
+  }
+
+  /* Sticky Wiki floating toolbar overrides opaque Vditor rule cleanly */
+  :root[data-glass-effect] .wiki-markdown-editor .vditor {
+    --panel-background-color: transparent;
+    --toolbar-background-color: transparent;
+    --textarea-background-color: transparent;
+  }
+
+  :root[data-glass-effect] .wiki-toolbar-slot {
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-glass-effect] :is(
+    .wiki-toolbar-slot .vditor-toolbar,
+    .wiki-markdown-editor .vditor-toolbar
+  ) {
+    background: var(--glass-tint-chrome) !important;
+    background-image: var(--glass-sheen) !important;
+    -webkit-backdrop-filter: var(--glass-blur-chrome) !important;
+    backdrop-filter: var(--glass-blur-chrome) !important;
+    border-color: var(--glass-border) !important;
+    box-shadow: var(--glass-shadow-card) !important;
+    border-radius: 16px !important;
+  }
+
+  :root[data-glass-effect] .wiki-hint-badge {
+    background: var(--glass-field-bg) !important;
+    border-color: var(--glass-field-border) !important;
+  }
+
+  /* L1.5: Content Cards & Workspace Panels */
+  :root[data-glass-effect] :is(
+    .task-list-card.theme-glow-card,
+    .kanban-card.theme-glow-card,
+    .calendar-day,
+    .settings-card,
+    .report-studio-controls,
+    .report-studio-canvas,
+    .report-studio-template,
+    .report-summary-card,
+    .report-task-item,
+    .ai-v2-card,
+    .ai-v2-connection,
+    .provider-connection,
+    .ai-v2-tool,
+    .ai-v2-artifact,
+    .ai-business-card,
+    .ai-composer-card,
+    .ai-composer-banner,
+    .recycle-row,
+    .recycle-meta,
+    .recycle-comments article,
+    .wiki-empty-badge,
+    .wiki-search-item,
+    .wiki-comment-item,
+    .chat-bubble-other,
+    .chat-media-card,
+    .vault-detail-card,
+    .optical-panel,
+    .task-card-child,
+    .task-card-attachment,
+    .task-comment-content,
+    .task-comment-quote,
+    .task-comment-reply-draft,
+    .task-description-editor,
+    .task-checklist-editor,
+    .task-create-advanced
+  ) {
+    background-color: var(--glass-tint-card);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-card);
+    backdrop-filter: var(--glass-blur-card);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-card);
+  }
+
+  :root[data-glass-effect] :is(
+    .task-description-editor,
+    .task-checklist-editor,
+    .task-create-advanced,
+    .task-comment-composer
+  ) {
+    border-radius: 14px;
+  }
+
+  :root[data-glass-effect] .task-description-editor {
+    overflow: hidden;
+  }
+
+  :root[data-glass-effect] .task-footer-actions > button {
+    border-radius: 9999px;
+  }
+
+  :root[data-glass-effect] .task-tags-compact [aria-label] > .flex > span {
+    border-radius: 9999px;
+    border-color: var(--glass-field-border);
+  }
+
+  :root[data-glass-effect] :is(
+    .task-list-card.theme-glow-card,
+    .kanban-card.theme-glow-card,
+    .settings-card,
+    .report-studio-controls,
+    .report-studio-canvas,
+    .report-summary-card,
+    .report-task-item,
+    .ai-composer-card,
+    .provider-connection,
+    .recycle-row,
+    .wiki-comment-item,
+    .vault-detail-card,
+    .optical-panel
+  ) {
+    border-radius: 14px;
+  }
+
+  :root[data-glass-effect] :is(
+    .task-list-card.theme-glow-card:hover,
+    .task-list-card.theme-glow-card:focus-within,
+    .kanban-card.theme-glow-card:hover,
+    .settings-card:hover,
+    .report-task-item:hover,
+    .wiki-search-item:hover,
+    .wiki-comment-item:hover,
+    .recycle-row:hover
+  ) {
+    background-color: var(--glass-tint-card-hover);
+  }
+
+  :root[data-glass-effect] .lan-chat-composer-box {
+    background-color: var(--glass-tint-card);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-card);
+    backdrop-filter: var(--glass-blur-card);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-card);
+  }
+
+  :root[data-glass-effect] .chat-quoted-bar {
+    background-color: var(--glass-tint-inner);
+    border-color: var(--glass-border);
+  }
+
+  /* All Form Inputs, Search Bars, Selects & Textareas (excluding inline document titles & card-embedded editors) */
+  :root[data-glass-effect] :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.bg-transparent):not(.border-0),
+    textarea:not(.bg-transparent):not(.border-0):not(.task-title-input):not(.task-description-input):not(.wiki-title-input):not(.wiki-inline-title),
+    select
+  ),
+  :root[data-glass-effect] :is(
+    .ui-field,
+    .filter-select-trigger,
+    .theme-date-picker-trigger,
+    .filter-select-search,
+    .task-comment-composer,
+    .recycle-toolbar label,
+    .recycle-toolbar-select .filter-select-trigger,
+    .header-command-trigger,
+    .quick-add-textarea
+  ) {
+    background-color: var(--glass-field-bg);
+    -webkit-backdrop-filter: var(--glass-blur-field);
+    backdrop-filter: var(--glass-blur-field);
+    border-color: var(--glass-field-border);
+    color: var(--text-main);
+    box-shadow:
+      inset 0 1px 0 var(--glass-field-rim-top),
+      inset 0 -0.5px 0 var(--glass-field-rim-bottom),
+      0 1px 3px rgba(0, 0, 0, 0.08);
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  :root[data-glass-effect] .header-command-trigger {
+    border-radius: 9999px;
+  }
+
+  :root[data-glass-effect] :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.bg-transparent):not(.border-0):hover:not(:disabled),
+    textarea:not(.bg-transparent):not(.border-0):not(.task-title-input):not(.task-description-input):not(.wiki-title-input):not(.wiki-inline-title):hover:not(:disabled),
+    select:hover:not(:disabled)
+  ),
+  :root[data-glass-effect] :is(
+    .ui-field:hover:not(:disabled),
+    .filter-select-trigger:hover:not(:disabled),
+    .theme-date-picker-trigger:hover:not(:disabled),
+    .header-command-trigger:hover,
+    .quick-add-textarea:hover:not(:disabled)
+  ) {
+    background-color: var(--glass-field-bg-hover);
+  }
+
+  :root[data-glass-effect] :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.bg-transparent):not(.border-0):focus,
+    textarea:not(.bg-transparent):not(.border-0):not(.task-title-input):not(.task-description-input):not(.wiki-title-input):not(.wiki-inline-title):focus,
+    select:focus
+  ),
+  :root[data-glass-effect] :is(
+    .ui-field:focus-within,
+    .task-comment-composer:focus-within,
+    .ai-composer-card:focus-within,
+    .lan-chat-composer-box:focus-within,
+    .quick-add-textarea:focus-visible
+  ) {
+    background-color: var(--glass-field-bg-active);
+    border-color: color-mix(in srgb, var(--accent) 68%, var(--glass-rim));
+    box-shadow:
+      inset 0 1px 0 var(--glass-field-rim-top),
+      0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+
+  :root[data-glass-effect] .optical-titlebar {
+    background-color: var(--glass-tint-chrome);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-chrome);
+    backdrop-filter: var(--glass-blur-chrome);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-chrome);
+  }
+
+  :root[data-glass-effect] .optical-panel {
+    border-radius: 20px;
+  }
+
+  :root[data-glass-effect] :is(
+    .optical-dropzone,
+    .optical-summary div,
+    .optical-progress-list,
+    .optical-camera-stage,
+    .optical-qr-stage:not(.is-active)
+  ) {
+    background-color: var(--glass-tint-column);
+    border-color: var(--glass-border);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+  }
+
+  :root[data-glass-effect] .optical-qr-stage.is-active {
+    background: #ffffff;
+    border-radius: 14px;
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-card);
+  }
+
+  :root[data-glass-effect] :is(.optical-primary, .optical-secondary, .optical-player-actions button) {
+    border-radius: 9999px;
+  }
+
+  :root[data-glass-effect] :is(
+    .lan-chat-header,
+    .ai-conversation-header
+  ) {
+    box-shadow: var(--glass-shadow-chrome);
+  }
+
+  /* Keep borderless nested inputs transparent inside wrapper boxes & inline headings */
+  :root[data-glass-effect] :is(
+    .task-title-input,
+    .task-description-input,
+    .task-description-editor textarea,
+    .task-checklist-editor input,
+    .ai-composer-card textarea,
+    .lan-chat-composer-box textarea,
+    .task-comment-composer textarea,
+    .recycle-toolbar label input,
+    .task-list-card input[type="text"],
+    .command-palette-dialog input
+  ) {
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  /* Primary Tinted Liquid Glass Buttons (explicit high-contrast white text + crisp disabled legibility) */
+  :root[data-glass-effect] :is(
+    .theme-btn-primary,
+    .report-studio-primary,
+    .ai-v2-btn.primary,
+    .optical-primary,
+    :where([role="dialog"], form) button[type="submit"]:not(.theme-btn-secondary):not(.settings-card)
+  ):not(:disabled) {
+    color: var(--accent-contrast, #ffffff);
+    background-color: color-mix(in srgb, var(--accent) 92%, transparent);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 56%);
+    -webkit-backdrop-filter: blur(12px) saturate(185%);
+    backdrop-filter: blur(12px) saturate(185%);
+    border-color: color-mix(in srgb, var(--accent) 60%, rgba(255, 255, 255, 0.45));
+    border-radius: 9999px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.44),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+      0 4px 14px -2px color-mix(in srgb, var(--accent) 42%, transparent);
+    transition: background-color 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+  }
+
+  :root[data-glass-effect] :is(
+    .theme-btn-primary,
+    .report-studio-primary,
+    .ai-v2-btn.primary,
+    .optical-primary,
+    :where([role="dialog"], form) button[type="submit"]:not(.theme-btn-secondary):not(.settings-card)
+  ):not(:disabled):hover {
+    filter: brightness(1.07);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.56),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+      0 6px 18px -2px color-mix(in srgb, var(--accent) 52%, transparent);
+  }
+
+  :root[data-glass-effect] :is(
+    .theme-btn-primary,
+    .report-studio-primary,
+    .ai-v2-btn.primary,
+    .optical-primary,
+    :where([role="dialog"], form) button[type="submit"]:not(.theme-btn-secondary):not(.settings-card)
+  ):disabled {
+    background-color: var(--glass-field-bg);
+    background-image: none;
+    border-color: var(--glass-field-border);
+    border-radius: 9999px;
+    color: var(--text-muted);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+    opacity: 0.78;
+  }
+
+  /* Clear macOS Glass Action & Toolbar Buttons */
+  :root[data-glass-effect] :is(
+    .theme-btn-secondary,
+    .ui-button,
+    .ui-icon-button,
+    .ui-cancel-button,
+    .ui-modal-close-btn,
+    .ai-v2-btn:not(.primary),
+    .optical-secondary,
+    .project-toolbar-layout,
+    .project-toolbar-icon,
+    .desktop-cal-btn,
+    .desktop-cal-preset-btn,
+    :where(
+      .settings-content,
+      .settings-footer,
+      .report-studio,
+      .vault-workspace,
+      .lan-chat-workspace,
+      .wiki-workspace,
+      .ai-v2,
+      .task-detail-panel,
+      .task-editor-footer,
+      .glass-panel,
+      [role="dialog"]
+    ) button:where(.border, .border-edge, .border-subtle):not(.ui-switch):not(.lg-switch):not([role="switch"]):not(.theme-checkbox-wrapper):not(.settings-card):not(.kanban-card):not(.task-list-card):not(.chat-bubble):not(.desktop-cal-agenda-item):not([type="submit"]):not(.theme-btn-primary)
+  ) {
+    color: var(--text-main);
+    background-color: var(--glass-field-bg);
+    -webkit-backdrop-filter: var(--glass-blur-field);
+    backdrop-filter: var(--glass-blur-field);
+    border-color: var(--glass-field-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-field-rim-top),
+      0 0 0 0.5px var(--glass-field-border),
+      0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  :root[data-glass-effect] :is(
+    .theme-btn-secondary,
+    .ui-button,
+    .ui-icon-button,
+    .ui-cancel-button,
+    .ui-modal-close-btn,
+    .ai-v2-btn:not(.primary),
+    .optical-secondary
+  ):disabled {
+    color: var(--text-muted);
+    opacity: 0.65;
+  }
+
+  :root[data-glass-effect] :is(
+    .theme-btn-secondary:hover:not(:disabled),
+    .ui-button:hover:not(:disabled),
+    .ui-icon-button:hover:not(:disabled),
+    .ui-cancel-button:hover:not(:disabled),
+    .ui-modal-close-btn:hover:not(:disabled),
+    .ai-v2-btn:not(.primary):hover:not(:disabled),
+    .optical-secondary:hover:not(:disabled),
+    .project-toolbar-layout:hover,
+    .project-toolbar-icon:hover,
+    .desktop-cal-btn:hover,
+    .desktop-cal-preset-btn:hover
+  ) {
+    background-color: var(--glass-field-bg-hover);
+  }
+
+  /* Segmented Control Tracks & Pills */
+  :root[data-glass-effect] :is(
+    .timeline-days-switch:not(.ui-glisse-segmented),
+    .calendar-mode-switch:not(.ui-glisse-segmented),
+    .desktop-cal-nav-group,
+    .project-layout-views,
+    .report-studio-tabs
+  ) {
+    background-color: var(--glass-field-bg);
+    -webkit-backdrop-filter: var(--glass-blur-field);
+    backdrop-filter: var(--glass-blur-field);
+    border-color: var(--glass-field-border);
+    border-radius: 9999px;
+    padding: 2px;
+    box-shadow:
+      inset 0 1px 0 var(--glass-field-rim-top),
+      0 0 0 0.5px var(--glass-field-border);
+  }
+
+  :root[data-glass-effect] :is(.report-studio-tab, .ai-v2-tab) {
+    border-radius: 9999px;
+  }
+
+  :root[data-glass-effect] :is(.report-studio-tab[data-active="true"], .project-layout-views button[data-selected="true"]) {
+    background-color: var(--glass-field-bg-hover);
+    color: var(--text-main);
+    border-radius: 9999px;
+    border-color: var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+
+  :root[data-glass-effect] .ai-v2-tab:not(.is-active) {
+    background-color: var(--glass-field-bg);
+    border-color: var(--glass-field-border);
+  }
+
+  :root[data-glass-effect] .ai-v2-tab.is-active {
+    background-color: color-mix(in srgb, var(--accent) 16%, var(--glass-field-bg-hover));
+    border-color: color-mix(in srgb, var(--accent) 44%, var(--glass-border));
+    color: var(--accent-text);
+    box-shadow: inset 0 1px 0 var(--glass-rim);
+  }
+
+  /* Checkboxes & Progress Tracks (preserving desktop-cal-checkbox test rgba while enhancing rim/blur) */
+  :root[data-glass-effect] .theme-checkbox-wrapper:not(.desktop-cal-checkbox) .theme-checkbox-box:not([data-checked="true"]) {
+    background-color: var(--glass-field-bg);
+    border-color: var(--glass-field-border);
+    box-shadow: inset 0 1px 0 var(--glass-field-rim-top);
+  }
+
+  :root[data-glass-effect] .theme-checkbox-box[data-checked="true"] {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 8px color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+
+  :root[data-glass-effect] :is(.task-progress-track, .file-operation-progress-bar) {
+    background-color: var(--glass-field-bg);
+    box-shadow: inset 0 0 0 0.5px var(--glass-field-border);
+  }
+
+  /* L2: Floating Panels, Drawers & Modals */
+  :root[data-glass-effect] :where(
+    :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-elevated, .bg-card, section)
+  ),
+  :root[data-glass-effect] :is(
+    .settings-dialog,
+    .task-detail-panel,
+    .project-files-panel,
+    .lan-chat-dialog,
+    .command-palette-dialog,
+    .recycle-dialog,
+    .desktop-cal-task-modal,
+    .desktop-cal-task-info-modal,
+    .vault-unlock-card,
+    .glass-panel
+  ) {
+    background-color: var(--glass-tint-panel);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    backdrop-filter: var(--glass-blur-panel);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  :root[data-glass-effect] :where(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-elevated, .bg-card, section):not(.quick-add-modal-card),
+  :root[data-glass-effect] :is(
+    .task-detail-panel,
+    .project-files-panel,
+    .lan-chat-dialog,
+    .recycle-dialog,
+    .desktop-cal-task-modal,
+    .desktop-cal-task-info-modal,
+    .vault-unlock-card,
+    .glass-panel
+  ) {
+    background-image: var(--glass-sheen);
+  }
+
+  :root[data-glass-effect] :is(.network-login-card, .app-lock-card) {
+    background-color: var(--glass-tint-panel);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    backdrop-filter: var(--glass-blur-panel);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  :root[data-glass-effect] :where(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-elevated, .bg-card, section),
+  :root[data-glass-effect] :is(
+    .settings-dialog,
+    .task-detail-panel,
+    .lan-chat-dialog,
+    .command-palette-dialog,
+    .recycle-dialog,
+    .desktop-cal-task-modal,
+    .desktop-cal-task-info-modal,
+    .quick-add-modal-card,
+    .vault-unlock-card,
+    .glass-panel
+  ) {
+    border-radius: 20px;
+  }
+
+  /* In-app QuickAdd modal stays strictly solid opaque so underlying task text never bleeds through */
+  :root[data-glass-effect] .quick-add-modal-card {
+    background-color: var(--bg-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--border-main);
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  /* Standalone shortcut QuickAdd popup keeps translucent frosted Liquid Glass styling */
+  :root[data-glass-effect] .quick-add-card:not(.quick-add-modal-card) {
+    background-color: var(--glass-tint-quickadd);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    backdrop-filter: var(--glass-blur-panel);
+    border-color: var(--glass-border);
+    border-radius: 20px;
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  :root[data-glass-effect] .quick-add-card .theme-glow-card {
+    background-color: var(--glass-tint-card);
+    background-image: var(--glass-sheen);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-card);
+  }
+
+  :root[data-glass-effect] .settings-shell.settings-dialog {
+    background-image: var(--glass-sheen);
+  }
+
+  /* L3: Menus, Popovers, Selectors, Date Pickers & Toasts */
+  :root[data-glass-effect] :is(
+    .app-context-menu,
+    .filter-select-menu,
+    .theme-date-picker-menu,
+    .project-layout-panel,
+    .project-more-menu,
+    .recycle-menu,
+    [role="menu"]:not(.app-context-menu),
+    .ui-popover-portal,
+    .app-toast,
+    .theme-quick-switcher-menu,
+    .desktop-cal-popover,
+    .desktop-cal-day-popover,
+    .calendar-event-popover,
+    .ai-prompts-timeline-card,
+    .wiki-outline-card,
+    .wiki-discussion-panel,
+    .notification-snooze-menu,
+    .glass-popover
+  ) {
+    background-color: var(--glass-tint-popover);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-popover);
+    backdrop-filter: var(--glass-blur-popover);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-popover);
+  }
+
+  /* L4: Standalone Floating Windows & Pills */
+  :root[data-glass-effect] :is(
+    .notification-card,
+    .tray-unread-card,
+    .ai-prompts-timeline-pill,
+    .wiki-outline-pill,
+    .wiki-discussion-trigger,
+    .ai-scroll-bottom-btn,
+    .glass-pill
+  ) {
+    background-color: var(--glass-tint-floating);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-floating);
+    backdrop-filter: var(--glass-blur-floating);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  :root[data-glass-effect] .notification-card {
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft),
+      var(--panel-shadow),
+      0 0 20px -2px var(--notification-shadow-glow, transparent);
+  }
+
+  :root[data-glass-effect] :is(.notification-inner-card, .notification-snooze-trigger) {
+    background-color: var(--glass-tint-inner);
+    -webkit-backdrop-filter: blur(14px) saturate(175%);
+    backdrop-filter: blur(14px) saturate(175%);
+    border-color: var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft), var(--soft-shadow);
+  }
+
+  /* Desktop Calendar Apple Widget Material (preserves custom hex tint without milky washout) */
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] {
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-floating);
+    backdrop-filter: var(--glass-blur-floating);
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      inset 0 0 0 1px var(--glass-rim-soft);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"][data-tone="custom"] {
+    background-image: none;
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-calendar-header {
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: none;
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+    border-bottom-color: var(--glass-border);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"][data-theme="light"] .desktop-calendar-header {
+    background-color: rgba(255, 255, 255, 0.32);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"][data-tone="custom"] .desktop-calendar-header {
+    background-color: rgba(0, 0, 0, 0.14);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"][data-tone="custom"][data-theme="light"] .desktop-calendar-header {
+    background-color: rgba(0, 0, 0, 0.05);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"][data-tone="custom"][data-theme="dark"] .desktop-cal-cell {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-weekdays {
+    background-color: color-mix(in srgb, var(--glass-tint-column) 72%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    border-bottom-color: var(--glass-border);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-weeknum {
+    background-color: color-mix(in srgb, var(--glass-tint-column) 55%, transparent);
+    border-right-color: var(--glass-border);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-cell {
+    border-color: color-mix(in srgb, var(--glass-border) 58%, transparent);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-cell:hover {
+    background-color: color-mix(in srgb, var(--glass-field-bg-hover) 40%, transparent);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-cell-today {
+    background-color: color-mix(in srgb, var(--accent) 18%, var(--glass-field-bg));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, var(--glass-rim));
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-today-pill {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.50),
+      0 2px 8px color-mix(in srgb, var(--accent) 46%, transparent);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-task-pill {
+    -webkit-backdrop-filter: blur(8px) saturate(145%);
+    backdrop-filter: blur(8px) saturate(145%);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-agenda-card {
+    background-color: var(--glass-tint-card);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-card);
+  }
+
+  :root[data-glass-effect] .desktop-calendar-window[data-glass-active="true"] .desktop-cal-agenda-today {
+    background-color: color-mix(in srgb, var(--accent) 14%, var(--glass-tint-card-hover));
+    border-color: color-mix(in srgb, var(--accent) 48%, var(--glass-rim));
+  }
+
+  :root[data-glass-effect] :is(.desktop-cal-mode-switch, .calendar-mode-switch):not(.ui-glisse-segmented) {
+    background-color: var(--glass-tint-inner);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+  }
+
+  :root[data-glass-effect] .ui-switch:not([data-state="checked"]):not([aria-checked="true"]) {
+    background-color: var(--lg-track, rgba(15, 23, 42, 0.28));
+    border-color: var(--lg-switch-off-ring, var(--glass-field-border));
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  :root[data-glass-effect] .ui-switch[data-state="checked"],
+  :root[data-glass-effect] .ui-switch[aria-checked="true"] {
+    background-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 70%, rgba(255, 255, 255, 0.35));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  }
+
+  :root[data-glass-effect] .ui-switch-thumb {
+    background-color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 0 0 0.75px var(--lg-slider-ring, rgba(15, 23, 42, 0.18)),
+      0 2px 6px rgba(0, 0, 0, 0.26);
+  }
+
+  /* Progressive SVG edge refraction for Chromium / WebView2; WebKit cleanly skips this block */
+  @supports (backdrop-filter: url(#lanmind-liquid-refract)) {
+    :root[data-glass-effect] :is(
+      .command-palette-dialog,
+      .settings-dialog,
+      .task-detail-panel,
+      .project-files-panel,
+      .lan-chat-dialog,
+      .recycle-dialog,
+      .desktop-cal-task-modal,
+      .desktop-cal-task-info-modal,
+      .notification-card,
+      .tray-unread-card,
+      .quick-add-card:not(.quick-add-modal-card),
+      .app-toast,
+      .desktop-cal-popover,
+      .desktop-cal-day-popover,
+      .calendar-event-popover,
+      .theme-quick-switcher-menu,
+      .ai-prompts-timeline-card,
+      .wiki-outline-card,
+      .wiki-discussion-panel,
+      .glass-panel,
+      .glass-popover
+    ) {
+      backdrop-filter: url(#lanmind-liquid-refract) var(--glass-blur-popover);
+    }
+
+    :root[data-glass-effect] :is(
+      .ai-prompts-timeline-pill,
+      .wiki-outline-pill,
+      .wiki-discussion-trigger,
+      .ai-scroll-bottom-btn,
+      .header-command-trigger,
+      .desktop-cal-nav-group,
+      .desktop-calendar-window[data-glass-active="true"],
+      .desktop-cal-mode-switch:not(.ui-glisse-segmented),
+      .calendar-mode-switch:not(.ui-glisse-segmented),
+      .timeline-days-switch:not(.ui-glisse-segmented),
+      .glass-pill
+    ) {
+      backdrop-filter: url(#lanmind-liquid-refract-subtle) var(--glass-blur-chrome);
+    }
+  }
+
+  /* Slight legibility bump under reduced-transparency without destroying explicit user toggle */
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-glass-effect],
+    :root[data-glass-effect][data-theme="dark"],
+    :root[data-glass-effect] [data-theme="dark"] {
+      --glass-opacity-chrome: 0.86;
+      --glass-opacity-sidebar: 0.88;
+      --glass-opacity-column: 0.76;
+      --glass-opacity-card: 0.84;
+      --glass-opacity-card-hover: 0.94;
+      --glass-opacity-panel: 0.92;
+      --glass-opacity-popover: 0.94;
+      --glass-opacity-floating: 0.88;
+      --glass-opacity-inner: 0.70;
+    }
+
+    :root[data-glass-effect][data-theme="light"],
+    :root[data-glass-effect] [data-theme="light"] {
+      --glass-opacity-chrome: 0.88;
+      --glass-opacity-sidebar: 0.90;
+      --glass-opacity-column: 0.78;
+      --glass-opacity-card: 0.86;
+      --glass-opacity-card-hover: 0.96;
+      --glass-opacity-panel: 0.93;
+      --glass-opacity-popover: 0.95;
+      --glass-opacity-floating: 0.90;
+      --glass-opacity-inner: 0.76;
+    }
+  }
+
+  @media (forced-colors: active), (prefers-contrast: more) {
+    :root[data-glass-effect] :is(
+      .app-root, .app-shell, .app-shell-topbar, .app-shell-topbar .app-header, .app-shell-canvas, .app-view-slot, .app-rail, .app-sidebar, .header-command-trigger,
+      .settings-shell, .settings-navigation, .settings-header, .settings-content-shell, .settings-content-scroll, .settings-footer, .settings-dialog, .settings-card,
+      .project-toolbar, .task-list-view, .task-list-toolbar, .task-list-card, .task-card-child, .task-card-attachment,
+      .kanban-view, .kanban-toolbar, .kanban-column, .kanban-card,
+      .timeline-view, .timeline-toolbar, .timeline-sticky-header, .timeline-sticky-corner, .timeline-task-cell, .timeline-row, .timeline-days-switch,
+      .calendar-view, .calendar-navigation, .calendar-undated, .calendar-weekdays-bar, .calendar-weekdays-corner, .calendar-month-shell, .calendar-month-weekdays, .calendar-day, .calendar-day-outside, .calendar-timegrid-scroll, .calendar-timegrid-axis, .calendar-event-popover, .calendar-mode-switch,
+      .report-studio, .report-studio-grid, .report-studio-hero, .report-studio-controls, .report-studio-canvas, .report-studio-template, .report-summary-card, .report-task-item, .report-studio-tabs,
+      .ai-v2, .ai-conversation-sidebar, .ai-conversation-header, .ai-prompts-timeline-card, .ai-prompts-timeline-pill, .ai-scroll-bottom-btn, .ai-v2-card, .ai-v2-connection, .ai-v2-tool, .ai-v2-artifact, .ai-business-card, .ai-composer-card, .ai-composer-banner,
+      .wiki-workspace, .wiki-article, .wiki-document-scroll, .wiki-empty-state, .wiki-empty-badge, .wiki-search-view, .wiki-search-header, .wiki-search-item, .wiki-topbar, .wiki-page-tree, .wiki-toolbar-slot, .wiki-status-bar, .wiki-outline-card, .wiki-outline-pill, .wiki-discussion-trigger, .wiki-discussion-panel, .wiki-comment-item,
+      .lan-chat-workspace, .lan-chat-layout, .lan-chat-stage, .lan-chat-thread-shell, .lan-chat-conversations, .lan-chat-sidebar, .lan-chat-header, .lan-chat-subheader, .lan-chat-input-bar, .lan-chat-composer-box, .chat-quoted-bar, .chat-bubble-other, .chat-media-card, .lan-chat-dialog,
+      .vault-workspace, .vault-status-view, .vault-folders, .vault-record-list, .vault-list-toolbar, .vault-record-detail, .vault-record-empty, .vault-detail-card, .vault-unlock-view, .vault-unlock-card, .vault-banner-footer,
+      .optical-shell, .optical-panel,
+      .network-shell, .network-header, .network-sidebar, .network-login, .network-login-card,
+      .app-lock-gate, .app-lock-topbar, .app-lock-card,
+      .task-detail-panel, .task-detail-header, .task-editor-toolbar, .task-editor-footer, .task-properties-panel, .task-description-editor, .task-checklist-editor, .task-create-advanced, .task-comment-content, .task-comment-quote, .task-comment-reply-draft, .task-comment-composer,
+      .project-files-panel, .project-files-header, .project-files-toolbar, .project-files-footer,
+      .command-palette-dialog, .recycle-dialog, .recycle-menu, .recycle-row, .recycle-meta, .task-recycle-view,
+      .app-context-menu, .filter-select-menu, .filter-select-trigger, .theme-date-picker-menu, .theme-date-picker-trigger, .project-layout-panel, .project-more-menu,
+      [role="menu"]:not(.app-context-menu), .ui-popover-portal, .app-toast, .theme-quick-switcher-menu,
+      .notification-card, .notification-inner-card, .notification-snooze-trigger, .notification-snooze-menu,
+      .desktop-calendar-window, .desktop-calendar-header, .desktop-cal-nav-group, .desktop-cal-btn, .desktop-cal-weekdays, .desktop-cal-weeknum, .desktop-cal-cell, .desktop-cal-agenda-card, .desktop-cal-popover, .desktop-cal-day-popover,
+      .desktop-cal-task-modal, .desktop-cal-task-info-modal, .desktop-cal-mode-switch,
+      .quick-add-host-shell, .quick-add-card, .tray-unread-card,
+      .theme-btn-primary, .theme-btn-secondary, .ui-button, .ui-icon-button, .ui-cancel-button, .ui-modal-close-btn, .ui-switch, .ui-switch-thumb,
+      .glass-panel, .glass-popover, .glass-pill,
+      :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-elevated, .bg-card, section)
+    ) {
+      background: revert-layer;
+      -webkit-backdrop-filter: revert-layer;
+      backdrop-filter: revert-layer;
+      border-color: revert-layer;
+      box-shadow: revert-layer;
+    }
+  }
+}

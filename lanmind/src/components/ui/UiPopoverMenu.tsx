@@ -180,7 +180,7 @@ export const UiPopoverPortal: React.FC<UiPopoverPortalProps> = ({
       data-theme={activeTheme}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className={`fixed z-[120] rounded-xl border border-edge bg-elevated p-1.5 text-main shadow-popover ${menuPos.origin} ${className}`}
+      className={`ui-popover-portal fixed z-[120] rounded-xl border border-edge bg-elevated p-1.5 text-main shadow-popover ${menuPos.origin} ${className}`}
       style={{
         top: menuPos.top,
         left: menuPos.left,

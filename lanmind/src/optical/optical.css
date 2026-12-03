@@ -274,12 +274,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff; /* Must remain clean white for QR reading contrast */
+  background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   padding: 16px;
   box-sizing: border-box;
+  transition: background-color 180ms ease;
+}
+
+.optical-qr-stage.is-active {
+  background: #ffffff; /* Clean high-contrast white quiet zone for active QR transmission */
 }
 
 .optical-qr-canvas {
@@ -297,7 +302,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  color: #94a3b8;
+  color: var(--text-muted, #94a3b8);
   font-size: var(--font-size-body);
 }
 

@@ -227,6 +227,17 @@ body.notification-host, body.notification-host #root,
 body.quick-add-host, body.quick-add-host #root,
 body.tray-unread-host, body.tray-unread-host #root { background: transparent; }
 
+.quick-add-host-shell {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.quick-add-host-shell::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Document layout belongs to the document renderer, not to application colours. */
 .docx-render-wrapper .docx-wrapper { background: transparent !important; padding: 0 !important; }
 

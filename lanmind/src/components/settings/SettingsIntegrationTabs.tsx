@@ -25,6 +25,7 @@ import { localizeMessage } from '../../i18n/messages';
 import type { McpStatus, WebStatus } from '../../services/api';
 import { generateAccessPassword } from '../../utils/accessPassword';
 import { ThemeSelect } from '../ThemeSelect';
+import { UiSwitch } from '../ui/UiSwitch';
 import { McpHelpTooltip } from './McpHelpTooltip';
 import { McpServerToolsList } from './McpServerToolsList';
 
@@ -104,25 +105,19 @@ export const SettingsWebTab: React.FC<SettingsWebTabProps> = ({
       {tr('settings:settingsModal.passwordAndSessionProtectedUseOnA')}
     </div>
 
-    <div className="mcp-panel flex items-center justify-between gap-3 rounded-xl p-3">
+    <div className="settings-card mcp-panel flex items-center justify-between gap-3 rounded-xl p-3.5">
       <div className="min-w-0">
         <div className="text-xs font-bold text-main">{tr('settings:settingsModal.enableWebAccess')}</div>
         <div className="mt-0.5 text-meta text-sub">{tr('settings:settingsModal.startsWithLanmindAndStopsWhenThe')}</div>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={webEnabled}
-        aria-label={tr('settings:settingsModal.enableWebAccess')}
-        onClick={() => {
+      <UiSwitch
+        checked={webEnabled}
+        label={tr('settings:settingsModal.enableWebAccess')}
+        onChange={() => {
           onMarkChanged();
           onSetWebEnabled((value) => !value);
         }}
-        className="ui-switch"
-        data-state={webEnabled ? 'checked' : 'unchecked'}
-      >
-        <span className="ui-switch-thumb" />
-      </button>
+      />
     </div>
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -352,21 +347,16 @@ export const SettingsMcpServerTab: React.FC<SettingsMcpServerTabProps> = ({
       {tr('settings:settingsModal.usesHttpAndABearerTokenEnable')}
     </div>
 
-    <div className="mcp-panel flex items-center justify-between gap-3 rounded-xl p-3">
+    <div className="settings-card mcp-panel flex items-center justify-between gap-3 rounded-xl p-3.5">
       <div className="min-w-0">
         <div className="text-xs font-bold text-main">{tr('settings:settingsModal.enableMcpServer')}</div>
         <div className="mt-0.5 text-meta text-sub">{tr('settings:settingsModal.startsWithLanmindAndStopsWhenThe2')}</div>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={mcpEnabled}
-        onClick={() => onToggleMcp(!mcpEnabled)}
-        className="ui-switch"
-        data-state={mcpEnabled ? 'checked' : 'unchecked'}
-      >
-        <span className="ui-switch-thumb" />
-      </button>
+      <UiSwitch
+        checked={mcpEnabled}
+        label={tr('settings:settingsModal.enableMcpServer')}
+        onChange={() => onToggleMcp(!mcpEnabled)}
+      />
     </div>
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(110px,130px)_minmax(0,1fr)]">

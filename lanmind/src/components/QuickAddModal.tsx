@@ -28,6 +28,7 @@ import {
 } from '../utils/recurrence';
 import { heuristicParseTask } from '../utils/quickParseHeuristic';
 import { useFeatures } from '../modules/state';
+import { UiGlass } from './ui/UiGlass';
 import {
   Sparkles,
   X,
@@ -142,7 +143,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     const appWindow = getCurrentWindow();
     let lastHeight = 0;
     const resizeToContent = () => {
-      const height = Math.min(560, Math.max(220, Math.ceil(content.getBoundingClientRect().height)));
+      const measured = Math.max(content.scrollHeight, Math.ceil(content.getBoundingClientRect().height));
+      const height = Math.min(580, Math.max(236, measured + 2));
       if (height === lastHeight) return;
       lastHeight = height;
 
@@ -353,33 +355,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     }
   };
 
-  return (
-    <div
-      className={`select-none ${
-        standalone
-          ? 'fixed inset-0 overflow-y-auto rounded-2xl bg-surface'
-          : 'fixed inset-0 z-50 flex items-start justify-center bg-canvas/75 p-4 pt-16 sm:pt-24 backdrop-blur-md'
-      }`}
-    >
-      <div
-        ref={contentRef}
-        className={`w-full space-y-4 p-5 ${
-          standalone ? '' : 'max-w-xl animate-in fade-in zoom-in-95 duration-150 rounded-2xl border shadow-popover'
-        }`}
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-main)',
-          color: 'var(--text-main)',
-          boxShadow: standalone
-            ? 'none'
-            : '0 24px 60px rgba(0,0,0,0.5), 0 0 0 1px var(--border-subtle)',
-        }}
-      >
-        {/* Header Bar */}
+  const quickAddContent = (
+    <>
+      {/* Header Bar */}
         <div
           onPointerDown={handleDragPointerDown}
-          className="flex cursor-move items-center justify-between border-b pb-3 select-none"
-          style={{ borderColor: 'var(--border-main)' }}
+          className="flex cursor-move items-center justify-between border-b border-edge pb-3 select-none"
         >
           <div className="flex items-center space-x-2.5 pointer-events-none">
             <div
@@ -412,7 +393,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
           <div className="flex items-center gap-2">
             {!standalone && (
-              <kbd className="hidden sm:inline text-[9px] font-mono bg-card/80 text-sub px-1.5 py-0.5 rounded border border-subtle/60">
+              <kbd className="hidden sm:inline text-[9px] font-mono bg-hover/70 text-sub px-1.5 py-0.5 rounded-md border border-edge">
                 Esc
               </kbd>
             )}
@@ -420,9 +401,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               type="button"
               data-no-drag
               onClick={onClose}
-              className="p-1 rounded-lg transition-colors hover:bg-hover"
-              style={{ color: 'var(--text-sub)' }}
+              className="ui-modal-close-btn"
               title={tr("common:quickAddModal.closeWindow")}
+              aria-label={tr("common:quickAddModal.closeWindow")}
             >
               <X className="w-4 h-4" />
             </button>
@@ -478,7 +459,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => setInputText(s.text)}
-                    className="text-[11px] bg-card/80 hover:bg-hover text-sub hover:text-main px-2.5 py-1 rounded-lg border border-subtle/60 hover:border-subtle transition-all active:scale-95 text-left"
+                    className="theme-btn-secondary text-[11px] px-3 py-1 rounded-full transition-all active:scale-95 text-left"
                   >
                     {s.label}
                   </button>
@@ -573,19 +554,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
           )}
 
           {/* Action Buttons Footer */}
-          <div
-            className="flex items-center justify-between pt-2.5 border-t"
-            style={{ borderColor: 'var(--border-main)' }}
-          >
-            <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-sub)' }}>
-              <kbd
-                className="font-mono text-[10px] px-1.5 py-0.5 rounded border"
-                style={{
-                  backgroundColor: 'var(--bg-hover)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-main)',
-                }}
-              >
+          <div className="flex items-center justify-between border-t border-edge pt-3">
+            <div className="flex items-center gap-1.5 text-[11px] text-sub">
+              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-md border border-edge bg-hover/70 text-main">
                 Enter ↵
               </kbd>
               <span>{tr("common:quickAddModal.createNow")}</span>
@@ -595,13 +566,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="ui-cancel-button px-3.5 py-1.5 text-xs rounded-lg font-medium"
+                className="ui-cancel-button px-3.5 py-1.5 text-xs rounded-full font-medium"
               >
                 {tr("common:quickAddModal.cancel")}</button>
               <button
                 type="submit"
                 disabled={!inputText.trim()}
-                className="theme-btn-primary px-4 py-1.5 text-xs font-bold"
+                className="theme-btn-primary rounded-full px-4 py-1.5 text-xs font-bold"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>{tr("common:quickAddModal.createTask")}</span>
@@ -609,7 +580,37 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </div>
           </div>
         </form>
-      </div>
+      </>
+    );
+
+  const cardClassName = `quick-add-card w-full space-y-4 p-5 bg-surface text-main ${
+    standalone ? '' : 'quick-add-modal-card max-w-xl animate-in fade-in zoom-in-95 duration-150 rounded-2xl border border-edge shadow-popover'
+  }`;
+
+  return (
+    <div
+      className={`select-none ${
+        standalone
+          ? 'quick-add-host-shell fixed inset-0 overflow-x-hidden overflow-y-auto rounded-2xl bg-surface'
+          : 'bg-overlay fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24'
+      }`}
+      onClick={!standalone ? (e) => e.stopPropagation() : undefined}
+    >
+      {standalone ? (
+        <UiGlass variant="regular" ref={contentRef} className={cardClassName}>
+          {quickAddContent}
+        </UiGlass>
+      ) : (
+        <div
+          ref={contentRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('common:quickAddModal.quickAddTask')}
+          className={cardClassName}
+        >
+          {quickAddContent}
+        </div>
+      )}
     </div>
   );
 };

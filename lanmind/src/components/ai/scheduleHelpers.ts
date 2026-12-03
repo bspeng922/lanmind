@@ -128,3 +128,35 @@ export function localDate(isoString: string): string {
   const mins = String(d.getMinutes()).padStart(2, "0");
   return `${year}-${month}-${day}T${hours}:${mins}`;
 }
+
+export function splitScheduleDateTime(isoString: string): {
+  date: string;
+  hour: string;
+  minute: string;
+} {
+  const d = isoString ? new Date(isoString) : new Date();
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  return {
+    date: `${safe.getFullYear()}-${String(safe.getMonth() + 1).padStart(2, "0")}-${String(safe.getDate()).padStart(2, "0")}`,
+    hour: String(safe.getHours()).padStart(2, "0"),
+    minute: String(safe.getMinutes()).padStart(2, "0"),
+  };
+}
+
+export function mergeScheduleDateTime(
+  currentIso: string,
+  patch: { date?: string; hour?: string; minute?: string }
+): string | null {
+  const base = splitScheduleDateTime(currentIso);
+  const nextDate = patch.date ?? base.date;
+  const nextHour = patch.hour ?? base.hour;
+  const nextMinute = patch.minute ?? base.minute;
+  if (!nextDate) return null;
+  const [y, m, d] = nextDate.split("-").map(Number);
+  const hh = Number(nextHour);
+  const mm = Number(nextMinute);
+  if (![y, m, d, hh, mm].every(Number.isFinite)) return null;
+  const dt = new Date(y, m - 1, d, hh, mm, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt.toISOString();
+}

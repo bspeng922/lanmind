@@ -83,14 +83,14 @@ export default function VaultApp({ client = vaultClient, ...props }: VaultProps)
 
   if (error) {
     return (
-      <div className="flex h-full items-center justify-center bg-canvas p-8 text-sub" role="alert">
+      <div className="vault-status-view flex h-full items-center justify-center bg-canvas p-8 text-sub" role="alert">
         {error}
       </div>
     );
   }
   if (!ready) {
     return (
-      <div className="flex h-full items-center justify-center bg-canvas p-8 text-sub" role="status">
+      <div className="vault-status-view flex h-full items-center justify-center bg-canvas p-8 text-sub" role="status">
         {tr('vault:loading')}
       </div>
     );
@@ -693,7 +693,7 @@ function Unlocked({
               </div>
 
               <div className="space-y-5 pt-4 sm:pt-6 w-full max-w-4xl xl:max-w-5xl 2xl:max-w-6xl">
-                <div className="space-y-4 rounded-2xl border border-edge bg-surface/50 p-5 shadow-soft">
+                <div className="vault-detail-card space-y-4 rounded-2xl border border-edge bg-surface/50 p-5 shadow-soft">
                   <h3 className="text-xs font-bold text-sub uppercase tracking-wider">{tr('vault:credentials')}</h3>
                   {entry.kind === 'login' ? (
                     <>
@@ -711,7 +711,7 @@ function Unlocked({
                   )}
                 </div>
 
-                <div className="space-y-2 rounded-2xl border border-edge bg-surface/50 p-5 shadow-soft">
+                <div className="vault-detail-card space-y-2 rounded-2xl border border-edge bg-surface/50 p-5 shadow-soft">
                   <h3 className="text-xs font-bold text-sub uppercase tracking-wider">{tr('vault:notes')}</h3>
                   <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-main font-mono">
                     {entry.notes || '—'}
@@ -744,7 +744,7 @@ function Unlocked({
       </div>
 
       {(error || notice) && (
-        <div className="border-t border-edge px-4 py-2.5 bg-canvas/80">
+        <div className="vault-banner-footer border-t border-edge px-4 py-2.5 bg-canvas/80">
           <ErrorLine error={error} />
           {notice && <p role="status" className="text-xs text-accent font-semibold">{notice}</p>}
         </div>

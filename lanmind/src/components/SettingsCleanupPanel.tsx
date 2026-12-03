@@ -265,16 +265,16 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
   return (
     <div className="space-y-6 w-full pb-10 animate-in fade-in duration-200">
       {/* Overview Header Card */}
-      <div className="relative overflow-hidden rounded-2xl border border-edge/80 bg-gradient-to-br from-surface to-canvas p-5 shadow-sm">
+      <div className="settings-card relative overflow-hidden rounded-2xl border border-edge bg-card p-5 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-danger/10 text-danger flex items-center justify-center border border-danger/20 shadow-inner">
+            <div className="w-10 h-10 rounded-xl bg-danger/12 text-danger flex items-center justify-center border border-danger/25 shadow-inner">
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-semibold text-main tracking-tight flex items-center gap-2">
                 {tr('settings:cleanup.title')}
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-danger/10 text-danger border border-danger/25">
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-danger/12 text-danger border border-danger/25">
                   {tr('settings:cleanup.dangerBadge')}
                 </span>
               </h2>
@@ -285,13 +285,13 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
           </div>
 
           {/* Scope Selector */}
-          <div className="flex items-center bg-canvas/80 border border-edge/80 p-1 rounded-xl text-xs font-medium self-stretch sm:self-auto">
+          <div className="flex items-center bg-hover/70 border border-edge p-1 rounded-full text-xs font-medium self-stretch sm:self-auto">
             <button
               type="button"
               onClick={() => setScope('current')}
-              className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-all ${
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full transition-all ${
                 scope === 'current'
-                  ? 'bg-feature text-white shadow-sm font-semibold'
+                  ? 'bg-accent text-on-accent shadow-soft font-semibold'
                   : 'text-sub hover:text-main'
               }`}
             >
@@ -300,9 +300,9 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
             <button
               type="button"
               onClick={() => setScope('all')}
-              className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-all ${
+              className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full transition-all ${
                 scope === 'all'
-                  ? 'bg-danger text-white shadow-sm font-semibold'
+                  ? 'bg-danger-solid text-on-solid shadow-soft font-semibold'
                   : 'text-sub hover:text-main'
               }`}
             >
@@ -382,7 +382,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
               type="button"
               onClick={handleSelectAll}
               disabled={isAllSelected}
-              className="text-xs px-2.5 py-1 rounded-lg border border-edge/80 bg-surface hover:bg-canvas text-sub hover:text-main disabled:opacity-40 transition-colors"
+              className="ui-cancel-button text-xs px-3 py-1 rounded-full disabled:opacity-45"
             >
               {tr('settings:cleanup.selectAll')}
             </button>
@@ -390,7 +390,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
               type="button"
               onClick={handleDeselectAll}
               disabled={selectedCount === 0}
-              className="text-xs px-2.5 py-1 rounded-lg border border-edge/80 bg-surface hover:bg-canvas text-sub hover:text-main disabled:opacity-40 transition-colors"
+              className="ui-cancel-button text-xs px-3 py-1 rounded-full disabled:opacity-45"
             >
               {tr('settings:cleanup.deselectAll')}
             </button>
@@ -417,10 +417,10 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                     handleToggleCategory(item.id);
                   }
                 }}
-                className={`group relative flex flex-col justify-between p-4 rounded-xl border text-left cursor-pointer transition-all ${
+                className={`settings-card group relative flex flex-col justify-between p-4 rounded-xl border text-left cursor-pointer transition-all ${
                   isChecked
-                    ? 'border-feature/60 bg-feature/5 shadow-sm ring-1 ring-feature/30'
-                    : 'border-edge/70 bg-surface hover:border-edge hover:bg-canvas/50'
+                    ? 'border-accent/65 bg-card/85 shadow-sm ring-1 ring-accent/35'
+                    : 'border-edge bg-card/60 hover:border-subtle hover:bg-hover/50'
                 }`}
               >
                 <div>
@@ -429,8 +429,8 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                           isChecked
-                            ? 'bg-feature text-white'
-                            : 'bg-canvas text-sub group-hover:text-main'
+                            ? 'bg-accent text-on-accent shadow-soft'
+                            : 'bg-hover text-sub group-hover:text-main'
                         }`}
                       >
                         <IconComponent className="w-4 h-4" />
@@ -443,8 +443,8 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                     <div
                       className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
                         isChecked
-                          ? 'border-feature bg-feature text-white'
-                          : 'border-edge/80 bg-canvas'
+                          ? 'border-accent bg-accent text-on-accent'
+                          : 'border-edge-strong bg-hover/70'
                       }`}
                     >
                       {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -456,8 +456,8 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                   </p>
                 </div>
 
-                <div className="mt-3.5 flex items-center justify-between pt-2.5 border-t border-edge/40">
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-canvas border border-edge/60 text-sub">
+                <div className="mt-3.5 flex items-center justify-between pt-2.5 border-t border-edge/60">
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-hover/70 border border-edge text-sub">
                     {item.tag}
                   </span>
                   <span className="text-[11px] text-sub">
@@ -471,7 +471,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       </div>
 
       {/* Danger Zone Execution Card */}
-      <div className="rounded-2xl border border-danger/30 bg-danger/5 p-5 sm:p-6 w-full">
+      <div className="settings-card rounded-2xl border border-danger/35 bg-danger/10 p-5 sm:p-6 w-full">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-danger/15 text-danger flex items-center justify-center shrink-0 border border-danger/25">
@@ -491,7 +491,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
             type="button"
             onClick={handleOpenConfirm}
             disabled={selectedCount === 0}
-            className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-danger hover:bg-danger/90 text-white font-semibold text-xs shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:shadow-md"
+            className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-danger-solid hover:brightness-110 text-on-solid font-semibold text-xs shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:shadow-md"
           >
             <Trash2 className="w-4 h-4" />
             <span>{tr('settings:cleanup.executeButton', { count: selectedCount })}</span>
@@ -503,14 +503,14 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       {isConfirmModalOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-          <div className="relative w-full max-w-md max-h-[90vh] my-auto overflow-y-auto rounded-2xl border border-edge bg-surface shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">
+          <div className="settings-dialog glass-panel relative w-full max-w-md max-h-[90vh] my-auto overflow-y-auto rounded-2xl border border-edge bg-surface shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3 text-danger">
-                <div className="w-10 h-10 rounded-xl bg-danger/10 border border-danger/20 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-danger/12 border border-danger/25 flex items-center justify-center">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
@@ -526,14 +526,14 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                 type="button"
                 onClick={() => setIsConfirmModalOpen(false)}
                 disabled={isCleaning}
-                className="text-sub hover:text-main p-1 rounded-lg hover:bg-canvas/60"
+                className="ui-modal-close-btn"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Selected items summary */}
-            <div className="space-y-2 rounded-xl bg-canvas/80 border border-edge p-3.5 text-xs">
+            <div className="settings-card space-y-2 rounded-xl bg-card/60 border border-edge p-3.5 text-xs">
               <div className="flex items-center justify-between text-sub border-b border-edge/60 pb-2">
                 <span>{tr('settings:cleanup.scopeLabel')}</span>
                 <span className="font-semibold text-main">
@@ -584,7 +584,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                 type="button"
                 onClick={() => setIsConfirmModalOpen(false)}
                 disabled={isCleaning}
-                className="px-4 py-2 rounded-xl border border-edge bg-surface hover:bg-canvas text-sub hover:text-main text-xs font-medium transition-colors"
+                className="ui-cancel-button px-4 py-2 rounded-full text-xs font-medium"
               >
                 {tr('settings:cleanup.cancel')}
               </button>

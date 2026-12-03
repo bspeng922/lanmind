@@ -9,7 +9,6 @@ import { tr, useLocale } from "../i18n";
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { save as saveNative } from '@tauri-apps/plugin-dialog';
 import {
   Camera,
   CheckCircle2,
@@ -480,6 +479,7 @@ function ReceiverPanel({ active }: { active: boolean }) {
       if (!session) return;
       const suggestedName = session.getFileName() || progress.fileName || 'received-file';
       if (opticalApi.available()) {
+        const { save: saveNative } = await import('@tauri-apps/plugin-dialog');
         const target = await saveNative({ defaultPath: suggestedName });
         if (!target) return;
         const outputId = await opticalApi.beginOutput(target);

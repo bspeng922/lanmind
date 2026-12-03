@@ -299,7 +299,7 @@ export function TimeGrid({
   return (
     <div
       ref={scrollRef}
-      className="relative flex flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden bg-canvas select-none"
+      className="calendar-timegrid-scroll relative flex flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden bg-canvas select-none"
       style={{ scrollbarGutter: 'stable' }}
     >
       <div
@@ -320,7 +320,7 @@ export function TimeGrid({
         </div>
 
         {/* Left Sticky Time Axis */}
-        <div className="sticky left-0 z-20 h-full w-14 shrink-0 bg-surface/90 border-r border-edge select-none" aria-hidden>
+        <div className="calendar-timegrid-axis sticky left-0 z-20 h-full w-14 shrink-0 bg-surface/90 border-r border-edge select-none" aria-hidden>
           {HOURS.map((h) => (
             <span
               key={h}

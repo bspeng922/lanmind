@@ -38,13 +38,7 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm" style={{ backgroundColor: 'var(--overlay)' }}>
       <div
-        className="rounded-2xl border max-w-xl w-full p-6 space-y-4 shadow-popover overflow-y-auto max-h-[85vh]"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-main)',
-          color: 'var(--text-main)',
-          boxShadow: 'var(--card-shadow)',
-        }}
+        className="glass-panel rounded-2xl border border-edge bg-surface text-main max-w-xl w-full p-6 space-y-4 shadow-popover overflow-y-auto max-h-[85vh]"
       >
         <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border-main)' }}>
           <div className="flex items-center space-x-2">

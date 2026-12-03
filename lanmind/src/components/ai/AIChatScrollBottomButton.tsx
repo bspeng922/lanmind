@@ -26,7 +26,7 @@ export const AIChatScrollBottomButton: React.FC<AIChatScrollBottomButtonProps> =
       aria-label={tr('ai:v2.scrollToBottom')}
       title={tr('ai:v2.scrollToBottom')}
       onClick={onClick}
-      className={`absolute -top-4 left-1/2 -translate-x-1/2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-edge/80 bg-surface/95 text-sub shadow-md backdrop-blur-md transition-all duration-200 hover:bg-hover hover:text-main hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-accent ${
+      className={`ai-scroll-bottom-btn absolute -top-4 left-1/2 -translate-x-1/2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-edge/80 bg-surface/95 text-sub shadow-md backdrop-blur-md transition-all duration-200 hover:bg-hover hover:text-main hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-accent ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-2 pointer-events-none'

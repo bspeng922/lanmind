@@ -327,8 +327,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
           )}
 
           <div
-            className="flex flex-1 min-h-0 flex-col rounded-2xl border border-subtle bg-surface shadow-xs transition-colors focus-within:border-accent/60 overflow-hidden"
-            style={{ backgroundColor: 'var(--bg-input)' }}
+            className="lan-chat-composer-box flex flex-1 min-h-0 flex-col rounded-2xl border border-subtle bg-input shadow-soft transition-colors focus-within:border-accent/70 overflow-hidden"
           >
             {pastedImages.length > 0 && (
               <div role="group" aria-label={tr('chat:screenshot.pastedImages')} className="flex gap-2 overflow-x-auto p-2.5 pb-0">
@@ -555,7 +554,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                   type="button"
                   onClick={() => void submitSend()}
                   disabled={(!inputText.trim() && pastedImages.length === 0) || isReadOnly || isSendingMessage || Boolean(pasteProgress || attachmentProgress)}
-                  className="theme-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-xs disabled:opacity-40 transition-all"
+                  className="theme-btn-primary px-4 py-1.5 rounded-full text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-soft disabled:opacity-40 transition-all"
                 >
                   {isSendingMessage ? <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                   <span>{tr('chat:lanChatModal.send')}</span>

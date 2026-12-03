@@ -144,10 +144,19 @@ export const AIConversationList: React.FC<AIConversationListProps> = ({
     return (
       <div
         key={conversation.id}
-        className={`group relative flex items-center gap-1 rounded-lg px-1 transition-colors ${
-          isActive ? 'bg-hover' : 'hover:bg-hover/60'
+        data-active={isActive}
+        className={`ai-conversation-row group relative flex items-center gap-1 rounded-xl border px-1.5 transition-all ${
+          isActive
+            ? 'border-accent/40 bg-accent/15 shadow-2xs ring-1 ring-accent/15'
+            : 'border-transparent hover:bg-hover/65'
         }`}
       >
+        <span
+          aria-hidden="true"
+          className={`h-5 w-[3px] shrink-0 rounded-full transition-colors ${
+            isActive ? 'bg-accent' : 'bg-transparent'
+          }`}
+        />
         {isRenaming ? (
           <div className="flex min-w-0 flex-1 items-center gap-1 px-1.5 py-1.5">
             <input
@@ -312,7 +321,7 @@ export const AIConversationList: React.FC<AIConversationListProps> = ({
 
       {/* 搜索栏 */}
       <div className="border-b border-edge p-2 shrink-0">
-        <div className="flex items-center gap-1.5 rounded-lg border border-edge bg-input px-2 focus-within:border-accent">
+        <div className="flex items-center gap-1.5 rounded-xl border border-edge bg-input px-2.5 focus-within:border-accent">
           <Search className="h-3.5 w-3.5 shrink-0 text-quiet" />
           <input
             ref={searchRef}

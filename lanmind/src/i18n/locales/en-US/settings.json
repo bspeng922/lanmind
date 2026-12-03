@@ -284,6 +284,8 @@
   "settingsModal.chooseAThemeChangesApplyImmediatelyAnd": "Choose a theme. Changes apply immediately and are saved on this device.",
   "settingsModal.followSystem": "Follow system",
   "settingsModal.useTitaniumLightInLightModeAnd": "Use Titanium Light in light mode and Navy Slate in dark mode",
+  "settingsModal.glassEffect": "Liquid glass",
+  "settingsModal.glassEffectDescription": "Apply a translucent Liquid Glass finish to panels, overlays, notifications, and the desktop calendar.",
   "settingsModal.globalKeyboardShortcuts": "Customize keyboard shortcuts",
   "settingsModal.selectAShortcutButtonAndPressA": "Select a shortcut button and press a key combination. Try ",
   "settingsModal.ctrlAltKey": "Ctrl + Alt + key",

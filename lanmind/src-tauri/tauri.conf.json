@@ -31,7 +31,7 @@
         "title": "快捷创建任务",
         "url": "quick-add.html",
         "width": 700,
-        "height": 230,
+        "height": 244,
         "resizable": true,
         "maximizable": false,
         "minimizable": false,

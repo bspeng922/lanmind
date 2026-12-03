@@ -41,6 +41,7 @@ import {
   type Schedule,
 } from "./aiClient";
 import { GroupedModelSelect } from "./GroupedModelSelect";
+import { ThemeDatePicker } from "../ThemeDatePicker";
 import { ThemeSelect, ThemeSelectOption } from "../ThemeSelect";
 import { EnabledSwitch } from "./EnabledSwitch";
 import { ScheduleHistoryModal } from "./ScheduleHistoryModal";
@@ -52,8 +53,19 @@ import {
   defaultScript,
   parseSchedulePrompt,
   buildSchedulePrompt,
-  localDate,
+  splitScheduleDateTime,
+  mergeScheduleDateTime,
 } from "./scheduleHelpers";
+
+const SCHEDULE_HOUR_OPTIONS: ThemeSelectOption[] = Array.from({ length: 24 }, (_, idx) => {
+  const hh = String(idx).padStart(2, "0");
+  return { value: hh, label: hh };
+});
+
+const SCHEDULE_MINUTE_OPTIONS: ThemeSelectOption[] = Array.from({ length: 60 }, (_, idx) => {
+  const mm = String(idx).padStart(2, "0");
+  return { value: mm, label: mm };
+});
 
 export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
   catalog,
@@ -332,12 +344,12 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="relative flex max-h-[90vh] w-[740px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="settings-dialog glass-panel relative flex max-h-[90vh] w-[740px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover shadow-2xl animate-in zoom-in-95 duration-150">
             {/* 弹窗头部 */}
-            <div className="flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/30">
+            <div className="flex items-center justify-between border-b border-edge/70 px-6 py-4">
               <span id={modalTitleId} className="text-sm font-bold text-main">
                 {editingSchedule.id ? tr("ai:schedules.editTitle") : tr("ai:schedules.createTitle")}
               </span>
@@ -345,7 +357,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                 type="button"
                 onClick={() => setEditingSchedule(null)}
                 disabled={busy}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-sub hover:bg-hover hover:text-main transition-colors"
+                className="ui-modal-close-btn flex h-7 w-7 items-center justify-center rounded-full text-sub hover:bg-hover hover:text-main transition-colors"
                 title={tr("ai:schedules.close")}
               >
                 <X className="w-4 h-4" />
@@ -386,43 +398,43 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
             </div>
             <div>
               <label className="font-semibold text-sub block mb-1.5">{tr("ai:schedules.actionTypeLabel")}</label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5 rounded-full border border-edge/80 bg-canvas/50 p-1">
                 <button
                   type="button"
                   onClick={() => setActionType("prompt")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "prompt"
-                      ? "border-accent bg-accent/15 text-accent shadow-soft"
-                      : "border-edge bg-canvas text-sub hover:bg-hover hover:text-main"
+                      ? "border-subtle bg-surface text-main shadow-soft"
+                      : "border-transparent text-sub hover:text-main hover:bg-hover/60"
                   }`}
                 >
-                  <Bot className="w-4 h-4" />
+                  <Bot className="w-3.5 h-3.5 text-accent" />
                   <span>{tr("ai:schedules.actionPrompt")}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActionType("webhook")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "webhook"
-                      ? "border-accent bg-accent/15 text-accent shadow-soft"
-                      : "border-edge bg-canvas text-sub hover:bg-hover hover:text-main"
+                      ? "border-subtle bg-surface text-main shadow-soft"
+                      : "border-transparent text-sub hover:text-main hover:bg-hover/60"
                   }`}
                 >
-                  <Globe className="w-4 h-4" />
+                  <Globe className="w-3.5 h-3.5 text-info" />
                   <span>{tr("ai:schedules.actionWebhook")}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActionType("script")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "script"
-                      ? "border-accent bg-accent/15 text-accent shadow-soft"
-                      : "border-edge bg-canvas text-sub hover:bg-hover hover:text-main"
+                      ? "border-subtle bg-surface text-main shadow-soft"
+                      : "border-transparent text-sub hover:text-main hover:bg-hover/60"
                   }`}
                 >
-                  <Terminal className="w-4 h-4" />
+                  <Terminal className="w-3.5 h-3.5 text-warning" />
                   <span>{tr("ai:schedules.actionScript")}</span>
                 </button>
               </div>
@@ -564,21 +576,46 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
 
             {/* 下次执行时间 */}
             <div>
-              <label className="font-semibold text-sub block mb-1">{tr("ai:schedules.nextRunLabel")}</label>
-              <input
-                type="datetime-local"
-                value={localDate(editingSchedule.nextRunAt)}
-                onChange={(e) => {
-                  const date = new Date(e.target.value);
-                  if (Number.isFinite(date.getTime())) {
-                    setEditingSchedule({
-                      ...editingSchedule,
-                      nextRunAt: date.toISOString(),
-                    });
+              <label className="font-semibold text-sub block mb-1.5">{tr("ai:schedules.nextRunLabel")}</label>
+              {(() => {
+                const { date, hour, minute } = splitScheduleDateTime(editingSchedule.nextRunAt);
+                const applyTimePatch = (patch: { date?: string; hour?: string; minute?: string }) => {
+                  const nextIso = mergeScheduleDateTime(editingSchedule.nextRunAt, patch);
+                  if (nextIso) {
+                    setEditingSchedule({ ...editingSchedule, nextRunAt: nextIso });
                   }
-                }}
-                className="w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-xs text-main focus:border-accent focus:outline-none"
-              />
+                };
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-[180px]">
+                      <ThemeDatePicker
+                        value={date}
+                        onChange={(nextDate) => applyTimePatch({ date: nextDate })}
+                        ariaLabel={tr("ai:schedules.nextRunLabel")}
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <ThemeSelect
+                        portal
+                        width={74}
+                        value={hour}
+                        options={SCHEDULE_HOUR_OPTIONS}
+                        onChange={(nextHour) => applyTimePatch({ hour: nextHour })}
+                        ariaLabel={`${tr("ai:schedules.nextRunLabel")} (HH)`}
+                      />
+                      <span className="text-quiet font-mono font-bold">:</span>
+                      <ThemeSelect
+                        portal
+                        width={74}
+                        value={minute}
+                        options={SCHEDULE_MINUTE_OPTIONS}
+                        onChange={(nextMinute) => applyTimePatch({ minute: nextMinute })}
+                        ariaLabel={`${tr("ai:schedules.nextRunLabel")} (MM)`}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* 关联 Skills 技能 */}
@@ -622,12 +659,12 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
           </div>
 
             {/* 弹窗底部操作栏 */}
-            <div className="flex items-center justify-end gap-2.5 border-t border-edge bg-canvas/40 px-6 py-3.5">
+            <div className="flex items-center justify-end gap-2.5 border-t border-edge/70 px-6 py-3.5">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => setEditingSchedule(null)}
-                className="rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+                className="ui-cancel-button rounded-full border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
               >
                 {tr("ai:v2.cancel")}
               </button>
@@ -635,7 +672,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                 type="button"
                 disabled={busy}
                 onClick={handleSaveSchedule}
-                className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-soft"
+                className="theme-btn-primary flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-xs font-semibold text-on-accent transition-all shadow-soft"
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />}
                 <span>{tr("ai:v2.save")}</span>
@@ -662,7 +699,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
             return (
               <div
                 key={s.id}
-                className="group flex flex-col justify-between rounded-2xl border border-edge bg-surface p-4 shadow-soft hover:border-accent/40 transition-all space-y-2.5"
+                className="settings-card group flex flex-col justify-between rounded-2xl border border-edge bg-surface p-4 shadow-soft hover:border-accent/40 transition-all space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">

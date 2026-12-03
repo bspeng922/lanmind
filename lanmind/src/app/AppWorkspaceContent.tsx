@@ -196,7 +196,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
   setProjectAction,
   setIsProjectModalOpen,
 }) => (
-  <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+  <div className="app-view-slot flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
     {selectedProject && isTaskCanvasView && (
       <ProjectToolbar
         key={selectedProject.id}
@@ -271,7 +271,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
     )}
 
     {enabledFeatures.chat && activeView === 'chat' && (
-      <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
+      <div className="app-view-slot flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
         <LanChatModal
           isOpen={true}
           embedded={true}
@@ -295,7 +295,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
     )}
 
     {enabledFeatures.optical && activeView === 'optical' && (
-      <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
+      <div className="app-view-slot flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
         <OpticalTransferApp />
       </div>
     )}
@@ -310,7 +310,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
     )}
 
     {enabledFeatures.ai && activeView === 'ai' && (
-      <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
+      <div className="app-view-slot flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
         <AIWorkspace
           key={`${workspace?.id}:${currentUser.id}`}
           tasks={tasks}
@@ -356,7 +356,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
     )}
 
     {activeView === 'settings' && (
-      <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
+      <div className="app-view-slot flex h-full w-full flex-1 flex-col overflow-hidden bg-canvas">
         <React.Suspense fallback={viewLoadingFallback}>
           <SettingsModal
             isOpen={true}

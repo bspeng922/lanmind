@@ -3,9 +3,11 @@
  */
 
 import {
+  applyGlassEffect,
   applyTheme,
   DEFAULT_THEME_ID,
   migrateThemePreference,
+  readGlassEffectPreference,
   resolveThemePreference,
 } from './utils/theme';
 import './styles/themes/index.css';
@@ -19,3 +21,4 @@ const themeId = resolveThemePreference(
 );
 
 applyTheme(themeId);
+applyGlassEffect(readGlassEffectPreference());

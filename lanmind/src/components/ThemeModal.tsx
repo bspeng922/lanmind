@@ -2,6 +2,7 @@ import { tr, useLocale } from "../i18n";
 import React from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X, Palette, Check, Monitor, Sparkles } from 'lucide-react';
+import { UiSwitch } from './ui/UiSwitch';
 
 interface ThemeModalProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
+      <div className="glass-panel max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-edge">
           <div className="flex items-center space-x-2 text-feature">
@@ -37,12 +38,8 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
         <p className="text-xs text-sub">
           {tr("settings:themeModal.chooseAThemeChangesAreSavedOn")}</p>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={themePreference === 'system'}
-          onClick={() => setThemeId(themePreference === 'system' ? currentTheme.id : 'system')}
-          className="flex w-full items-center justify-between gap-4 rounded-xl border border-edge bg-canvas/60 p-3.5 text-left transition-colors hover:border-subtle hover:bg-hover/50"
+        <div
+          className="settings-card flex w-full items-center justify-between gap-4 rounded-xl border border-edge bg-canvas/60 p-3.5 text-left transition-colors hover:border-subtle hover:bg-hover/50"
         >
           <span className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-info">
@@ -54,14 +51,12 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                 {tr("settings:themeModal.useTitaniumLightInLightModeAnd")}</span>
             </span>
           </span>
-          <span
-            aria-hidden="true"
-            className="ui-switch"
-            data-state={themePreference === 'system' ? 'checked' : 'unchecked'}
-          >
-            <span className="ui-switch-thumb" />
-          </span>
-        </button>
+          <UiSwitch
+            checked={themePreference === 'system'}
+            label={tr("settings:themeModal.followSystem")}
+            onChange={() => setThemeId(themePreference === 'system' ? currentTheme.id : 'system')}
+          />
+        </div>
 
         {/* Theme Options Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -73,7 +68,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
                 key={theme.id}
                 onClick={() => setThemeId(theme.id)}
                 style={isSelected ? { borderColor: accentColor, boxShadow: `0 8px 24px ${accentColor}25` } : undefined}
-                className={`p-3.5 rounded-xl border text-left transition-all duration-200 relative group flex flex-col justify-between ${
+                className={`settings-card p-3.5 rounded-xl border text-left transition-all duration-200 relative group flex flex-col justify-between ${
                   isSelected
                     ? 'bg-card/90 ring-1'
                     : 'bg-canvas/60 border-edge hover:border-subtle hover:bg-hover/50'

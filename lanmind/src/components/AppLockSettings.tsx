@@ -5,6 +5,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { Eye, EyeOff, Loader2, LockKeyhole, Save, Trash2 } from 'lucide-react';
 import { ApiService, AppLockStatus } from '../services/api';
 import { AppLockPasswordDialog } from './AppLockPasswordDialog';
+import { UiSwitch } from './ui/UiSwitch';
 
 type LockConfigChange = Parameters<typeof ApiService.updateAppLockConfig>[0];
 interface PendingChange { action: 'save' | 'disable' | 'clear'; config: LockConfigChange }
@@ -70,16 +71,21 @@ export const AppLockSettings: React.FC<{ available?: boolean }> = ({ available =
   };
   const disabled = !available || loading || busy || !saved || Boolean(pending);
   const inputClass = 'w-full rounded-lg border border-subtle bg-input px-3 py-2 text-xs text-main disabled:opacity-50';
-  return <div className="rounded-xl border border-edge bg-canvas/60 p-4" aria-labelledby={`${id}-heading`}>
+  return <div className="settings-card rounded-xl border border-edge bg-canvas/60 p-4" aria-labelledby={`${id}-heading`}>
     <div className="flex items-center justify-between gap-5">
       <div className="min-w-0">
         <h5 id={`${id}-heading`} className="flex items-center gap-1.5 text-xs font-bold text-main"><LockKeyhole className="h-3.5 w-3.5 text-info" />{tr("settings:appLockSettings.automaticallyLockTheInterface")}</h5>
         <p className="mt-1 text-[11px] leading-5 text-sub">{tr("settings:appLockSettings.lockAfterTheSelectedPeriodOfInactivity")}</p>
       </div>
-      <button type="button" role="switch" aria-label={tr("settings:appLockSettings.automaticallyLockTheInterface")} aria-checked={enabled} disabled={disabled} className="ui-switch" data-state={enabled ? 'checked' : 'unchecked'} onClick={() => {
-        if (enabled && saved?.enabled && saved.passwordConfigured) requestChange('disable', { enabled: false, idleMinutes: saved.idleMinutes });
-        else { setEnabled(!enabled); changed(); }
-      }}><span className="ui-switch-thumb">{loading && <Loader2 className="h-3 w-3 motion-safe:animate-spin" />}</span></button>
+      <UiSwitch
+        label={tr("settings:appLockSettings.automaticallyLockTheInterface")}
+        checked={enabled}
+        disabled={disabled}
+        onChange={() => {
+          if (enabled && saved?.enabled && saved.passwordConfigured) requestChange('disable', { enabled: false, idleMinutes: saved.idleMinutes });
+          else { setEnabled(!enabled); changed(); }
+        }}
+      />
     </div>
     {!available ? <p className="mt-2 text-[11px] text-quiet">{tr("settings:appLockSettings.autoLockIsOnlyAvailableInThe")}</p> : <>
       {saved && <>

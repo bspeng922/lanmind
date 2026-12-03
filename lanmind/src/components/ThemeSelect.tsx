@@ -36,7 +36,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     options,
     width = '100%',
     disabled = false,
-    portal = false,
+    portal = true,
     popoverOwnerId,
     menuClassName = '',
     searchable = false,

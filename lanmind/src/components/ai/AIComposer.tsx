@@ -218,7 +218,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
   };
 
   return (
-    <div className="ai-composer relative mx-auto pt-2">
+    <div className="ai-composer relative z-30 mx-auto pt-2">
       <AIChatScrollBottomButton visible={showScrollBottom} onClick={onScrollBottom} />
       {error && (
         <div className="ai-v2-error mb-2" role="alert">
@@ -241,7 +241,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
         </div>
       )}
       {needsRootGrant && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface px-3 py-2 text-xs text-sub">
+        <div className="ai-composer-banner mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface px-3 py-2 text-xs text-sub">
           <p role="status">{tr('ai:v2.rootGrantExpired')}</p>
           <button type="button" className="ai-v2-btn" disabled={busy} onClick={() => void onGrantRoot()}>
             {tr('ai:v2.reauthorizeRoot')}
@@ -249,7 +249,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
         </div>
       )}
       {needsToolTest && (
-        <div className="mb-2 rounded-xl border border-edge bg-surface px-3 py-2 text-xs text-sub">
+        <div className="ai-composer-banner mb-2 rounded-xl border border-edge bg-surface px-3 py-2 text-xs text-sub">
           <p role="status">{tr('ai:v2.agentNeedsToolTest')}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="ai-v2-btn" onClick={onOpenModelSettings}>
@@ -262,7 +262,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
         </div>
       )}
 
-      <div className="rounded-2xl border border-edge bg-card p-3 shadow-soft focus-within:border-accent/80 focus-within:ring-1 focus-within:ring-accent/20 transition-all">
+      <div className="ai-composer-card rounded-2xl border border-edge bg-card p-3 shadow-soft focus-within:border-accent/80 focus-within:ring-1 focus-within:ring-accent/20 transition-all">
         <FileOperationProgress progress={attachmentProgress} label={tr('common:fileTransfer.preparing')} />
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5 px-0.5">
@@ -365,7 +365,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
               </button>
 
               {modeMenuOpen && (
-                <div className="absolute bottom-full mb-1.5 left-0 z-50 w-64 rounded-xl border border-edge bg-surface p-1.5 shadow-xl">
+                <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-64 rounded-xl border border-edge bg-surface p-1.5 shadow-xl">
                   <div className="px-2 py-1 text-meta font-semibold text-quiet">{tr('ai:v2.mode')}</div>
                   {[
                     {
@@ -451,7 +451,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {skillsMenuOpen && (
-                  <div className="absolute bottom-full mb-1.5 left-0 z-50 w-72 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-72 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.skills')}</span>
                       <span className="text-meta text-quiet">
@@ -513,7 +513,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {mcpMenuOpen && (
-                  <div className="absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-96 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-96 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.mcp')}</span>
                       <span className="text-meta text-quiet">
@@ -602,7 +602,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {rootsMenuOpen && (
-                  <div className="absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.authorizeRoot')}</span>
                       <button
@@ -673,7 +673,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
             {currentRun ? (
               <button
                 type="button"
-                className="flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger/20 transition-colors shadow-2xs"
+                className="flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger/20 transition-colors shadow-2xs"
                 onClick={() => void onCancelRun(currentRun)}
               >
                 <Square size={13} />
@@ -682,7 +682,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
             ) : (
               <button
                 type="button"
-                className="theme-btn-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                className="theme-btn-primary px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-soft transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 aria-label={tr('ai:v2.send')}
                 disabled={busy || extracting || needsToolTest || needsRootGrant || (!draft.trim() && !attachments.length) || !model}
                 onClick={() => void triggerSubmit()}

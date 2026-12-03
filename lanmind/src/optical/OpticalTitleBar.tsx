@@ -1,7 +1,6 @@
 import { tr, useLocale } from "../i18n";
 import React from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Upload, ScanLine, Minus, Square, X } from 'lucide-react';
 
 export interface OpticalTitleBarProps {
@@ -24,6 +23,7 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
 
   const runWindowAction = async (action: 'minimize' | 'maximize' | 'close') => {
     try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
       const win = getCurrentWindow();
       if (action === 'minimize') await win.minimize();
       else if (action === 'maximize') await win.toggleMaximize();
@@ -38,16 +38,16 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
       data-tauri-drag-region
       className="optical-titlebar relative min-h-12 shrink-0 bg-surface border-b border-edge text-main px-4 py-1.5 flex items-center justify-center z-30 select-none"
     >
-      <div data-no-drag className="flex items-center bg-muted p-0.5 rounded-lg border border-subtle">
+      <div data-no-drag className="flex items-center bg-muted/70 p-1 rounded-full border border-subtle shadow-soft">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'send'}
           onClick={() => onTabChange('send')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all ${
             tab === 'send'
-              ? 'bg-card text-main shadow-soft'
-              : 'text-sub hover:text-main'
+              ? 'bg-card text-main font-semibold shadow-soft'
+              : 'text-sub font-medium hover:text-main'
           }`}
         >
           <Upload className="w-3.5 h-3.5" />
@@ -58,10 +58,10 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
           role="tab"
           aria-selected={tab === 'receive'}
           onClick={() => onTabChange('receive')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all ${
             tab === 'receive'
-              ? 'bg-card text-main shadow-soft'
-              : 'text-sub hover:text-main'
+              ? 'bg-card text-main font-semibold shadow-soft'
+              : 'text-sub font-medium hover:text-main'
           }`}
         >
           <ScanLine className="w-3.5 h-3.5" />

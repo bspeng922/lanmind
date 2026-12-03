@@ -351,10 +351,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           >
             {/* Day Headers */}
             <div
-              className="flex h-11 w-full shrink-0 items-center border-b border-edge bg-surface select-none overflow-y-auto"
+              className="calendar-weekdays-bar flex h-11 w-full shrink-0 items-center border-b border-edge bg-surface select-none overflow-y-auto"
               style={{ scrollbarGutter: 'stable' }}
             >
-              <div className="sticky left-0 z-20 h-full w-14 shrink-0 border-r border-edge bg-surface" />
+              <div className="calendar-weekdays-corner sticky left-0 z-20 h-full w-14 shrink-0 border-r border-edge bg-surface" />
               <div className="flex flex-1 min-w-0">
                 {visibleDays.map((d) => (
                   <div

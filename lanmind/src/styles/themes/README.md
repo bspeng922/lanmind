@@ -107,9 +107,11 @@
 
 CSS 层顺序为 `theme → base → utilities → components → theme-variants`。组件状态和局部覆盖具有明确优先级，无需继续堆积 `!important`。主题变量在对应 `[data-theme]` 容器中继承，React 组件通过 `useTheme` 切换；启动脚本与 React 共用 `applyTheme`。
 
+液态玻璃样式位于 `src/styles/glass-effect.css`（`theme-variants` 层），由 `html[data-glass-effect]` 控制，与明暗主题独立持久化并跨窗口同步。壳层/侧栏/工具栏、弹窗/抽屉、悬浮菜单与独立桌面窗口按四级半透明层级与镜面高光渲染；Chromium/WebView2 渐进增强 SVG `feDisplacementMap` 边缘折射（`src/utils/liquidGlassFilters.ts`），WebKit 安全回退为标准 `backdrop-filter: blur() saturate()`，并遵循 `prefers-reduced-transparency` 与 `forced-colors`。
+
 ## 内容与主题的边界
 
-应用工具栏、阅读区域、菜单和表单随主题变化。Word/PDF 页面自身配色、PPT 模板、图片视频、用户选择的项目标识颜色，以及系统窗口控制按钮颜色独立保留。桌面日历自定义颜色继续由用户设置决定，透明度只改变底色，不改变文字透明度。
+应用工具栏、阅读区域、菜单和表单随主题变化。Word/PDF 页面自身配色、PPT 模板、图片视频、用户选择的项目标识颜色，以及系统窗口控制按钮颜色独立保留。桌面日历自定义颜色继续由用户设置决定，透明度只改变底色，不改变文字透明度；开启全局液态玻璃且透明度大于 0% 时激活背景模糊与高光边缘，关闭时仅保留半透明底色。
 
 ## 验证
 

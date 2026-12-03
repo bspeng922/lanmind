@@ -237,7 +237,7 @@ export function SenderPanel({ active = true }: { active?: boolean }) {
           </span>
         </div>
 
-        <div className="optical-qr-stage" ref={canvasRef}>
+        <div className={`optical-qr-stage ${packetCount > 0 ? 'is-active' : ''}`} ref={canvasRef}>
           {!packetCount && (
             <div className="optical-qr-placeholder">
               <ScanLine size={40} className="text-sub/60" />

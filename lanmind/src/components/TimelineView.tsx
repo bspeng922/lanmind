@@ -95,7 +95,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
 
   return (
     <div className="timeline-view flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-main">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-3">
+      <div className="timeline-toolbar flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-3">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold"><Clock3 className="h-4 w-4 text-info" />{tr("calendar:timelineView.timeline")}</h2>
           <p className="mt-0.5 text-[11px] text-sub" aria-live="polite">{tr("calendar:timelineView.tasks", { value0: dateKey(rangeStart), value1: dateKey(rangeEnd), value2: visibleScheduled.length, value3: outsideCount > 0 ? tr('calendar:timeline.outsideCount', { count: outsideCount }) : '' })}</p>
@@ -104,7 +104,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
           {scope === 'task' && layout && onLayoutChange && (
             <TaskFilterButton tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} projects={projects} users={users} currentUserId={currentUserId} activeView="timeline" />
           )}
-          <div role="group" aria-label={tr("calendar:timelineView.timelineDays")} className="flex items-center rounded-md border border-subtle bg-card p-0.5">
+          <div role="group" aria-label={tr("calendar:timelineView.timelineDays")} className="timeline-days-switch flex items-center rounded-md border border-subtle bg-card p-0.5">
             {([7, 14] as const).map((days) => <button key={days} type="button" aria-pressed={rangeDays === days} onClick={() => changeRangeDays(days)} className={`h-7 rounded px-2.5 text-[11px] font-medium transition-colors ${rangeDays === days ? 'bg-info/15 text-info' : 'text-sub hover:bg-hover hover:text-main'}`}>{tr("calendar:timelineView.days", { value0: days })}</button>)}
           </div>
           <div className="flex items-center gap-1">
@@ -119,8 +119,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
 
       <div className="timeline-scroll min-h-0 flex-1 overflow-auto p-3 sm:p-4">
         <div className="timeline-grid" style={{ minWidth: TASK_COLUMN_WIDTH + rangeDays * MIN_DAY_WIDTH }}>
-          <div className="sticky top-0 z-20 grid border-b border-edge bg-surface" style={rowStyle}>
-            <div className="sticky left-0 z-30 flex items-center border-r border-edge bg-surface px-3 py-2 text-[11px] font-semibold text-sub">{tr("calendar:timelineView.task")}</div>
+          <div className="timeline-sticky-header sticky top-0 z-20 grid border-b border-edge bg-surface" style={rowStyle}>
+            <div className="timeline-sticky-corner sticky left-0 z-30 flex items-center border-r border-edge bg-surface px-3 py-2 text-[11px] font-semibold text-sub">{tr("calendar:timelineView.task")}</div>
             <div className="grid" style={daysStyle}>
               {days.map((day) => {
                 const isToday = dateKey(day) === todayKey;
@@ -134,8 +134,8 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
             const project = projects.find((item) => item.id === task.projectId);
             const assignee = users.find((item) => item.id === task.assigneeId);
             const group = resolveTaskGroup(task, states);
-            return <div key={task.id} className="grid border-b border-edge/80 bg-surface/30" style={rowStyle}>
-              <button type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} aria-label={task.title} title={task.title} className="sticky left-0 z-10 flex min-w-0 items-center gap-2 border-r border-edge bg-surface px-3 py-2 text-left disabled:cursor-default">
+            return <div key={task.id} className="timeline-row grid border-b border-edge/80 bg-surface/30" style={rowStyle}>
+              <button type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} aria-label={task.title} title={task.title} className="timeline-task-cell sticky left-0 z-10 flex min-w-0 items-center gap-2 border-r border-edge bg-surface px-3 py-2 text-left disabled:cursor-default">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: stateDotColor(task, group) }} title={resolveTaskStateName(task, states)} aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate text-xs text-main">{task.title}</span>
                 {task.parentTaskId && <Layers3 className="h-3 w-3 shrink-0 text-info" />}

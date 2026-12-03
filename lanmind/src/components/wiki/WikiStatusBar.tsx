@@ -77,7 +77,7 @@ export const WikiStatusBar: React.FC<WikiStatusBarProps> = ({
   const { locale } = useLocale();
 
   return (
-    <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-edge/80 bg-surface/90 px-4 py-1.5 text-xs text-sub backdrop-blur-xs select-none">
+    <footer className="wiki-status-bar flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-edge/80 bg-surface/90 px-4 py-1.5 text-xs text-sub backdrop-blur-xs select-none">
       {/* 左侧：文档状态、字数统计与只读锁定 */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
         {/* 存储/保存状态指示 */}

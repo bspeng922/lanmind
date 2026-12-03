@@ -277,7 +277,7 @@ export const AgentWorkspace: React.FC<Props> = ({
   return (
     <section className="ai-v2 flex h-full min-h-0 overflow-hidden bg-canvas" aria-label={tr('ai:v2.workspace')}>
       <div className="ai-workspace-layout">
-        <aside className="ai-conversation-sidebar h-full shrink-0 border-r border-edge bg-surface">
+        <aside className="ai-conversation-sidebar shrink-0 border-r border-edge bg-surface">
           <AIConversationList
             conversations={s.data.conversations}
             activeId={s.activeId}
@@ -492,17 +492,17 @@ export const AgentWorkspace: React.FC<Props> = ({
 
       {settings &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6" onClick={(e) => e.stopPropagation()}>
             <section
-              className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-xl border border-subtle bg-surface p-5 shadow-popover"
+              className="settings-dialog glass-panel max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl border border-subtle bg-surface p-5 shadow-popover"
               role="dialog"
               aria-modal="true"
               aria-label={tr('ai:v2.settings')}
               onClick={(e) => e.stopPropagation()}
             >
-              <header className="mb-4 flex items-center justify-between">
+              <header className="mb-4 flex items-center justify-between border-b border-edge/70 pb-3">
                 <h2 className="text-sm font-semibold">{tr('ai:v2.settings')}</h2>
-                <button type="button" className="ai-v2-btn" aria-label={tr('ai:v2.close')} onClick={() => setSettings(false)}>
+                <button type="button" className="ui-modal-close-btn rounded-full p-1.5 text-sub hover:text-main hover:bg-hover transition-colors" aria-label={tr('ai:v2.close')} onClick={() => setSettings(false)}>
                   <X size={16} />
                 </button>
               </header>

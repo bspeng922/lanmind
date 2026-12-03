@@ -189,3 +189,25 @@ test('snoozed reminders survive theme changes and use the latest theme', async (
     expect.objectContaining({ title: '稍后提醒测试', themeId: 'light', themePreference: 'light' }),
   ]);
 });
+
+test('notification card and snooze menu follow global liquid glass toggles across windows', async ({ page }) => {
+  await openNotificationWindow(page, false);
+  await notify(page, 'glass-notify');
+  const card = page.locator('.notification-card');
+  const innerCard = page.locator('.notification-inner-card');
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('backdrop-filter', 'none');
+
+  await page.evaluate(() => (window as any).__notificationFixture.emit('theme://glass-effect-changed', { enabled: true }));
+  await expect(page.locator('html')).toHaveAttribute('data-glass-effect', '');
+  await expect(card).toHaveCSS('backdrop-filter', /url\("#(lanmind-liquid-refract|glisse-backdrop-\d+)"\)/);
+  await expect(card).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(innerCard).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.getByRole('button', { name: '稍后提醒', exact: true }).click();
+  await expect(page.locator('.notification-snooze-menu')).toHaveCSS('backdrop-filter', /blur\(/);
+
+  await page.evaluate(() => (window as any).__notificationFixture.emit('theme://glass-effect-changed', { enabled: false }));
+  await expect(page.locator('html')).not.toHaveAttribute('data-glass-effect');
+  await expect(card).toHaveCSS('backdrop-filter', 'none');
+});

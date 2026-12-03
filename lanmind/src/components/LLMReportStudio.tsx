@@ -358,7 +358,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 bg-canvas lg:grid-cols-[332px_minmax(0,1fr)] lg:gap-3.5 lg:overflow-hidden lg:p-3.5">
+      <div className="report-studio-grid grid min-h-0 flex-1 grid-cols-1 gap-3 p-3 bg-canvas lg:grid-cols-[332px_minmax(0,1fr)] lg:gap-3.5 lg:overflow-hidden lg:p-3.5">
         {/* Left Controls Aside */}
         <aside className="report-studio-controls sidebar-scroll space-y-3.5 rounded-xl border border-edge bg-card p-4 shadow-soft lg:min-h-0 lg:overflow-y-auto">
           <div>

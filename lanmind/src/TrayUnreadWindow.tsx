@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { MessageSquare, X } from 'lucide-react';
+import { UiGlass } from './components/ui/UiGlass';
 
 interface TrayUnreadItem {
   key: string;
@@ -36,7 +37,7 @@ export const TrayUnreadWindow: React.FC = () => {
       onMouseEnter={() => void invoke('keep_tray_unread_popup_open')}
       onMouseLeave={() => void invoke('hide_tray_unread_popup')}
     >
-      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-edge bg-surface/95 shadow-popover backdrop-blur-xl">
+      <UiGlass variant="regular" className="tray-unread-card flex h-full flex-col overflow-hidden rounded-2xl border border-edge bg-surface/95 shadow-popover">
         <div className="flex items-center justify-between border-b border-edge px-3 py-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-main">
             <MessageSquare className="h-4 w-4 text-info" />
@@ -64,7 +65,7 @@ export const TrayUnreadWindow: React.FC = () => {
             </button>
           ))}
         </div>
-      </div>
+      </UiGlass>
     </div>
   );
 };

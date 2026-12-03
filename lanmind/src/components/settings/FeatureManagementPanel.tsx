@@ -32,7 +32,7 @@ function BuiltinFeatureList() {
             {tr(`settings:features.${kind === 'module' ? 'modules' : 'plugins'}`)}
           </h3>
           {features.filter(item => item.kind === kind).map(item => (
-            <div key={item.id} className="flex items-center justify-between gap-4 rounded-xl border border-edge bg-card p-4">
+            <div key={item.id} className="settings-card flex items-center justify-between gap-4 rounded-xl border border-edge bg-card p-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-main">{tr(featureTranslationKey(item.nameKey))}</span>

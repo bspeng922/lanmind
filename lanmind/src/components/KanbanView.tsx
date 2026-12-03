@@ -288,7 +288,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     <div className="kanban-view flex-1 flex min-h-0 flex-col bg-canvas text-main overflow-hidden">
       {/* Kanban Header — omit redundant sub-header inside project view where ProjectToolbar is shown */}
       {scope === 'task' && (
-        <div className="bg-surface border-b border-edge px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
+        <div className="kanban-toolbar bg-surface border-b border-edge px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
           <h2 className="min-w-0 text-sm font-semibold text-main flex flex-wrap items-center gap-2">
             {tr("tasks:kanbanView.kanbanBoard")}
             <span className="text-xs font-normal text-quiet">{tr("tasks:kanbanView.dragTasksBetweenStatusColumns")}</span>
@@ -313,7 +313,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
               data-kanban-column={col.id}
               data-kanban-status={col.group === 'started' ? 'in_progress' : col.group === 'unstarted' ? 'todo' : col.group === 'cancelled' ? 'abandoned' : col.group}
               style={{ '--kanban-column-color': colColor } as React.CSSProperties}
-              className={`border border-edge rounded-xl bg-surface/85 p-2.5 flex min-h-0 min-w-0 flex-col transition-colors ${
+              className={`kanban-column border border-edge rounded-xl bg-surface/85 p-2.5 flex min-h-0 min-w-0 flex-col transition-colors ${
                 dropTarget === col.id && draggedTaskId ? 'ring-2 ring-accent/70 border-accent/50' : ''
               }`}
             >
@@ -365,7 +365,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                       onClick={() => {
                         if (!didDragRef.current) onOpenEditTask(task);
                       }}
-                      className={`group theme-glow-card relative ${canEditTask(task) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'} flex flex-col justify-between gap-2.5 rounded-lg border border-edge bg-card p-3 text-left shadow-soft transition-[border-color,box-shadow,opacity,transform] hover:border-edge-strong hover:shadow-panel ${
+                      className={`kanban-card group theme-glow-card relative ${canEditTask(task) ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'} flex flex-col justify-between gap-2.5 rounded-lg border border-edge bg-card p-3 text-left shadow-soft transition-[border-color,box-shadow,opacity,transform] hover:border-edge-strong hover:shadow-panel ${
                         draggedTaskId === task.id ? 'opacity-50 scale-[0.98]' : ''
                       }`}
                     >

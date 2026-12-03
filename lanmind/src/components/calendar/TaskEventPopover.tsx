@@ -175,7 +175,7 @@ export function TaskEventPopover({
       ref={popoverRef}
       role="dialog"
       aria-modal="true"
-      className={`fixed z-50 w-[280px] rounded-xl border border-edge bg-surface p-3.5 shadow-2xl transition-none ${pos.origin} motion-safe:animate-in fade-in zoom-in-95`}
+      className={`calendar-event-popover fixed z-50 w-[280px] rounded-xl border border-edge bg-surface p-3.5 shadow-2xl transition-none ${pos.origin} motion-safe:animate-in fade-in zoom-in-95`}
       style={{
         top: pos.top,
         left: pos.left,

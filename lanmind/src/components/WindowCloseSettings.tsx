@@ -48,7 +48,7 @@ export const WindowCloseSettings: React.FC<{ available?: boolean }> = ({ availab
   };
 
   return <div className="space-y-2">
-    <div className="flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4" aria-busy={loading || saving}>
+    <div className="settings-card flex items-center justify-between gap-5 rounded-xl border border-edge bg-canvas/60 p-4" aria-busy={loading || saving}>
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-xs font-bold text-main">
           <X className="h-3.5 w-3.5 text-info" />{tr("settings:windowCloseSettings.whenClosingTheMainWindow")}{(loading || saving) && <Loader2 className="h-3 w-3 motion-safe:animate-spin text-quiet" />}

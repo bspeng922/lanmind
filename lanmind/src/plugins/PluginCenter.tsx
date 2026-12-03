@@ -188,21 +188,21 @@ export function PluginCenter({ children }: { children: React.ReactNode }) {
     if (ok) setUnsignedRequest(null);
   };
   return <div className="space-y-5" data-plugin-center>
-    <section aria-label={tr('settings:pluginCenter.sharing')} className="flex items-center justify-between gap-4 rounded-xl border border-edge bg-card p-4">
+    <section aria-label={tr('settings:pluginCenter.sharing')} className="settings-card flex items-center justify-between gap-4 rounded-xl border border-edge bg-card p-4">
       <div><h3 className="flex items-center gap-2 text-sm font-medium"><Wifi className="h-4 w-4 text-sub" />{tr('settings:pluginCenter.sharing')}</h3><p className="mt-1 max-w-xl text-xs leading-5 text-sub">{tr('settings:pluginCenter.sharingHint')}</p></div>
       <Switch checked={snapshot.sharing} label={tr('settings:pluginCenter.sharing')} disabled={pending} onChange={() => void perform('sharing', { enabled: !snapshot.sharing })} />
     </section>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-3">
-      <div role="tablist" aria-label={tr('settings:features.title')} className="flex gap-1 rounded-lg border border-edge bg-card p-1">
-        {(['installed', 'market'] as const).map(value => <button type="button" key={value} role="tab" aria-selected={tab === value} aria-controls={`plugin-tab-${value}`} id={`plugin-tab-button-${value}`} onClick={() => { setTab(value); setQuery(''); }} className={`rounded-md px-3 py-1.5 text-xs font-medium ${tab === value ? 'bg-hover text-main' : 'text-sub hover:text-main'}`}>{tr(`settings:pluginCenter.${value}`)}</button>)}
+      <div role="tablist" aria-label={tr('settings:features.title')} className="flex gap-1 rounded-full border border-edge bg-hover/60 p-1">
+        {(['installed', 'market'] as const).map(value => <button type="button" key={value} role="tab" aria-selected={tab === value} aria-controls={`plugin-tab-${value}`} id={`plugin-tab-button-${value}`} onClick={() => { setTab(value); setQuery(''); }} className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${tab === value ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:text-main'}`}>{tr(`settings:pluginCenter.${value}`)}</button>)}
       </div>
       <div className="flex items-center gap-2">
         <button type="button" className={button} disabled={busy} onClick={() => void importPackage()}><Upload className="h-3.5 w-3.5" />{tr('settings:pluginCenter.import')}</button>
         {tab === 'market' && <button type="button" className={button} disabled={refreshing} onClick={() => void refreshMarket()}><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />{tr('settings:pluginCenter.refresh')}</button>}
       </div>
     </div>
-    {error && <p role="alert" className="rounded-lg border border-edge bg-card p-3 text-sm text-danger">{error}</p>}
-    <div aria-live="polite" className="space-y-2">{snapshot.jobs.filter(job => job.state !== 'installed' || recentSuccesses.includes(job.id)).slice(-3).reverse().map(job => <div key={job.id} data-plugin-job={job.id} className="rounded-lg border border-edge bg-card p-3">
+    {error && <p role="alert" className="settings-card rounded-lg border border-edge bg-card p-3 text-sm text-danger">{error}</p>}
+    <div aria-live="polite" className="space-y-2">{snapshot.jobs.filter(job => job.state !== 'installed' || recentSuccesses.includes(job.id)).slice(-3).reverse().map(job => <div key={job.id} data-plugin-job={job.id} className="settings-card rounded-lg border border-edge bg-card p-3">
       <div className="flex items-center justify-between gap-3 text-xs"><span className="flex items-center gap-2">{activeJob(job) && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}{tr(`settings:pluginCenter.jobs.${job.state}`)}{job.source && <span className="text-quiet">· {job.source}</span>}</span>{activeJob(job) && <button type="button" className="text-sub hover:text-main" onClick={() => void perform('cancel', { jobId: job.id })}>{tr('settings:pluginCenter.cancel')}</button>}</div>
       {activeJob(job) && <div role="progressbar" aria-label={tr(`settings:pluginCenter.jobs.${job.state}`)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={job.total ? Math.min(100, Math.round(job.received / job.total * 100)) : 0} className="mt-2 h-1.5 overflow-hidden rounded-full bg-hover"><div className="h-full bg-accent" style={{ width: `${job.total ? Math.min(100, job.received / job.total * 100) : 0}%` }} /></div>}
       {job.error && job.state === 'failed' && <p className="mt-2 text-xs text-danger">{pluginError(job.error)}</p>}
@@ -214,7 +214,7 @@ export function PluginCenter({ children }: { children: React.ReactNode }) {
         {snapshot.installed.map(item => {
           const name = pluginText(item.manifest, 'name', locale);
           const update = groups.find(g => g.pluginKey === item.pluginKey)?.recommended;
-          return <article key={item.pluginKey} data-plugin-key={item.pluginKey} className="space-y-3 rounded-xl border border-edge bg-card p-4">
+          return <article key={item.pluginKey} data-plugin-key={item.pluginKey} className="settings-card space-y-3 rounded-xl border border-edge bg-card p-4">
             <div className="flex items-start gap-3"><PluginIcon source={item.iconDataUrl} /><div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{name}<span className="font-normal text-quiet">v{item.manifest.version}</span></p><p className="mt-1 text-xs leading-5 text-sub">{pluginText(item.manifest, 'description', locale)}</p></div><Switch checked={item.enabled} label={tr('settings:pluginCenter.enable', { name })} disabled={busy || !item.available} onChange={() => void perform('flags', { pluginKey: item.pluginKey, enabled: !item.enabled })} /></div>
             <div className="flex flex-wrap gap-2"><Badge><SignatureStatus metadata={item.metadata} /></Badge><Badge>{bytes(item.sizeBytes)}</Badge></div>
             {!item.available && <p role="alert" className="text-xs text-danger">{tr('settings:pluginCenter.unavailable')}</p>}
@@ -232,7 +232,7 @@ export function PluginCenter({ children }: { children: React.ReactNode }) {
       {visible.map(group => {
         const variant = group.recommended ?? group.variants[0]; const local = snapshot.installed.find(p => p.pluginKey === group.pluginKey);
         const already = local?.available && local.sha256 === variant.sha256; const downgrade = local && comparePluginVersions(local.manifest.version, variant.manifest.version) > 0;
-        return <article key={group.pluginKey} data-plugin-key={group.pluginKey} className="space-y-3 rounded-xl border border-edge bg-card p-4">
+        return <article key={group.pluginKey} data-plugin-key={group.pluginKey} className="settings-card space-y-3 rounded-xl border border-edge bg-card p-4">
           <div className="flex items-start gap-3"><PluginIcon source={local?.iconDataUrl} /><div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 text-sm font-semibold">{pluginText(variant.manifest, 'name', locale)}<Badge><Wifi className="h-3 w-3" />{tr('settings:pluginCenter.lan')}</Badge></p><p className="mt-1 text-xs leading-5 text-sub">{pluginText(variant.manifest, 'description', locale)}</p></div><button type="button" className="shrink-0 rounded p-1 text-sub hover:bg-hover" aria-label={`${tr('settings:pluginCenter.details')} ${pluginText(variant.manifest, 'name', locale)}`} onClick={() => showDetail(variant)}><Info className="h-4 w-4" /></button></div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-quiet"><span>v{variant.manifest.version}</span><span>{bytes(variant.sizeBytes)}</span><span>{tr('settings:pluginCenter.sources', { count: variant.sources.length })}</span></div>
           <p className="select-text break-all font-mono text-[10px] text-quiet">{variant.publisherId}</p>

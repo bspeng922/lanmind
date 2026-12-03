@@ -112,7 +112,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay/50 p-4 backdrop-blur-2xs animate-in fade-in"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex h-[75vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
+      <div className="glass-panel flex h-[75vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
           <div className="flex items-center gap-2.5">

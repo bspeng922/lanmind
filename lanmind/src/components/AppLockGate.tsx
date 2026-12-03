@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Eye, EyeOff, Loader2, LockKeyhole, Minus, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { ApiService, AppLockStatus } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
@@ -144,7 +143,7 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
 
   return <>
     <div className="contents" inert={blocked || undefined} aria-hidden={blocked || undefined}>{children}</div>
-    {blocked && createPortal(<div ref={overlayRef} data-theme={currentTheme.id} data-app-lock-initializing={initializing || undefined} className={`fixed inset-0 flex min-h-0 flex-col text-main overflow-hidden select-none ${initializing && !primary ? 'bg-transparent' : 'bg-canvas'}`} style={{ zIndex: 2147483646 }} role={initializing ? undefined : 'dialog'} aria-modal={initializing ? undefined : true} aria-label={initializing ? undefined : tr("settings:appLockGate.applicationLock")} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') event.preventDefault(); }}>
+    {blocked && createPortal(<div ref={overlayRef} data-theme={currentTheme.id} data-app-lock-initializing={initializing || undefined} className={`app-lock-gate fixed inset-0 flex min-h-0 flex-col text-main overflow-hidden select-none ${initializing && !primary ? 'bg-transparent' : 'bg-canvas'}`} style={{ zIndex: 2147483646 }} role={initializing ? undefined : 'dialog'} aria-modal={initializing ? undefined : true} aria-label={initializing ? undefined : tr("settings:appLockGate.applicationLock")} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') event.preventDefault(); }}>
       {/* Ambient background glow layers */}
       {!(initializing && !primary) && (
         <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
@@ -154,19 +153,19 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
       )}
 
       {!initializing && <>
-      {primary && <div className="flex h-12 shrink-0 items-center justify-between border-b border-edge/80 bg-surface/80 backdrop-blur-md px-4" data-tauri-drag-region>
+      {primary && <div className="app-lock-topbar flex h-12 shrink-0 items-center justify-between border-b border-edge/80 bg-surface/80 backdrop-blur-md px-4" data-tauri-drag-region>
         <div className="flex items-center gap-2.5" data-tauri-drag-region>
           <LanMindLogo size="sm" showText subtitle={tr("settings:appLockGate.lanmind")} />
           <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[11px] font-medium text-info ml-2">
             <ShieldCheck className="h-3 w-3" />{tr("settings:appLockGate.securelyLocked")}</span>
         </div>
         {isTauri() && <div className="flex gap-1 items-center">
-          <button type="button" title={tr("settings:appLockGate.minimize")} aria-label={tr("settings:appLockGate.minimizeLockedWindow")} className="window-control-button flex h-8 w-8 items-center justify-center rounded-md" onClick={() => void getCurrentWindow().minimize()}><Minus className="h-4 w-4" /></button>
-          <button type="button" title={tr("settings:appLockGate.close")} aria-label={tr("settings:appLockGate.closeLockedWindow")} className="window-control-button window-control-button-close flex h-8 w-8 items-center justify-center rounded-md" onClick={() => void getCurrentWindow().close()}><X className="h-4 w-4" /></button>
+          <button type="button" title={tr("settings:appLockGate.minimize")} aria-label={tr("settings:appLockGate.minimizeLockedWindow")} className="window-control-button flex h-8 w-8 items-center justify-center rounded-md" onClick={() => void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().minimize())}><Minus className="h-4 w-4" /></button>
+          <button type="button" title={tr("settings:appLockGate.close")} aria-label={tr("settings:appLockGate.closeLockedWindow")} className="window-control-button window-control-button-close flex h-8 w-8 items-center justify-center rounded-md" onClick={() => void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().close())}><X className="h-4 w-4" /></button>
         </div>}
       </div>}
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4 sm:p-6">
-        <div className="w-full max-w-[400px] rounded-2xl border border-edge bg-card p-6 sm:p-7 shadow-popover relative">
+        <div className="app-lock-card w-full max-w-[400px] rounded-2xl border border-edge bg-card p-6 sm:p-7 shadow-popover relative">
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-info/30 to-transparent" aria-hidden="true" />
           
           <div className="mb-5 flex items-center justify-center">

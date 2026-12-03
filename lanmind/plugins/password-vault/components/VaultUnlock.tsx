@@ -63,9 +63,9 @@ export const VaultUnlock: React.FC<VaultUnlockProps> = ({
   }, [configured]);
 
   return (
-    <div className="flex h-full w-full items-center justify-center overflow-auto bg-canvas p-6">
+    <div className="vault-unlock-view flex h-full w-full items-center justify-center overflow-auto bg-canvas p-6">
       <form
-        className="w-full max-w-md space-y-5 rounded-2xl border border-edge bg-surface p-7 shadow-popover"
+        className="vault-unlock-card w-full max-w-md space-y-5 rounded-2xl border border-edge bg-surface p-7 shadow-popover"
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();

@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTheme } from './context/ThemeContext';
+import { UiGlass } from './components/ui/UiGlass';
 import { ThemeId, ThemePreference } from './types';
 import { playNotificationSound } from './utils/notificationSound';
 import {
@@ -437,15 +438,14 @@ export function NotificationWindow() {
       data-tauri-drag-region
     >
       {/* Outer border & subtle glow wrapper (strictly contains radial lighting & avoids clipping artifacts) */}
-      <div
+      <UiGlass
+        variant="regular"
         ref={contentRef}
-        className="notification-content relative flex min-h-[198px] w-full flex-col justify-between rounded-2xl border p-3.5 transition-all duration-300"
+        className="notification-content notification-card relative flex min-h-[198px] w-full flex-col justify-between rounded-2xl border border-edge bg-surface text-main p-3.5 transition-all duration-300"
         style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-main)',
-          color: 'var(--text-main)',
+          '--notification-shadow-glow': appearance.shadowGlow,
           boxShadow: `var(--panel-shadow), 0 0 16px -2px ${appearance.shadowGlow}`,
-        }}
+        } as React.CSSProperties}
       >
         {/* Decorative radial lighting safely contained inside the card */}
         <div
@@ -495,12 +495,9 @@ export function NotificationWindow() {
               <button
                 type="button"
                 onClick={() => setIsSnoozeOpen((prev) => !prev)}
-                className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium transition-all"
-                style={{
-                  backgroundColor: isSnoozeOpen ? 'var(--bg-hover)' : 'color-mix(in srgb, var(--bg-card) 85%, transparent)',
-                  border: '1px solid var(--border-subtle)',
-                  color: isSnoozeOpen ? 'var(--text-main)' : 'var(--text-sub)',
-                }}
+                className={`notification-snooze-trigger flex items-center gap-1 rounded-lg border border-subtle px-2 py-0.5 text-[11px] font-medium transition-all ${
+                  isSnoozeOpen ? 'bg-hover text-main' : 'bg-card/85 text-sub'
+                }`}
                 title={tr("common:notificationWindow.chooseSnoozeDuration")}
                 aria-expanded={isSnoozeOpen}
               >
@@ -510,13 +507,9 @@ export function NotificationWindow() {
               </button>
 
               {isSnoozeOpen && (
-                <div
-                  className="absolute right-0 top-full z-50 mt-1 min-w-[116px] overflow-hidden rounded-xl border p-1 shadow-popover animate-in fade-in zoom-in-95 duration-100"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-main)',
-                    boxShadow: 'var(--popover-shadow)',
-                  }}
+                <UiGlass
+                  variant="regular"
+                  className="notification-snooze-menu absolute right-0 top-full z-50 mt-1 min-w-[116px] overflow-hidden rounded-xl border border-edge bg-surface p-1 shadow-popover animate-in fade-in zoom-in-95 duration-100"
                 >
                   {SNOOZE_OPTIONS.map((opt) => (
                     <button
@@ -529,7 +522,7 @@ export function NotificationWindow() {
                       <span>{opt.label}</span>
                     </button>
                   ))}
-                </div>
+                </UiGlass>
               )}
             </div>
 
@@ -548,13 +541,9 @@ export function NotificationWindow() {
         </div>
 
         {/* Content Body Area: Compact framed task card */}
-        <div
-          className="relative z-10 my-auto flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-all"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--bg-card) 60%, var(--bg-surface))',
-            borderColor: 'color-mix(in srgb, var(--border-subtle) 80%, transparent)',
-            boxShadow: 'var(--soft-shadow)',
-          }}
+        <UiGlass
+          variant="clear"
+          className="notification-inner-card relative z-10 my-auto flex items-center gap-3 rounded-xl border border-subtle/80 bg-card/70 px-3 py-2.5 shadow-soft transition-all"
         >
           {/* Main icon with ringing micro-animation */}
           <div
@@ -607,7 +596,7 @@ export function NotificationWindow() {
               )}
             </div>
           </div>
-        </div>
+        </UiGlass>
 
         {/* Bottom Section: Action Bar & Integrated Progress Bar */}
         <div className="relative z-10 flex flex-col pt-0.5">
@@ -674,7 +663,7 @@ export function NotificationWindow() {
             </div>
           )}
         </div>
-      </div>
+      </UiGlass>
 
       {/* Standalone browser mode: Mini theme test dock */}
       {!isTauriEnv() && (

@@ -28,6 +28,7 @@ import { splitTaskDueDate } from '../../utils/taskDateTime';
 import { PriorityFlag } from '../PriorityFlag';
 import { ThemeCheckbox } from '../ThemeCheckbox';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
+import { UiGlass } from '../ui/UiGlass';
 
 const CHIP_HEIGHT = 18; // h-4.5 (18px)
 const CHIP_GAP = 2; // gap-0.5 (2px)
@@ -240,7 +241,7 @@ export function DesktopMonthGrid({
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden select-none">
       {/* Weekday headers row */}
       <div
-        className={`grid shrink-0 grid-cols-[32px_repeat(7,1fr)] border-b text-center text-[11px] font-semibold py-1.5 ${
+        className={`desktop-cal-weekdays grid shrink-0 grid-cols-[32px_repeat(7,1fr)] border-b text-center text-[11px] font-semibold py-1.5 ${
           isLight ? 'border-black/10 text-slate-700 bg-white/30' : 'border-white/10 text-slate-300 bg-black/20'
         }`}
       >
@@ -261,7 +262,7 @@ export function DesktopMonthGrid({
             <React.Fragment key={`row-${rowIndex}`}>
               {/* Week Number column */}
               <div
-                className={`flex items-center justify-center text-[10px] font-mono border-r ${
+                className={`desktop-cal-weeknum flex items-center justify-center text-[10px] font-mono border-r ${
                   isLight
                     ? 'border-black/10 text-slate-500 bg-white/20'
                     : 'border-white/10 text-slate-400 bg-black/20'
@@ -283,24 +284,22 @@ export function DesktopMonthGrid({
                     key={cell.dateStr}
                     data-desktop-cal-date={cell.dateStr}
                     onDoubleClick={() => onOpenNewTask(cell.dateStr)}
-                    className={`group/cell relative flex min-h-0 min-w-0 flex-col p-1 border-r border-b transition-colors ${
+                    className={`desktop-cal-cell group/cell relative flex min-h-0 min-w-0 flex-col p-1 border-r border-b transition-colors ${
                       isLight ? 'border-black/5 hover:bg-black/5' : 'border-white/5 hover:bg-white/5'
                     } ${
                       !cell.isCurrentMonth
-                        ? 'opacity-40'
+                        ? 'desktop-cal-cell-outside opacity-40'
                         : isToday
-                        ? isLight
-                          ? 'bg-accent/15 ring-1 ring-accent/40'
-                          : 'bg-accent/25 ring-1 ring-accent/50'
+                        ? `desktop-cal-cell-today ${isLight ? 'bg-accent/15 ring-1 ring-accent/40' : 'bg-accent/25 ring-1 ring-accent/50'}`
                         : ''
                     }`}
                   >
                     {/* Day number & Lunar text */}
                     <div className="flex h-4 shrink-0 items-center justify-between text-xs">
                       <span
-                        className={`size-4 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                        className={`desktop-cal-day-num size-4 rounded-full flex items-center justify-center text-[11px] font-bold ${
                           isToday
-                            ? 'bg-accent text-on-accent'
+                            ? 'desktop-cal-today-pill bg-accent text-on-accent'
                             : isLight
                             ? 'text-slate-800'
                             : 'text-slate-200'
@@ -347,7 +346,7 @@ export function DesktopMonthGrid({
                               backgroundColor: style.background,
                               borderColor: style.borderColor,
                             }}
-                            className={`flex h-4.5 shrink-0 items-center gap-1 rounded border px-1 text-[10px] leading-none transition-all cursor-pointer hover:brightness-110 active:scale-[0.98] ${
+                            className={`desktop-cal-task-pill flex h-4.5 shrink-0 items-center gap-1 rounded border px-1 text-[10px] leading-none transition-all cursor-pointer hover:brightness-110 active:scale-[0.98] ${
                               isDone ? 'opacity-50 line-through' : ''
                             }`}
                           >
@@ -386,7 +385,7 @@ export function DesktopMonthGrid({
                             openDayPopover(cell.dateStr, e.currentTarget);
                           }}
                           onDoubleClick={(e) => e.stopPropagation()}
-                          className={`flex h-4 shrink-0 items-center rounded px-1 text-left text-[9.5px] font-medium leading-none transition-colors cursor-pointer ${
+                          className={`desktop-cal-more-btn flex h-4 shrink-0 items-center rounded px-1 text-left text-[9.5px] font-medium leading-none transition-colors cursor-pointer ${
                             isLight
                               ? 'text-slate-600 hover:bg-black/10 hover:text-slate-900'
                               : 'text-slate-300 hover:bg-white/15 hover:text-white'
@@ -412,7 +411,8 @@ export function DesktopMonthGrid({
       {expandedDay &&
         popoverPos &&
         createPortal(
-          <div
+          <UiGlass
+            variant="regular"
             ref={popoverRef}
             data-theme={isLight ? 'light' : 'dark'}
             data-no-drag="true"
@@ -423,12 +423,8 @@ export function DesktopMonthGrid({
               left: popoverPos.left,
               transition: 'none',
             }}
-            className={`desktop-cal-day-popover fixed z-50 w-[264px] max-w-[calc(100vw-16px)] rounded-xl border p-2.5 shadow-2xl backdrop-blur-md select-none ${
+            className={`desktop-cal-day-popover fixed z-50 w-[264px] max-w-[calc(100vw-16px)] rounded-2xl border border-edge bg-surface/95 text-main p-2.5 shadow-2xl select-none ${
               popoverPos.originClass
-            } ${
-              isLight
-                ? 'border-black/10 bg-white/95 text-slate-800'
-                : 'border-white/15 bg-slate-900/95 text-slate-100'
             }`}
           >
             <div
@@ -558,7 +554,7 @@ export function DesktopMonthGrid({
                 })
               )}
             </div>
-          </div>,
+          </UiGlass>,
           document.body
         )}
     </div>

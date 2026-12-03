@@ -63,7 +63,7 @@ export const WikiImageLightbox: React.FC<WikiImageLightboxProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="mb-3 flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-edge bg-surface/95 px-4 py-2 text-xs text-main shadow-popover"
+        className="glass-popover mb-3 flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-edge bg-surface/95 px-4 py-2 text-xs text-main shadow-popover"
       >
         <span className="truncate font-mono" title={image.name}>{image.name}</span>
         <div className="flex shrink-0 items-center gap-2">

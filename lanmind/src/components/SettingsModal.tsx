@@ -454,7 +454,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
 
   const contentShell = (content: React.ReactNode) => (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+    <div className="settings-content-shell flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
       <div ref={contentAreaRef} aria-label={activeTitle} className="settings-content-scroll min-h-0 flex-1 overflow-y-auto bg-canvas/40">
         <div className="settings-content">{content}</div>
       </div>
@@ -628,7 +628,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         aria-label={tr('settings:settingsModal.settings')}
         className="settings-shell settings-dialog flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in fade-in zoom-in-95 duration-150"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-edge bg-surface px-6 py-3">
+        <div className="settings-header flex shrink-0 items-center justify-between border-b border-edge bg-surface px-6 py-3">
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-info" />
             <h2 className="text-sm font-bold text-main">{tr('settings:settingsModal.settings')}</h2>
