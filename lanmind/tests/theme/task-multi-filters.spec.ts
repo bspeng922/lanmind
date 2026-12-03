@@ -82,7 +82,7 @@ test('people and projects are searchable, choices stay available, clear preserve
   const panel = await filters(page);
   await panel.getByRole('button', { name: '任务负责人', exact: true }).click();
   const menu = page.getByRole('listbox', { name: '任务负责人', exact: true });
-  await menu.getByRole('textbox', { name: '搜索选项' }).fill('协作');
+  await page.getByRole('searchbox', { name: '搜索选项' }).fill('协作');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(menu.getByRole('option', { name: '协作成员', exact: true })).toHaveAttribute('aria-selected', 'true');

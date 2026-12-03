@@ -108,7 +108,14 @@ export function useAgentSession({
     () =>
       coalesceRefresh(async () => {
         const conversations = await AI.call<Conversation[]>('conversations');
-        if (alive.current) setData((d) => ({ ...d, conversations }));
+        if (alive.current) setData((d) => (
+          d.conversations.length === conversations.length &&
+          d.conversations.every((previous, index) =>
+            previous.id === conversations[index].id && previous.revision === conversations[index].revision &&
+            previous.updatedAt === conversations[index].updatedAt)
+            ? d
+            : { ...d, conversations }
+        ));
       }),
     [],
   );
@@ -305,12 +312,51 @@ export function useAgentSession({
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
+    let frame: number | undefined;
+    let textEvents: AIEvent[] = [];
+    const flushText = () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      frame = undefined;
+      const events = textEvents;
+      textEvents = [];
+      const scope = getWorkspaceContext();
+      if (!events.length || disposed || !alive.current || !scope) return;
+      setView((old) => {
+        if (!old || old.conversation.id !== activeIdRef.current) return old;
+        const runsById = new Map(old.runs.map(run => [run.id, run]));
+        const updates = new Map<string, { seq: number; chunks: string[] }>();
+        for (const event of events) {
+          if (event.conversationId !== old.conversation.id || event.workspaceId !== scope.workspaceId ||
+            event.userId !== scope.userId || event.contextRevision !== scope.revision) continue;
+          const run = runsById.get(event.runId);
+          if (!run) continue;
+          const update = updates.get(run.id);
+          if (event.seq <= (update?.seq ?? run.seq)) continue;
+          const chunks = update?.chunks ?? [];
+          chunks.push(event.payload.text ?? '');
+          updates.set(run.id, { seq: event.seq, chunks });
+        }
+        if (!updates.size) return old;
+        const textByMessage = new Map<string, string>();
+        const runs = old.runs.map(run => {
+          const update = updates.get(run.id);
+          if (!update) return run;
+          textByMessage.set(run.assistantMessageId, update.chunks.join(''));
+          return { ...run, seq: update.seq };
+        });
+        const messages = old.messages.map(message => {
+          const text = textByMessage.get(message.id);
+          return text ? { ...message, content: message.content + text } : message;
+        });
+        return { ...old, runs, messages };
+      });
+    };
     if (isTauri()) {
       void listen<AIEvent>('ai://event', (event) => {
         const e = event.payload;
         const scope = getWorkspaceContext();
         if (
-          !scope ||
+          disposed || !scope ||
           scope.workspaceId !== e.workspaceId ||
           scope.userId !== e.userId ||
           scope.revision !== e.contextRevision ||
@@ -318,6 +364,14 @@ export function useAgentSession({
         )
           return;
         if (e.conversationId === activeIdRef.current) {
+          if (e.type === 'text.delta' && !e.payload.run) {
+            textEvents.push(e);
+            if (textEvents.length >= 128) flushText();
+            else if (frame === undefined) frame = window.requestAnimationFrame(flushText);
+            return;
+          }
+          // A run update or terminal snapshot may include the text already.
+          flushText();
           setView((old) => {
             if (!old || old.conversation.id !== e.conversationId) return old;
             const existing = old.runs.find((r) => r.id === e.runId);
@@ -331,15 +385,6 @@ export function useAgentSession({
                 messages: old.messages.some((m) => m.id === message.id)
                   ? old.messages.map((m) => (m.id === message.id ? message : m))
                   : [...old.messages, message],
-              };
-            }
-            if (e.type === 'text.delta' && existing) {
-              return {
-                ...old,
-                runs: old.runs.map((r) => (r.id === e.runId ? { ...r, seq: e.seq } : r)),
-                messages: old.messages.map((m) =>
-                  m.id === existing.assistantMessageId ? { ...m, content: m.content + (e.payload.text ?? '') } : m,
-                ),
               };
             }
             return old;
@@ -360,6 +405,8 @@ export function useAgentSession({
     }, 5000);
     return () => {
       disposed = true;
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      textEvents = [];
       off?.();
       stopPolling();
     };
@@ -415,7 +462,7 @@ export function useAgentSession({
 
   const runSubmit = useCallback(
     async (opts: { inputValue?: RunRequest['input']; draftText?: string; draftAttachments?: AIAttachment[] }) => {
-      if (sending.current || currentRun) return false;
+      if (sending.current || viewRef.current?.runs.some(activeRun)) return false;
       const { inputValue, draftText = '', draftAttachments = [] } = opts;
       if (!inputValue && !draftText.trim() && !draftAttachments.length && !pending.current) return false;
       if (needsRootGrant || (needsToolTest && !pending.current)) return false;
@@ -484,7 +531,7 @@ export function useAgentSession({
         if (alive.current) setSubmitting(false);
       }
     },
-    [create, currentRun, mcp, mode, model, needsRootGrant, needsToolTest, refreshList, refreshView, roots, skills],
+    [create, mcp, mode, model, needsRootGrant, needsToolTest, refreshList, refreshView, roots, skills],
   );
 
   const patch = useCallback(

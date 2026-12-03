@@ -28,7 +28,7 @@ import { AIShareModal } from './AIShareModal';
 import { AIUserPromptsTimeline, type UserPromptItem } from './AIUserPromptsTimeline';
 import { BrandIcon, detectModelBrand } from './GroupedModelSelect';
 import { ModelSettingsPanel } from './ModelSettingsPanel';
-import { AI, isChatConnection, modelKey, parseModelKey } from './aiClient';
+import { AI, isChatConnection, modelKey, parseModelKey, type RunRequest } from './aiClient';
 import { saveConversationConfig } from './aiConversationConfig';
 import { copyAIConversationReference } from './aiLinks';
 import { useAgentSession } from './useAgentSession';
@@ -87,6 +87,10 @@ export const AgentWorkspace: React.FC<Props> = ({
     onClearComposer: clearComposer,
     settingsOpen: settings,
   });
+  const pickSuggestion = useCallback((prompt: string) => composerRef.current?.setDraft(prompt), []);
+  const openSettings = useCallback(() => setSettings(true), []);
+  const { runSubmit } = s;
+  const submitInput = useCallback((inputValue?: RunRequest['input']) => runSubmit({ inputValue }), [runSubmit]);
 
   const activeModelInfo = useMemo(() => {
     if (!s.model) return null;
@@ -406,10 +410,10 @@ export const AgentWorkspace: React.FC<Props> = ({
             currentUser={currentUser}
             hasEnabledModels={hasEnabledModels}
             onScroll={handleMessagesScroll}
-            onPickSuggestion={(prompt) => composerRef.current?.setDraft(prompt)}
-            onOpenSettings={() => setSettings(true)}
+            onPickSuggestion={pickSuggestion}
+            onOpenSettings={openSettings}
             onSaveEdit={s.handleSaveEdit}
-            onSubmit={(inputValue) => s.runSubmit({ inputValue })}
+            onSubmit={submitInput}
             onPatchConversation={s.patch}
             onRefreshView={s.refreshView}
             onOpenArtifact={s.handleOpenArtifact}

@@ -7,7 +7,7 @@ import { Task, Project, User, Priority, WeekStartDay, WorkItemState, TaskAttachm
 import { getStoredWeekStartDay, WEEK_START_CHANGE_EVENT } from '../utils/calendarGrid';
 import { resolveTaskGroup } from '../utils/taskGrouping';
 import { expandTaskOccurrences } from '../utils/recurrence';
-import { compareTasks, filterTasksByLayout, ProjectLayout, useTaskLayout, useTaskToday } from '../utils/taskLayout';
+import { filterTasksByLayout, ProjectLayout, useTaskLayout, useTaskToday } from '../utils/taskLayout';
 import {
   defaultStateFor,
   isCancelled,
@@ -158,54 +158,40 @@ export const ListView: React.FC<ListViewProps> = ({
     }
   }, [currentUser.id]);
 
+  const locale = currentLocale();
   const filteredTasks = useMemo(
     () =>
       filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')).filter((task) => {
-        if (selectedProjectId && task.projectId !== selectedProjectId) return false;
+        if (task.parentTaskId || (selectedProjectId && task.projectId !== selectedProjectId)) return false;
         return (
           !dateFilter ||
           task.dueDate?.slice(0, 10) === dateFilter ||
           expandTaskOccurrences(task, dateFilter, dateFilter).length > 0
         );
       }),
-    [tasks, layout, searchQuery, today, selectedProjectId, dateFilter],
+    [tasks, layout, searchQuery, today, selectedProjectId, dateFilter, locale],
   );
 
-  const taskGroupMeta = (task: Task) => {
-    if (pinnedTaskIds.has(task.id)) {
-      return { key: 'pin', label: tr("tasks:listView.pin"), sortRank: '0:' };
-    }
-    return resolveTaskGroup(task, {
-      groupMode,
-      states,
-      users,
-      todayKey: today,
-      weekStartDay,
-      priorityLabels: PRIORITY_LABELS,
-    });
-  };
-
-  const { sortedTasks, groupCounts } = useMemo(() => {
-    const list = filteredTasks.filter((task) => !task.parentTaskId).sort((left, right) => {
-      const leftPinned = pinnedTaskIds.has(left.id);
-      const rightPinned = pinnedTaskIds.has(right.id);
-      if (leftPinned !== rightPinned) return leftPinned ? -1 : 1;
-      if (groupMode !== 'none') {
-        const leftMeta = taskGroupMeta(left);
-        const rightMeta = taskGroupMeta(right);
-        const groupCompare = leftMeta.sortRank.localeCompare(rightMeta.sortRank, currentLocale());
-        if (groupCompare !== 0) return groupCompare;
-      }
-      return compareTasks(left, right, layout);
-    });
+  const { rows, groupCounts } = useMemo(() => {
+    const options = {
+      groupMode, states, users, todayKey: today, weekStartDay, priorityLabels: PRIORITY_LABELS,
+    };
+    const pinGroup = { key: 'pin', label: tr('tasks:listView.pin'), sortRank: '0:' };
     const counts = new Map<string, number>();
-    for (const task of list) {
-      const { key } = taskGroupMeta(task);
-      counts.set(key, (counts.get(key) || 0) + 1);
+    const list = filteredTasks.map(task => {
+      const pinned = pinnedTaskIds.has(task.id);
+      const group = pinned ? pinGroup : resolveTaskGroup(task, options);
+      counts.set(group.key, (counts.get(group.key) ?? 0) + 1);
+      return { task, pinned, group };
+    });
+    // Keep the order already established by filterTasksByLayout within each group.
+    if (groupMode !== 'none' || pinnedTaskIds.size) {
+      const collator = new Intl.Collator(locale);
+      list.sort((left, right) => Number(right.pinned) - Number(left.pinned) ||
+        (groupMode === 'none' ? 0 : collator.compare(left.group.sortRank, right.group.sortRank)));
     }
-    return { sortedTasks: list, groupCounts: counts };
-  }, [filteredTasks, groupMode, pinnedTaskIds, layout, users, states, today, weekStartDay, currentLocale()]);
-  const pinnedCount = sortedTasks.filter((task) => pinnedTaskIds.has(task.id)).length;
+    return { rows: list, groupCounts: counts };
+  }, [filteredTasks, groupMode, pinnedTaskIds, users, states, today, weekStartDay, locale]);
   const totalTaskCount = tasks.filter((task) => !task.parentTaskId).length;
   const childrenByTask = useMemo(() => {
     const result = new Map<string, Task[]>();
@@ -263,7 +249,7 @@ export const ListView: React.FC<ListViewProps> = ({
 
   const attachmentsByTask = useMemo(() => {
     const map = new Map<string, TaskAttachment[]>();
-    for (const task of sortedTasks) {
+    for (const { task } of rows) {
       if (task.attachments?.length) {
         map.set(task.id, task.attachments);
         continue;
@@ -276,7 +262,7 @@ export const ListView: React.FC<ListViewProps> = ({
       }
     }
     return map;
-  }, [sortedTasks]);
+  }, [rows]);
 
   return (
     <div className="task-list-view flex-1 flex min-h-0 min-w-0 flex-col bg-canvas text-main">
@@ -296,9 +282,9 @@ export const ListView: React.FC<ListViewProps> = ({
             </button>
           )}
           <div className="task-list-count flex flex-wrap items-center gap-1.5 text-xs text-sub" role="status">
-            <span>{sortedTasks.length !== totalTaskCount
-              ? tr('tasks:listCard.visibleCount', { count: sortedTasks.length, total: totalTaskCount })
-              : <>{tr("tasks:listView.total")}<strong className="text-main">{sortedTasks.length}</strong> {tr("tasks:listView.items")}</>}</span>
+            <span>{rows.length !== totalTaskCount
+              ? tr('tasks:listCard.visibleCount', { count: rows.length, total: totalTaskCount })
+              : <>{tr("tasks:listView.total")}<strong className="text-main">{rows.length}</strong> {tr("tasks:listView.items")}</>}</span>
             {!selectedProjectId && <>
               <span className="text-quiet">·</span>
               <span className="text-success">{tr("tasks:listView.completed2", { value0: tasks.filter((t) => !t.parentTaskId && isCompleted(t, states)).length })}</span>
@@ -338,7 +324,7 @@ export const ListView: React.FC<ListViewProps> = ({
 
       {/* Task List Items Container */}
       <div className="task-list-scroll flex-1 overflow-y-auto">
-        {sortedTasks.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="text-center py-16 theme-glow-card rounded-2xl max-w-md mx-auto my-10 p-8 flex flex-col items-center border border-dashed border-subtle/60 shadow-panel">
             <div
               className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 shadow-inner"
@@ -378,15 +364,13 @@ export const ListView: React.FC<ListViewProps> = ({
             )}
           </div>
         ) : (
-          sortedTasks.map((task, taskIndex) => {
+          rows.map(({ task, group: currentGroup, pinned: isPinned }, taskIndex) => {
             const project = task.projectId ? projectById.get(task.projectId) : undefined;
             const canEdit = !readOnly && !project?.isArchived && canWriteTask(task, currentUser.id, projects);
-            const currentGroup = taskGroupMeta(task);
-            const previousGroup = taskIndex > 0 ? taskGroupMeta(sortedTasks[taskIndex - 1]) : null;
-            const isPinned = pinnedTaskIds.has(task.id);
-            const showPinnedDivider = !isPinned && taskIndex > 0 && pinnedTaskIds.has(sortedTasks[taskIndex - 1].id);
-            const showGroupHeader = showPinnedDivider || ((groupMode !== 'none' || isPinned) && currentGroup.key !== previousGroup?.key);
-            const groupCount = isPinned ? pinnedCount : (groupCounts.get(currentGroup.key) || 0);
+            const previous = rows[taskIndex - 1];
+            const showPinnedDivider = !isPinned && previous?.pinned;
+            const showGroupHeader = showPinnedDivider || ((groupMode !== 'none' || isPinned) && currentGroup.key !== previous?.group.key);
+            const groupCount = groupCounts.get(currentGroup.key) ?? 0;
 
             return (
               <React.Fragment key={task.id}>

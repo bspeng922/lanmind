@@ -1,10 +1,11 @@
 use super::{
-    crypto::{self, Header, Sealed},
+    crypto::{self, Header},
     model::*,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant, SystemTime},
@@ -54,7 +55,7 @@ impl Session {
         false
     }
 }
-fn sql<T>(result: rusqlite::Result<T>) -> Result<T, String> {
+fn sql<T, E>(result: Result<T, E>) -> Result<T, String> {
     result.map_err(|_| "VAULT_STORAGE".into())
 }
 pub(crate) fn parse<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
@@ -77,19 +78,25 @@ pub(crate) fn header(conn: &Connection) -> Result<Header, String> {
     serde_json::from_str(&raw).map_err(|_| "VAULT_CORRUPT".into())
 }
 pub(crate) fn read(conn: &Connection, key: &[u8; 32]) -> Result<Zeroizing<Contents>, String> {
-    let h = header(conn)?;
-    let (nonce, ciphertext) = sql(conn.query_row(
-        "SELECT nonce,ciphertext FROM vault_data WHERE id=1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+    let mut stmt = sql(conn.prepare(
+        "SELECT m.header,m.revision,d.nonce,d.ciphertext
+         FROM metadata m JOIN vault_data d USING(id) WHERE m.id=1",
     ))?;
-    let revision: u64 =
-        sql(conn.query_row("SELECT revision FROM metadata WHERE id=1", [], |r| r.get(0)))?;
-    let bytes = crypto::open(
+    let mut rows = sql(stmt.query([]))?;
+    let row = sql(rows.next())?.ok_or("VAULT_STORAGE")?;
+    let h: Header = serde_json::from_str(sql(sql(row.get_ref(0))?.as_str())?)
+        .map_err(|_| "VAULT_CORRUPT")?;
+    let revision: u64 = sql(row.get(1))?;
+    let nonce = sql(sql(row.get_ref(2))?.as_str())?;
+    let ciphertext = sql(sql(row.get_ref(3))?.as_str())?;
+    let bytes = crypto::open_parts(
         key,
-        &Sealed { nonce, ciphertext },
+        nonce,
+        ciphertext,
         format!("lanmind-vault-data-v1:{}:{revision}", h.vault_id).as_bytes(),
     )?;
+    drop(rows);
+    drop(stmt);
     serde_json::from_slice(&bytes)
         .map(Zeroizing::new)
         .map_err(|_| "VAULT_CORRUPT".into())
@@ -105,9 +112,9 @@ pub(crate) fn write(conn: &Connection, key: &[u8; 32], contents: &Contents) -> R
     {
         return Err("VAULT_FILE_SIZE".into());
     }
-    let sealed = crypto::seal(
+    let sealed = crypto::seal_in_place(
         key,
-        &bytes,
+        bytes,
         format!("lanmind-vault-data-v1:{}:{}", h.vault_id, revision + 1).as_bytes(),
     )?;
     let tx = sql(conn.unchecked_transaction())?;
@@ -449,8 +456,9 @@ impl Runtime {
                     serde_json::to_value(entry.summary()).map_err(|_| "VAULT_INVALID")?
                 },
                 "move" => { let folder = payload["folderId"].as_str(); require_folder(folder,&c.folders)?;
-                    let ids = payload["ids"].as_array().ok_or("VAULT_INVALID")?;
-                    for entry in &mut c.entries { if ids.iter().any(|id| id == &entry.id) { entry.folder_id = folder.map(str::to_string); entry.revision += 1; entry.updated_at=now(); } }
+                    let ids: HashSet<_> = payload["ids"].as_array().ok_or("VAULT_INVALID")?
+                        .iter().filter_map(Value::as_str).collect();
+                    for entry in &mut c.entries { if ids.contains(entry.id.as_str()) { entry.folder_id = folder.map(str::to_string); entry.revision += 1; entry.updated_at=now(); } }
                     changed = true; Value::Null },
                 "saveFolder" => {
                     let mut folder: Folder = parse(payload["folder"].clone())?;
@@ -466,8 +474,7 @@ impl Runtime {
                 "deleteFolder" => {
                     let folder_id = text(&payload,"id")?;
                     if !c.folders.iter().any(|f| f.id==folder_id) { return Err("VAULT_NOT_FOUND".into()); }
-                    let mut ids = vec![folder_id.to_string()];
-                    loop { let next:Vec<_> = c.folders.iter().filter(|f| f.parent_id.as_ref().is_some_and(|p|ids.contains(p)) && !ids.contains(&f.id)).map(|f|f.id.clone()).collect(); if next.is_empty(){break;} ids.extend(next); }
+                    let ids = folder_subtree(&c.folders, folder_id);
                     for entry in &mut c.entries { if entry.folder_id.as_ref().is_some_and(|id|ids.contains(id)) { entry.folder_id=None; entry.revision+=1; entry.updated_at=now(); if payload["deleteEntries"]==true {entry.deleted_at=Some(now());} } }
                     c.folders.retain(|f|!ids.contains(&f.id)); changed=true; Value::Null
                 },
@@ -517,6 +524,24 @@ impl Runtime {
         })
     }
 }
+
+fn folder_subtree(folders: &[Folder], root: &str) -> HashSet<String> {
+    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
+    for folder in folders {
+        if let Some(parent) = folder.parent_id.as_deref() {
+            children.entry(parent).or_default().push(&folder.id);
+        }
+    }
+    let mut ids = HashSet::new();
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if ids.insert(id.to_owned()) {
+            if let Some(children) = children.get(id) { pending.extend(children); }
+        }
+    }
+    ids
+}
+
 pub(crate) fn require_folder(id: Option<&str>, folders: &[Folder]) -> Result<(), String> {
     if id.is_some_and(|id| !folders.iter().any(|f| f.id == id)) {
         Err("VAULT_NOT_FOUND".into())

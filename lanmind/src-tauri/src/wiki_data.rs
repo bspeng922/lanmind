@@ -3,30 +3,62 @@ use crate::db::Database;
 use chrono::Utc;
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 
 impl Database {
     pub(crate) fn wiki_pages(&self, user: &str) -> Result<Vec<Value>, String> {
         self.require_feature("wiki")?;
         let ws = self.workspace_context()?.workspace_id;
-        let mut stmt = self.conn.prepare("SELECT payload_json,version FROM wiki_documents WHERE workspace_id=? AND deleted=0 ORDER BY rowid").map_err(|e|e.to_string())?;
+        let mut stmt = self.conn.prepare("SELECT id,payload_json,version FROM wiki_documents WHERE workspace_id=? AND deleted=0 ORDER BY rowid").map_err(|e|e.to_string())?;
         let rows = stmt
             .query_map(params![ws], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
             })
             .map_err(|e| e.to_string())?;
         let mut pages = Vec::new();
         for row in rows {
-            let (raw, version) = row.map_err(|e| e.to_string())?;
-            let mut p: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-            if p["id"]
-                .as_str()
-                .is_some_and(|id| self.require_wiki_read(id, user).is_ok())
-            {
-                p["version"] = json!(version);
-                pages.push(p);
-            }
+            let (id, raw, version) = row.map_err(|e| e.to_string())?;
+            let document: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+            pages.push((id, document, version));
         }
-        Ok(pages)
+        let readable = {
+            let projects: HashSet<_> = if pages.iter().any(|(_, page, _)| page["projectId"].is_string()) {
+                self.projects(Some(user))?.into_iter().map(|project| project.id).collect()
+            } else {
+                HashSet::new()
+            };
+            let by_id: HashMap<_, _> = pages.iter().map(|(id, page, _)| (id.as_str(), page)).collect();
+            let mut visibility = HashMap::with_capacity(pages.len());
+            let mut path = Vec::new();
+            for (id, _, _) in &pages {
+                let mut cursor = id.as_str();
+                let allowed = loop {
+                    if let Some(&allowed) = visibility.get(cursor) {
+                        break allowed;
+                    }
+                    let Some(page) = by_id.get(cursor) else { break false };
+                    // A second visit before the chain resolves means it contains a cycle.
+                    visibility.insert(cursor, false);
+                    path.push(cursor);
+                    if page["projectId"].as_str().is_some_and(|project| !projects.contains(project)) {
+                        break false;
+                    }
+                    let Some(parent) = page["parentId"].as_str() else { break true };
+                    cursor = parent;
+                };
+                for id in path.drain(..) {
+                    visibility.insert(id, allowed);
+                }
+            }
+            pages.iter().map(|(_, page, _)| {
+                page["id"].as_str().is_some_and(|id| visibility.get(id) == Some(&true))
+            }).collect::<Vec<_>>()
+        };
+        Ok(pages.into_iter().zip(readable).filter_map(|((_, mut page, version), allowed)| {
+            if !allowed { return None; }
+            page["version"] = json!(version);
+            Some(page)
+        }).collect())
     }
     pub(crate) fn wiki_page(&self, id: &str, user: &str) -> Result<Value, String> {
         self.require_feature("wiki")?;
@@ -157,13 +189,23 @@ impl Database {
                 let expected=change["expectedVersion"].as_i64();
                 pages.push(self.write_wiki_page(&change["document"],expected,user)?);
             }
-            let all_pages=self.wiki_pages(user)?;
             let mut deletions=payload["deletions"].as_array().cloned().unwrap_or_default();
-            deletions.sort_by_key(|d| {
-                let mut depth=0;let mut cursor=d["id"].as_str();
-                while let Some(id)=cursor {depth+=1;cursor=all_pages.iter().find(|p|p["id"].as_str()==Some(id)).and_then(|p|p["parentId"].as_str());if depth>all_pages.len(){break;}}
-                std::cmp::Reverse(depth)
-            });
+            if deletions.len() > 1 {
+                let all_pages = self.wiki_pages(user)?;
+                let parents: HashMap<_, _> = all_pages.iter().filter_map(|page| {
+                    Some((page["id"].as_str()?, page["parentId"].as_str()))
+                }).collect();
+                deletions.sort_by_cached_key(|deletion| {
+                    let mut cursor = deletion["id"].as_str();
+                    let mut depth = 0;
+                    while let Some(id) = cursor {
+                        depth += 1;
+                        if depth > parents.len() { break; }
+                        cursor = parents.get(id).copied().flatten();
+                    }
+                    std::cmp::Reverse(depth)
+                });
+            }
             for deletion in &deletions {
                 let id=deletion["id"].as_str().ok_or("文档 ID 无效")?;let p=self.wiki_page(id,user)?;
                 if p["version"].as_i64()!=deletion["expectedVersion"].as_i64(){return Err("VERSION_CONFLICT: 文档已更新，不能删除".into());}

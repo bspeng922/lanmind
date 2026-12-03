@@ -31,7 +31,7 @@ for (const theme of ['light', 'dark']) {
     await page.goto(`/tests/theme/index.html?view=ai-workspace-isolation&theme=${theme}`);
     const composer = page.getByRole('textbox', { name: '提示词', exact: true });
     const prompt = 'A private prompt wait';
-    const shownPrompt = page.getByRole('main').getByText(prompt, { exact: true });
+    const shownPrompt = page.locator('[data-message-role="user"]').getByText(prompt, { exact: true });
     await composer.fill(prompt);
     await composer.press('Enter');
     await expect(shownPrompt).toBeVisible();

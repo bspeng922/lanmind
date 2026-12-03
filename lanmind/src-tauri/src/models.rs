@@ -835,6 +835,22 @@ pub struct BootstrapData {
     pub device_id: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceOverview {
+    pub revision: String,
+    pub users: Vec<User>,
+    pub projects: Vec<Project>,
+    pub tasks: Vec<Task>,
+    pub latest_version: i64,
+    pub risk_count: usize,
+    pub assignment_notifications: Vec<TaskAssignmentNotification>,
+    pub local_directory: LocalDirectory,
+    pub states: Vec<State>,
+    pub workspace: Workspace,
+    pub workspace_members: Vec<WorkspaceMember>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectFileRecord {

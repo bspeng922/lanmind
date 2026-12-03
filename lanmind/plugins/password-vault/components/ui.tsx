@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { X } from 'lucide-react';
 import { tr } from '../../../src/i18n';
 import { ThemeSelect } from '../../../src/components/ThemeSelect';
-import { folderPath, type VaultFolder } from '../client';
+import { indexVaultFolders, type VaultFolder } from '../client';
 
 export const inputClass = 'ui-field w-full rounded-lg border border-edge bg-input px-3 py-2 text-xs text-main placeholder:text-quiet outline-none focus:border-accent transition-colors';
 export const textareaClass = 'w-full rounded-lg border border-edge bg-input px-3 py-2 text-xs text-main placeholder:text-quiet outline-none focus:border-accent transition-colors';
@@ -89,16 +89,15 @@ export function FolderSelect({
   ariaLabel?: string;
   portal?: boolean;
 }) {
-  const options = useMemo(() => [
-    { value: '', label: emptyLabel || tr('vault:unfiled') },
-    ...folders
-      .filter((f) => !exclude?.has(f.id))
-      .sort((a, b) => folderPath(folders, a.id).localeCompare(folderPath(folders, b.id)))
-      .map((f) => ({
-        value: f.id,
-        label: folderPath(folders, f.id),
-      })),
-  ], [folders, exclude, emptyLabel]);
+  const options = useMemo(() => {
+    const index = indexVaultFolders(folders);
+    return [
+      { value: '', label: emptyLabel || tr('vault:unfiled') },
+      ...folders.filter(folder => !exclude?.has(folder.id))
+        .map(folder => ({ value: folder.id, label: index.path(folder.id) }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    ];
+  }, [folders, exclude, emptyLabel]);
 
   return (
     <ThemeSelect

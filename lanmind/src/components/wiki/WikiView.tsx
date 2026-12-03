@@ -43,6 +43,7 @@ import { useWikiProjects } from './useWikiProjects';
 import type { User } from '../../types';
 import { saveExportFile } from '../../utils/saveExportFile';
 import { beginExportNotice, clearExportNotice, showToast } from '../../utils/toast';
+import { coalesceRefresh } from '../../utils/refresh';
 
 const SAVE_DEBOUNCE = 350;
 
@@ -100,7 +101,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let unlisten: (() => void) | undefined;
-    const refresh = async () => {
+    const refresh = coalesceRefresh(async () => {
       if (!alive || !scope || !sameWorkspace(scope)) return;
       if (saveErrorRef.current) return;
       if (pendingRef.current || editorDraftRef.current || wikiSaveBlocked(storageKey)) { clearTimeout(retry); retry = setTimeout(refresh, SAVE_DEBOUNCE + 100); return; }
@@ -117,10 +118,14 @@ export const WikiView: React.FC<WikiViewProps> = ({
           saveWikiState(next, workspaceId, scope, false);
         }
       } catch (error) { if (alive) console.error(error); }
-    };
+    });
     void refresh();
-    if (isTauri()) void listen<{ workspaceId?: string }>('sync://operation', event => {
-      if (event.payload.workspaceId === workspaceId) void refresh();
+    if (isTauri()) void listen<{ workspaceId?: string; entityTypes?: string[] }>('sync://operation', event => {
+      const { entityTypes } = event.payload;
+      if (event.payload.workspaceId === workspaceId &&
+        (!entityTypes || entityTypes.some(type => type === 'wiki_document' || type === 'project' || type === 'workspace_member'))) {
+        void refresh();
+      }
     }).then(dispose => { if (!alive) dispose(); else unlisten = dispose; });
     return () => { alive = false; clearTimeout(retry); unlisten?.(); };
   }, [workspaceId, scope]);
@@ -131,10 +136,11 @@ export const WikiView: React.FC<WikiViewProps> = ({
       if (detail.key !== storageKey || !sameWorkspace(scope)) return;
       setPendingSave(!!detail.pending || !!pendingRef.current);
       if (detail.error) { saveErrorRef.current = detail.error; setSaveError(detail.error); setStorageOk(false); return; }
-      if (!detail.documents) return;
+      if (!detail.documents?.length) return;
+      const byId = new Map(detail.documents.map(doc => [doc.id, doc]));
       // 本窗口保存图标、标签后，尚未发布的正文草稿仍基于这次已确认的版本。
       const draft = editorDraftRef.current;
-      const acknowledged = detail.documents?.find(doc => doc.id === draft?.pageId);
+      const acknowledged = draft && byId.get(draft.pageId);
       if (draft && acknowledged) {
         editorDraftRef.current = { ...draft, patch: { ...draft.patch, version: acknowledged.version } };
         try {
@@ -144,7 +150,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
         } catch { /* The live draft remains available. */ }
       }
       const next = { ...stateRef.current, documents: stateRef.current.documents.map(doc => {
-        const saved = detail.documents?.find(p => p.id === doc.id);
+        const saved = byId.get(doc.id);
         return saved ? { ...doc, version: saved.version, updatedAt: saved.updatedAt } : doc;
       }) };
       stateRef.current = next; setState(next); saveWikiState(next, workspaceId, scope, false);

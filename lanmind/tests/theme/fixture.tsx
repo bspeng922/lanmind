@@ -423,6 +423,20 @@ function taskFormStates(projectId: string | null): WorkItemState[] {
 ApiService.getStates = async (projectId) => projectId ? taskFormStates(projectId) : [...taskFormStates(null), ...fixtureProjects.flatMap((item) => taskFormStates(item.id))];
 ApiService.getWorkspaceMembers = async () => [user, peer].map((member, index) => ({ workspaceId: 'fixture', userId: member.id, role: index === 0 ? 'owner' : 'member', status: 'member', requestedAt: now }));
 
+ApiService.getWorkspaceOverview = async () => ({
+  revision: 'fixture',
+  users: await ApiService.getUsers(),
+  projects: await ApiService.getProjects(user.id),
+  tasks: await ApiService.getTasks(user.id),
+  latestVersion: 1,
+  riskCount: 0,
+  assignmentNotifications: [],
+  localDirectory: { units: [], members: [] },
+  states: await ApiService.getStates(null, user.id),
+  workspace: { id: 'fixture', slug: 'fixture', name: 'Workspace', ownerId: user.id, timezone: 'UTC', createdAt: now, updatedAt: now },
+  workspaceMembers: await ApiService.getWorkspaceMembers(user.id),
+});
+
 function TaskFormFixture() {
   const [open, setOpen] = useState(!params.has('closed'));
   const [activeTask, setActiveTask] = useState<Task | null>(params.has('create') ? null : tasks[0]);

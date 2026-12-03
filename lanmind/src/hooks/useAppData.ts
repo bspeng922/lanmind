@@ -88,59 +88,48 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
     [projects],
   );
 
-  const refreshAllData = useMemo(
-    () =>
-      coalesceRefresh(async () => {
-        const requestId = ++refreshRequestId.current;
-        try {
-          const [
-            uList,
-            pList,
-            tList,
-            syncData,
-            risks,
-            assignmentNotices,
-            directory,
-            states,
-            currentWorkspace,
-            wsMembers,
-          ] = await Promise.all([
-            ApiService.getUsers(),
-            ApiService.getProjects(currentUser.id),
-            ApiService.getTasks(currentUser.id),
-            ApiService.getSyncLogsPage({ pageSize: 1 }),
-            ApiService.getRiskWarnings(currentUser.id),
-            ApiService.getTaskAssignmentNotifications(currentUser.id),
-            ApiService.getLocalDirectory(),
-            ApiService.getStates(null, currentUser.id),
-            ApiService.getWorkspace(),
-            ApiService.getWorkspaceMembers(currentUser.id).catch(() => []),
-          ]);
+  const { refreshAllData, refreshIfChanged } = useMemo(() => {
+    let revision: string | undefined;
+    let forceRefresh = false;
+    const refresh = coalesceRefresh(async () => {
+      const requestId = ++refreshRequestId.current;
+      if (forceRefresh) revision = undefined;
+      forceRefresh = false;
+      try {
+        const overview = await ApiService.getWorkspaceOverview(revision);
+        if (requestId !== refreshRequestId.current || !overview) return;
 
-          if (requestId !== refreshRequestId.current) return;
-          setUsers((prev) => (sameSerialized(prev, uList) ? prev : uList));
-          setLocalDirectory((prev) => (sameSerialized(prev, directory) ? prev : directory));
-          setProjects((prev) => (sameSerialized(prev, pList) ? prev : pList));
-          setTasks((prev) => (sameSerialized(prev, tList) ? prev : tList));
-          setSyncVersion((prev) => (prev === syncData.latestVersion ? prev : syncData.latestVersion));
-          setRiskCount((prev) => (prev === risks.length ? prev : risks.length));
-          setAssignmentNotifications((prev) => (sameSerialized(prev, assignmentNotices) ? prev : assignmentNotices));
-          setAllStates((prev) => (sameSerialized(prev, states) ? prev : states));
-          const nextPersonal = states.filter((s) => !s.projectId);
-          setPersonalStates((prev) => (sameSerialized(prev, nextPersonal) ? prev : nextPersonal));
-          setWorkspace((prev) => (sameSerialized(prev, currentWorkspace) ? prev : currentWorkspace));
-          setWorkspaceMembers((prev) => (sameSerialized(prev, wsMembers) ? prev : wsMembers));
+        revision = overview.revision;
+        setUsers((prev) => (sameSerialized(prev, overview.users) ? prev : overview.users));
+        setLocalDirectory((prev) => (sameSerialized(prev, overview.localDirectory) ? prev : overview.localDirectory));
+        setProjects((prev) => (sameSerialized(prev, overview.projects) ? prev : overview.projects));
+        setTasks((prev) => (sameSerialized(prev, overview.tasks) ? prev : overview.tasks));
+        setSyncVersion(overview.latestVersion);
+        setRiskCount(overview.riskCount);
+        setAssignmentNotifications((prev) => (sameSerialized(prev, overview.assignmentNotifications) ? prev : overview.assignmentNotifications));
+        setAllStates((prev) => (sameSerialized(prev, overview.states) ? prev : overview.states));
+        const nextPersonal = overview.states.filter((s) => !s.projectId);
+        setPersonalStates((prev) => (sameSerialized(prev, nextPersonal) ? prev : nextPersonal));
+        setWorkspace((prev) => (sameSerialized(prev, overview.workspace) ? prev : overview.workspace));
+        setWorkspaceMembers((prev) => (sameSerialized(prev, overview.workspaceMembers) ? prev : overview.workspaceMembers));
 
-          const me = uList.find((u) => u.id === currentUser.id);
-          if (me) setCurrentUser((prev) => (sameSerialized(prev, me) ? prev : me));
-        } catch (e) {
-          if (requestId === refreshRequestId.current) {
-            console.error('Error fetching data', e);
-          }
+        const me = overview.users.find((u) => u.id === currentUser.id);
+        if (me) setCurrentUser((prev) => (sameSerialized(prev, me) ? prev : me));
+      } catch (error) {
+        if (requestId === refreshRequestId.current) {
+          console.error('Error fetching data', error);
         }
-      }),
-    [currentUser.id],
-  );
+      }
+    });
+
+    return {
+      refreshAllData: () => {
+        forceRefresh = true;
+        return refresh();
+      },
+      refreshIfChanged: refresh,
+    };
+  }, [currentUser.id]);
 
   // Sync events
   useEffect(() => {
@@ -202,8 +191,8 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
   // Periodic data refresh
   useEffect(() => {
     void refreshAllData();
-    return visiblePolling(refreshAllData, 5000);
-  }, [refreshAllData]);
+    return visiblePolling(refreshIfChanged, 5000);
+  }, [refreshAllData, refreshIfChanged]);
 
   // Project-scoped custom work-item states
   useEffect(() => {

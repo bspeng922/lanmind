@@ -26,6 +26,7 @@ import {
   canTransferOrDeleteGroup,
 } from '../../utils/groupPermissions';
 import { preferredScrollBehavior } from '../../utils/motion';
+import { coalesceRefresh } from '../../utils/refresh';
 import { getWorkspaceContext, scopedStorageKey } from '../../utils/workspaceContext';
 import {
   appendUniqueMessage,
@@ -230,8 +231,9 @@ export function useLanChatSession({
     ];
   });
 
-  const messagesByIdRef = useRef<Map<string, LanChatMessage>>(new Map());
-  messagesByIdRef.current = new Map(messages.map((m) => [m.id, m]));
+  const messagesById = useMemo(() => new Map(messages.map(m => [m.id, m])), [messages]);
+  const messagesByIdRef = useRef(messagesById);
+  messagesByIdRef.current = messagesById;
 
   const [announcements, setAnnouncements] = useState<LanGroupAnnouncement[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -246,6 +248,20 @@ export function useLanChatSession({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const readObserverRef = useRef<IntersectionObserver | null>(null);
+  const onConversationReadRef = useRef(onConversationRead);
+  onConversationReadRef.current = onConversationRead;
+  const registerMessageElement = useCallback((id: string, element: HTMLDivElement | null) => {
+    const previous = messageElementRefs.current[id];
+    if (previous === element) return;
+    if (previous) readObserverRef.current?.unobserve(previous);
+    if (element) {
+      messageElementRefs.current[id] = element;
+      readObserverRef.current?.observe(element);
+    } else {
+      delete messageElementRefs.current[id];
+    }
+  }, []);
 
   const loadConversationHistory = useCallback(
     async (target: ActiveTargetType, reset: boolean) => {
@@ -462,23 +478,31 @@ export function useLanChatSession({
       setActiveTarget((prev) => (prev.type === 'group' && prev.group.id === event.payload ? { type: 'broadcast' } : prev));
     }).then((d) => (disposed ? d() : disposers.push(d)));
 
-    listen('sync://operation', () => {
-      void loadDesktopHistory();
-      void loadConversationHistory(activeTargetRef.current, true);
+    const refreshAfterSync = coalesceRefresh(async () => {
+      if (disposed) return;
       const t = activeTargetRef.current;
-      if (t.type === 'group' && t.group?.id) ApiService.getGroupAnnouncements(t.group.id).then(setAnnouncements).catch(console.error);
+      await Promise.all([
+        loadDesktopHistory(),
+        loadConversationHistory(t, true),
+        t.type === 'group' ? ApiService.getGroupAnnouncements(t.group.id).then(items => {
+          if (!disposed && conversationKeyForTarget(activeTargetRef.current) === conversationKeyForTarget(t)) setAnnouncements(items);
+        }).catch(console.error) : undefined,
+      ]);
+    });
+    listen<{ workspaceId?: string; source?: string; entityTypes?: string[] }>('sync://operation', ({ payload }) => {
+      if (payload?.workspaceId && payload.workspaceId !== getWorkspaceContext()?.workspaceId) return;
+      if (payload?.source === 'wiki' || payload?.entityTypes?.every(type =>
+        !['chat_message', 'chat_group', 'group_announcement', 'project', 'workspace_member'].includes(type))) return;
+      void refreshAfterSync();
     }).then((d) => (disposed ? d() : disposers.push(d)));
 
     return () => { disposed = true; disposers.forEach((d) => d()); };
   }, [isOpen, currentUser.id, initialConversation?.kind, initialConvTargetId, loadConversationHistory]);
 
-  const currentHistoryKeyRef = useRef('');
   useEffect(() => {
     if (!isOpen || !isTauri()) return;
-    if (currentHistoryKeyRef.current === activeConversationKey && messages.length > 0) return;
-    currentHistoryKeyRef.current = activeConversationKey;
-    void loadConversationHistory(activeTarget, true);
-  }, [activeConversationKey, activeTarget, isOpen, loadConversationHistory, messages.length]);
+    void loadConversationHistory(activeTargetRef.current, true);
+  }, [activeConversationKey, isOpen, loadConversationHistory]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -494,9 +518,10 @@ export function useLanChatSession({
   }, [isOpen, activeTarget]);
 
   useEffect(() => {
-    if (!isOpen || !messages.length) return;
+    if (!isOpen || !messagesContainerRef.current || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
+        if (readObserverRef.current !== observer) return;
         const unreadIds = entries
           .filter((e) => e.isIntersecting && e.intersectionRatio >= 0.5)
           .map((e) => (e.target as HTMLElement).dataset.chatMessageId)
@@ -510,14 +535,18 @@ export function useLanChatSession({
         setMessages((prev) =>
           prev.map((m) => (unreadSet.has(m.id) ? { ...m, readBy: Array.from(new Set([...(m.readBy || []), currentUser.id])) } : m)),
         );
-        onConversationRead?.(activeConversationKey, unreadIds);
+        onConversationReadRef.current?.(activeConversationKey, unreadIds);
         if (isTauri()) ApiService.markChatMessagesRead(unreadIds, currentUser.id).catch(console.error);
       },
       { root: messagesContainerRef.current, threshold: [0.5] },
     );
-    (Object.values(messageElementRefs.current) as Array<HTMLDivElement | null>).forEach((el) => { if (el) observer.observe(el); });
-    return () => observer.disconnect();
-  }, [activeConversationKey, currentUser.id, isOpen, messages.length, onConversationRead]);
+    readObserverRef.current = observer;
+    Object.values(messageElementRefs.current).forEach((el) => { if (el) observer.observe(el); });
+    return () => {
+      readObserverRef.current = null;
+      observer.disconnect();
+    };
+  }, [activeConversationKey, currentUser.id, isOpen]);
 
   const accessibleProjectIds = useMemo(() => new Set(accessibleProjects.map((p) => p.id)), [accessibleProjects]);
   const visibleGroups = useMemo(
@@ -591,6 +620,7 @@ export function useLanChatSession({
     messagesContainerRef,
     messagesEndRef,
     messageElementRefs,
+    registerMessageElement,
     visibleGroups,
     isActiveProjectGroupReadOnly,
     canManageActiveGroupMembers:

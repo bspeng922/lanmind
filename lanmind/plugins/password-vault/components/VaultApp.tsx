@@ -5,7 +5,7 @@
  *   <VaultApp users={User[]} currentUserId={string} incomingMessageId={string | null} onShareHandled={() => void} client?={VaultClient} />
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -28,16 +28,17 @@ import { ThemeSelect } from '../../../src/components/ThemeSelect';
 import { tr, useLocale } from '../../../src/i18n';
 import { useFeatures } from '../../../src/modules/state';
 import type { User } from '../../../src/types';
+import { coalesceRefresh } from '../../../src/utils/refresh';
 import {
   blankEntry,
   defaultPolicy,
-  descendants,
-  folderPath,
+  indexVaultFolders,
   useVault,
   vaultClient,
   vaultError,
   type VaultClient,
   type VaultEntry,
+  type VaultEntrySummary,
   type VaultFolder,
   type VaultList,
 } from '../client';
@@ -136,6 +137,7 @@ function Unlocked({
   onShareHandled,
 }: VaultProps & { client: VaultClient }) {
   const enabled = useFeatures();
+  const { locale } = useLocale();
   const [data, setData] = useState<VaultList>(emptyData);
   const [view, setView] = useState('all');
   const [query, setQuery] = useState('');
@@ -154,36 +156,38 @@ function Unlocked({
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [loadingEntry, setLoadingEntry] = useState(false);
+  const busy = mutating || loadingEntry;
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
+  const request = useRef(0);
+  const currentView = useRef(view);
+  currentView.current = view;
 
   const run = useCallback(async (operation: () => Promise<void>) => {
     setError('');
     setNotice('');
-    setBusy(true);
+    setMutating(true);
     try {
       await operation();
     } catch (e) {
       setError(vaultError(e));
     } finally {
-      setBusy(false);
+      setMutating(false);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setData(await client.call('list'));
-  }, [client]);
-
   useEffect(() => {
     let active = true;
+    const refresh = coalesceRefresh(async () => {
+      if (!active) return;
+      const next = await client.call<VaultList>('list');
+      if (active) setData(next);
+    });
     const load = () => {
-      void client
-        .call<VaultList>('list')
-        .then((next) => {
-          if (active) setData(next);
-        })
-        .catch((e) => {
-          if (active) setError(vaultError(e));
-        });
+      void refresh().catch((e) => {
+        if (active) setError(vaultError(e));
+      });
     };
     load();
     const dispose = client.onChanged(load);
@@ -231,18 +235,15 @@ function Unlocked({
   }, [query, data, client]);
 
   useEffect(() => {
+    request.current++;
+    setLoadingEntry(false);
     setSelected([]);
     setEntry(null);
   }, [view]);
 
-  const { folderPathsMap, sortedFolders } = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const f of data.folders) map.set(f.id, folderPath(data.folders, f.id));
-    const sorted = data.folders
-      .slice()
-      .sort((a, b) => (map.get(a.id) ?? '').localeCompare(map.get(b.id) ?? ''));
-    return { folderPathsMap: map, sortedFolders: sorted };
-  }, [data.folders]);
+  const folderIndex = useMemo(() => indexVaultFolders(data.folders), [data.folders]);
+  const sortedFolders = useMemo(() => [...data.folders].sort((a, b) =>
+    folderIndex.path(a.id).localeCompare(folderIndex.path(b.id))), [data.folders, folderIndex]);
 
   const { counts, folderCounts } = useMemo(() => {
     let total = 0;
@@ -264,66 +265,81 @@ function Unlocked({
       if (e.kind === 'ssh') ssh += 1;
     }
 
-    const fCounts = new Map<string, number>();
-    for (const f of data.folders) {
-      const allIds = descendants(data.folders, f.id);
-      let sum = 0;
-      for (const id of allIds) sum += directFolderCounts.get(id) ?? 0;
-      fCounts.set(f.id, sum);
-    }
-
     return {
       counts: { all: total, favorites, unfiled, ssh, trash },
-      folderCounts: fCounts,
+      folderCounts: folderIndex.totalCounts(directFolderCounts),
     };
-  }, [data.entries, data.folders]);
+  }, [data.entries, folderIndex]);
 
+  const viewIsFolder = !['all', 'favorites', 'ssh', 'trash', 'unfiled'].includes(view);
+  const hasQuery = Boolean(query.trim());
+  const orderedEntries = useMemo(() => [...data.entries].sort((a, b) =>
+    sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)), [data.entries, sort]);
   const visible = useMemo(() => {
-    const folders = descendants(data.folders, view);
-    return data.entries
-      .filter((item) => {
-        if ((view === 'trash') !== !!item.deletedAt || (kind !== 'all' && item.kind !== kind)) return false;
-        if (view === 'favorites' && !item.favorite) return false;
-        if (view === 'ssh' && item.kind !== 'ssh') return false;
-        if (view === 'unfiled' && item.folderId) return false;
-        if (!['all', 'favorites', 'ssh', 'trash', 'unfiled'].includes(view) && (!item.folderId || !folders.has(item.folderId)))
-          return false;
-        return !query.trim() || matched?.has(item.id);
-      })
-      .sort((a, b) =>
-        sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt),
-      );
-  }, [data, view, kind, sort, query, matched]);
-
-  const openEntry = (id: string) =>
-    void run(async () => {
-      setEntry(null);
-      setEntry(await client.call<VaultEntry>('get', { id }));
+    const folders = viewIsFolder ? folderIndex.descendants(view) : null;
+    return orderedEntries.filter((item) => {
+      if ((view === 'trash') !== !!item.deletedAt || (kind !== 'all' && item.kind !== kind)) return false;
+      if (view === 'favorites' && !item.favorite) return false;
+      if (view === 'ssh' && item.kind !== 'ssh') return false;
+      if (view === 'unfiled' && item.folderId) return false;
+      if (folders && (!item.folderId || !folders.has(item.folderId))) return false;
+      return !hasQuery || matched?.has(item.id);
     });
+  }, [folderIndex, orderedEntries, view, viewIsFolder, kind, hasQuery, matched]);
+
+  const openEntry = useCallback((id: string) => {
+    const token = ++request.current;
+    const view = currentView.current;
+    const isCurrent = () => token === request.current && view === currentView.current;
+    setEntry(null);
+    setError('');
+    setNotice('');
+    setLoadingEntry(true);
+    void client.call<VaultEntry>('get', { id }).then(next => {
+      if (isCurrent()) setEntry(next);
+    }).catch(error => {
+      if (isCurrent()) setError(vaultError(error));
+    }).finally(() => {
+      if (token === request.current) setLoadingEntry(false);
+    });
+  }, [client]);
 
   const toggleFavorite = useCallback(
     async (id: string) => {
       try {
-        await client.call('toggleFavorite', { id });
-        if (entry && entry.id === id) {
-          setEntry((prev) => (prev ? { ...prev, favorite: !prev.favorite } : null));
-        }
+        const summary = await client.call<VaultEntrySummary>('toggleFavorite', { id });
+        setEntry(prev => prev?.id === id && summary.revision === prev.revision + 1 ? { ...prev, ...summary } : prev);
       } catch (e) {
         setError(vaultError(e));
       }
     },
-    [client, entry],
+    [client],
   );
+  const toggleSelected = useCallback((id: string, checked: boolean) => {
+    setSelected(ids => checked ? [...ids, id] : ids.filter(current => current !== id));
+  }, []);
+  const records = useMemo(() => visible.map(item => (
+    <VaultRecordRow
+      key={item.id}
+      item={item}
+      active={entry?.id === item.id}
+      selected={selectedIds.has(item.id)}
+      locale={locale}
+      onOpen={openEntry}
+      onSelect={toggleSelected}
+      onFavorite={toggleFavorite}
+    />
+  )), [visible, entry?.id, selectedIds, locale, openEntry, toggleSelected, toggleFavorite]);
 
   const closePanel = useCallback(() => setPanel(null), []);
   const closeEdit = useCallback(() => setEdit(null), []);
   const folderIds = useMemo(
-    () => (deleteFolder ? descendants(data.folders, deleteFolder.id) : new Set<string>()),
-    [data.folders, deleteFolder],
+    () => (deleteFolder ? folderIndex.descendants(deleteFolder.id) : new Set<string>()),
+    [folderIndex, deleteFolder],
   );
   const title = ['all', 'favorites', 'unfiled', 'ssh', 'trash'].includes(view)
     ? tr(`vault:${view}`)
-    : folderPathsMap.get(view) ?? folderPath(data.folders, view);
+    : folderIndex.path(view);
 
   return (
     <div className="vault-workspace flex h-full w-full min-w-0 flex-col overflow-hidden bg-canvas text-main" data-vault>
@@ -421,7 +437,7 @@ function Unlocked({
                 </div>
               ) : (
                 sortedFolders.map((f) => {
-                  const fullPath = folderPathsMap.get(f.id) ?? f.name;
+                  const fullPath = folderIndex.path(f.id);
                   const depth = fullPath.split(' / ').length - 1;
                   const count = folderCounts.get(f.id) || 0;
                   return (
@@ -533,7 +549,7 @@ function Unlocked({
                   <input
                     type="checkbox"
                     aria-label={tr('vault:selectAll')}
-                    checked={visible.length > 0 && visible.every((e) => selected.includes(e.id))}
+                    checked={visible.length > 0 && visible.every((e) => selectedIds.has(e.id))}
                     onChange={(e) => setSelected(e.target.checked ? visible.map((e) => e.id) : [])}
                     className="accent-accent h-3.5 w-3.5 rounded cursor-pointer"
                   />
@@ -552,58 +568,7 @@ function Unlocked({
               {visible.length === 0 ? (
                 <p className="px-4 py-12 text-center text-xs text-quiet">{tr('vault:empty')}</p>
               ) : (
-                visible.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`group relative flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-all ${
-                      entry?.id === item.id
-                        ? 'bg-hover border-edge shadow-soft'
-                        : 'border-transparent hover:bg-hover/60 hover:border-edge/40'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={tr('vault:selectItem', { name: item.name })}
-                      checked={selected.includes(item.id)}
-                      onChange={(e) =>
-                        setSelected((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))
-                      }
-                      className="accent-accent h-3.5 w-3.5 rounded shrink-0 cursor-pointer"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => openEntry(item.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-edge bg-surface text-sub group-hover:text-accent group-hover:border-accent/30 transition-colors">
-                        {item.kind === 'ssh' ? <KeyRound className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-main">{item.name}</span>
-                        <span className="mt-0.5 block truncate text-meta text-quiet">
-                          {item.kind === 'ssh' ? item.algorithm || 'SSH' : item.username || item.urls[0] || '—'}
-                        </span>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={tr('vault:toggleFavorite')}
-                      title={item.favorite ? tr('vault:favorites') : tr('vault:favorite')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void toggleFavorite(item.id);
-                      }}
-                      className={`p-1.5 rounded-lg transition-all shrink-0 ${
-                        item.favorite
-                          ? 'text-warning hover:text-warning hover:scale-110'
-                          : 'text-quiet/40 hover:text-warning hover:scale-110 opacity-0 group-hover:opacity-100'
-                      }`}
-                    >
-                      <Star className={`h-4 w-4 ${item.favorite ? 'fill-current' : ''}`} />
-                    </button>
-                  </div>
-                ))
+                records
               )}
             </div>
           </section>
@@ -616,7 +581,7 @@ function Unlocked({
               </Button>
 
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-edge pb-5">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_10rem]">
                   <div className="flex items-center gap-2">
                     <div className="p-2 rounded-xl bg-accent/15 text-accent border border-accent/20 shrink-0">
                       {entry.kind === 'ssh' ? <KeyRound className="h-5 w-5" /> : <LockKeyhole className="h-5 w-5" />}
@@ -626,7 +591,7 @@ function Unlocked({
                       <div className="flex items-center gap-2 mt-1">
                         <span className="inline-flex items-center gap-1 rounded-md bg-surface border border-edge px-2 py-0.5 text-meta font-medium text-sub">
                           <Folder className="h-3 w-3 text-quiet" />
-                          {entry.folderId ? folderPathsMap.get(entry.folderId) ?? folderPath(data.folders, entry.folderId) : tr('vault:unfiled')}
+                          {entry.folderId ? folderIndex.path(entry.folderId) : tr('vault:unfiled')}
                         </span>
                         {entry.favorite && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-warning/10 border border-warning/25 px-2 py-0.5 text-meta font-semibold text-warning">
@@ -649,7 +614,6 @@ function Unlocked({
                           void run(async () => {
                             await client.call('restore', { ...entry });
                             setEntry(null);
-                            await refresh();
                           })
                         }
                       >
@@ -783,9 +747,72 @@ function Unlocked({
         onSetEntry={setEntry}
         onSetView={setView}
         onOpenEntry={openEntry}
-        onRefresh={refresh}
         onRun={run}
       />
     </div>
   );
 }
+
+interface VaultRecordRowProps {
+  item: VaultEntrySummary;
+  active: boolean;
+  selected: boolean;
+  locale: string;
+  onOpen: (id: string) => void;
+  onSelect: (id: string, checked: boolean) => void;
+  onFavorite: (id: string) => Promise<void>;
+}
+
+const VaultRecordRow = React.memo(function VaultRecordRow({
+  item, active, selected, onOpen, onSelect, onFavorite,
+}: VaultRecordRowProps) {
+  return (
+    <div
+      className={`vault-record-row group relative flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-all ${
+        active
+          ? 'bg-hover border-edge shadow-soft'
+          : 'border-transparent hover:bg-hover/60 hover:border-edge/40'
+      }`}
+    >
+      <input
+        type="checkbox"
+        aria-label={tr('vault:selectItem', { name: item.name })}
+        checked={selected}
+        onChange={(e) => onSelect(item.id, e.target.checked)}
+        className="accent-accent h-3.5 w-3.5 rounded shrink-0 cursor-pointer"
+      />
+      <button
+        type="button"
+        onClick={() => onOpen(item.id)}
+        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-edge bg-surface text-sub group-hover:text-accent group-hover:border-accent/30 transition-colors">
+          {item.kind === 'ssh' ? <KeyRound className="h-4 w-4" /> : <LockKeyhole className="h-4 w-4" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs font-semibold text-main">{item.name}</span>
+          <span className="mt-0.5 block truncate text-meta text-quiet">
+            {item.kind === 'ssh' ? item.algorithm || 'SSH' : item.username || item.urls[0] || '—'}
+          </span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        aria-label={tr('vault:toggleFavorite')}
+        title={item.favorite ? tr('vault:favorites') : tr('vault:favorite')}
+        onClick={(e) => {
+          e.stopPropagation();
+          void onFavorite(item.id);
+        }}
+        className={`p-1.5 rounded-lg transition-all shrink-0 ${
+          item.favorite
+            ? 'text-warning hover:text-warning hover:scale-110'
+            : 'text-quiet/40 hover:text-warning hover:scale-110 opacity-0 group-hover:opacity-100'
+        }`}
+      >
+        <Star className={`h-4 w-4 ${item.favorite ? 'fill-current' : ''}`} />
+      </button>
+    </div>
+  );
+});

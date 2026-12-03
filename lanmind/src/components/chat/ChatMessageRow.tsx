@@ -19,7 +19,7 @@
  *   />
  */
 
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Download, FileText, Reply, ZoomIn } from 'lucide-react';
 import { VaultShareCard } from '../../../plugins/password-vault/components/ShareCard';
 import { tr } from '../../i18n';
@@ -83,6 +83,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
   onOpenReadReceipts,
 }) => {
   const isSelf = msg.senderId === currentUser.id;
+  const register = useCallback((element: HTMLDivElement | null) => onRegisterElement(msg.id, element), [msg.id, onRegisterElement]);
   const latestSender = isSelf ? currentUser : senderUser;
   const resolvedAvatar = latestSender?.avatar || msg.senderAvatar;
   const isImgAvatar =
@@ -96,7 +97,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
 
   return (
     <div
-      ref={(element) => onRegisterElement(msg.id, element)}
+      ref={register}
       data-chat-message-id={msg.id}
       className={`flex items-start gap-2.5 group relative transition-shadow ${
         isHighlighted ? 'rounded-xl ring-2 ring-info/80 ring-offset-2 ring-offset-canvas' : ''

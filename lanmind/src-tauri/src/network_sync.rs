@@ -191,10 +191,13 @@ fn emit_applied(
     for operation in &operations {
         emit_incoming_chat(&runtime.app, operation, local.context.revision);
     }
+    let entity_types: std::collections::BTreeSet<_> =
+        operations.iter().map(|operation| operation.entity_type.as_str()).collect();
     let _ = runtime.app.emit(
         "sync://operation",
         serde_json::json!({
             "count": operations.len(),
+            "entityTypes": entity_types,
             "workspaceId": local.context.workspace_id,
             "workspaceRevision": local.context.revision,
         }),

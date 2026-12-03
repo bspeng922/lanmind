@@ -331,6 +331,16 @@
   .vault-record-empty { display: none; }
 }
 
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 2rem) {
+  @media (max-height: 100rem) {
+    /* Each record occupies at least 3.25rem before its gap. */
+    .vault-record-row:nth-child(n + 33) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 2rem;
+    }
+  }
+}
+
 /* Media-query fallbacks keep older WebViews usable without container queries. */
 @supports not (container-type: inline-size) {
   @media (max-width: 640px) {

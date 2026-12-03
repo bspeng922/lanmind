@@ -248,10 +248,12 @@ export function saveWikiState(state: WikiState, workspaceId?: string | null, sco
   try {
     const effectiveWorkspaceId = workspaceId ?? scope?.workspaceId;
     const wsKey = getWikiStorageKey(effectiveWorkspaceId, scope);
-    const previous=localStorage.getItem(wsKey);
-    const oldDocs: WikiDocument[]=previous ? (JSON.parse(previous).documents ?? []) : [];
-    const documents=state.documents.map(doc => ({...doc, workspaceId: effectiveWorkspaceId}));
-    if (documents.some(doc => doc.parentId && !documents.some(parent => parent.id===doc.parentId))) return false;
+    const saveToBackend = persistBackend && isTauri() && scope && effectiveWorkspaceId === scope.workspaceId;
+    const previous = saveToBackend ? localStorage.getItem(wsKey) : null;
+    const documents = state.documents.map(doc =>
+      doc.workspaceId === effectiveWorkspaceId ? doc : { ...doc, workspaceId: effectiveWorkspaceId });
+    const ids = new Set(documents.map(doc => doc.id));
+    if (documents.some(doc => doc.parentId && !ids.has(doc.parentId))) return false;
     localStorage.setItem(
       wsKey,
       JSON.stringify({
@@ -264,8 +266,8 @@ export function saveWikiState(state: WikiState, workspaceId?: string | null, sco
     );
 
     if (!persistBackend) rememberWikiBaseline(wsKey, documents);
-    if (persistBackend && isTauri() && effectiveWorkspaceId && scope?.workspaceId === effectiveWorkspaceId) {
-      enqueueWikiSave(wsKey, { ...state, documents }, oldDocs, scope);
+    if (saveToBackend) {
+      enqueueWikiSave(wsKey, { ...state, documents }, () => previous ? JSON.parse(previous).documents ?? [] : [], scope);
     }
     return true;
   } catch {

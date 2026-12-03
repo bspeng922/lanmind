@@ -4,7 +4,7 @@ import type { WikiDocument, WikiState } from './wikiTypes';
 
 export const WIKI_SAVE_EVENT = 'wiki:save-result';
 interface SaveQueue {
-  base: WikiDocument[];
+  base: Map<string, WikiDocument>;
   tail: Promise<void>;
   pending: number;
   error: string;
@@ -19,22 +19,34 @@ export function wikiSaveBlocked(key: string) {
   return !!q?.pending || !!wikiSaveError(key);
 }
 export function rememberWikiBaseline(key: string, documents: WikiDocument[]) {
-  if (!wikiSaveBlocked(key)) queues.set(key, { base: structuredClone(documents), tail: Promise.resolve(), pending: 0, error: '' });
+  if (!wikiSaveBlocked(key)) queues.set(key, newQueue(documents, ''));
 }
 export function resetWikiQueue(key: string) {
   queues.delete(key);
   try { localStorage.removeItem(`${key}:save-error`); } catch { /* In-memory recovery still works. */ }
 }
+function newQueue(documents: WikiDocument[], error: string): SaveQueue {
+  const base = new Map(structuredClone(documents).map(doc => [doc.id, doc]));
+  return { base, tail: Promise.resolve(), pending: 0, error };
+}
+
 // View metadata and server timestamps must never trigger a document write.
-export const wikiDocumentFields = (doc: WikiDocument) => JSON.stringify({
-  id: doc.id, title: doc.title, content: doc.content, parentId: doc.parentId,
-  projectId: doc.projectId, sortOrder: doc.sortOrder, isLocked: !!doc.isLocked,
-  icon: doc.icon,
-  tags: doc.tags ?? [],
-});
-export function enqueueWikiSave(key: string, state: WikiState, previous: WikiDocument[], scope: WorkspaceContext) {
+function sameDocument(left: WikiDocument, right: WikiDocument): boolean {
+  return left.title === right.title && left.content === right.content &&
+    left.parentId === right.parentId && left.projectId === right.projectId &&
+    left.sortOrder === right.sortOrder && !!left.isLocked === !!right.isLocked &&
+    left.icon === right.icon && (left.tags?.length ?? 0) === (right.tags?.length ?? 0) &&
+    (left.tags?.every((tag, index) => tag === right.tags?.[index]) ?? true);
+}
+
+export function enqueueWikiSave(
+  key: string, state: WikiState, previous: WikiDocument[] | (() => WikiDocument[]), scope: WorkspaceContext,
+) {
   let q = queues.get(key);
-  if (!q) { q = { base: structuredClone(previous), tail: Promise.resolve(), pending: 0, error: wikiSaveError(key) }; queues.set(key, q); }
+  if (!q) {
+    q = newQueue(typeof previous === 'function' ? previous() : previous, wikiSaveError(key));
+    queues.set(key, q);
+  }
   const queue = q;
   const desired = structuredClone(state);
   queue.pending++;
@@ -42,18 +54,31 @@ export function enqueueWikiSave(key: string, state: WikiState, previous: WikiDoc
   queue.tail = queue.tail.then(async () => {
     if (!sameWorkspace(scope)) return;
     if (queue.error || wikiSaveError(key)) throw new Error(queue.error || wikiSaveError(key));
-    const changes = desired.documents.filter(doc => {
-      const before = queue.base.find(old => old.id === doc.id);
-      return !before || wikiDocumentFields(before) !== wikiDocumentFields(doc);
-    }).map(document => ({ document, expectedVersion: queue.base.find(old => old.id === document.id)?.version ?? null }));
-    const deletions = queue.base.filter(old => !desired.documents.some(doc => doc.id === old.id))
-      .map(old => ({ id: old.id, expectedVersion: old.version ?? null }));
+    const desiredIds = new Set<string>();
+    const changes = [];
+    const favorites = [];
+    for (const document of desired.documents) {
+      desiredIds.add(document.id);
+      if (document.favorite) favorites.push(document.id);
+      const before = queue.base.get(document.id);
+      if (!before || !sameDocument(before, document)) {
+        changes.push({ document, expectedVersion: before?.version ?? null });
+      }
+    }
+    const deletions = [];
+    for (const old of queue.base.values()) {
+      if (!desiredIds.has(old.id)) deletions.push({ id: old.id, expectedVersion: old.version ?? null });
+    }
     const result = await ApiService.saveWikiChanges({ changes, deletions, view: {
       initialized: true, selectedId: desired.selectedId, expandedIds: desired.expandedIds,
-      favorites: desired.documents.filter(doc => doc.favorite).map(doc => doc.id),
+      favorites,
     } }, scope);
     if (!sameWorkspace(scope)) return;
-    queue.base = desired.documents.map(doc => result.documents.find(saved => saved.id === doc.id) ?? queue.base.find(old => old.id === doc.id) ?? doc);
+    for (const { id } of deletions) queue.base.delete(id);
+    for (const saved of result.documents) queue.base.set(saved.id, saved);
+    for (const { document } of changes) {
+      if (!queue.base.has(document.id)) queue.base.set(document.id, document);
+    }
     window.dispatchEvent(new CustomEvent(WIKI_SAVE_EVENT, { detail: { key, documents: result.documents, pending: queue.pending > 1 } }));
   }).catch(error => {
     queue.error = error instanceof Error ? error.message : String(error);

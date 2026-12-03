@@ -48,7 +48,6 @@ interface VaultDialogsProps {
   onSetEntry: (entry: VaultEntry | null) => void;
   onSetView: (view: string) => void;
   onOpenEntry: (id: string) => void;
-  onRefresh: () => Promise<void>;
   onRun: (operation: () => Promise<void>) => Promise<void>;
 }
 
@@ -85,7 +84,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
   onSetEntry,
   onSetView,
   onOpenEntry,
-  onRefresh,
   onRun,
 }) => (
   <>
@@ -97,7 +95,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
         onClose={onCloseEdit}
         onSaved={(id) => {
           onSetEdit(null);
-          void onRefresh();
           onOpenEntry(id);
         }}
       />
@@ -137,7 +134,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
         }}
         onSaved={() => {
           onSetFolder(null);
-          void onRefresh();
         }}
       />
     )}
@@ -160,7 +156,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
                   await client.call('deleteFolder', { id: deleteFolder.id, deleteEntries: deleteRecords });
                   onSetDeleteFolder(null);
                   onSetView('all');
-                  await onRefresh();
                 })
               }
             >
@@ -198,7 +193,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
                   await client.call(confirm, { id: entry.id, revision: entry.revision });
                   onSetConfirm(null);
                   onSetEntry(null);
-                  await onRefresh();
                 })
               }
             >
@@ -231,7 +225,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
                   onSetMove(false);
                   onSetSelected([]);
                   onSetEntry(null);
-                  await onRefresh();
                 })
               }
             >
@@ -255,7 +248,6 @@ export const VaultDialogs: React.FC<VaultDialogsProps> = ({
         onClose={() => onShareHandled?.()}
         onSaved={() => {
           onShareHandled?.();
-          void onRefresh();
         }}
       />
     )}

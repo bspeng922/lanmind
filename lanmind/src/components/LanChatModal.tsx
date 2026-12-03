@@ -280,7 +280,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
   const filteredMessages = useMemo(
     () =>
-      normalizedSearchQuery
+      normalizedSearchQuery && !isTauri()
         ? session.conversationMessages.filter(
             (message) =>
               message.content.toLocaleLowerCase().includes(normalizedSearchQuery) ||
@@ -405,13 +405,6 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
     }
   };
 
-  const handleRegisterElement = useCallback(
-    (id: string, element: HTMLDivElement | null) => {
-      session.messageElementRefs.current[id] = element;
-    },
-    [session.messageElementRefs],
-  );
-
   const handleOpenReadReceipts = useCallback((msg: LanChatMessage) => {
     setSelectedReceiptAnnouncement(null);
     setSelectedReceiptMessage(msg);
@@ -488,7 +481,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
       onScrollToMessage={scrollToMessage}
       threadRows={workspaceThreadRows}
       highlightedMessageId={highlightedMessageId}
-      onRegisterElement={handleRegisterElement}
+      onRegisterElement={session.registerMessageElement}
       onContextMenu={handleMessageContextMenu}
       onPreviewImage={setPreviewImage}
       onDownloadFile={actions.handleDownloadFile}

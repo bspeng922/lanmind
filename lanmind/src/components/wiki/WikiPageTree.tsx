@@ -412,8 +412,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
     const byId = new Map<string, WikiDocument>(documents.map((doc) => [doc.id, doc] as const));
     for (const id of matchedIds) {
       let cursor = byId.get(id)?.parentId ?? null;
-      let guard = 0;
-      while (cursor && guard++ <= documents.length) {
+      while (cursor && !set.has(cursor)) {
         set.add(cursor);
         cursor = byId.get(cursor)?.parentId ?? null;
       }
@@ -422,6 +421,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
   }, [searching, matchedIds, documents]);
 
   const isExpanded = (id: string) => expanded.has(id) || Boolean(autoExpanded?.has(id));
+  const matchesBranch = (id: string) => matchedIds.has(id) || Boolean(autoExpanded?.has(id));
 
   const rowAtPoint = (x: number, y: number) => {
     const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-wiki-row]');
@@ -498,14 +498,12 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
   const renderNodes = (parentId: string | null, depth: number): React.ReactNode => {
     const siblings = orderedSiblings.get(parentId ?? '') ?? [];
     return siblings.map((doc) => {
+      // Keep matches and the ancestor chain already computed for search.
+      if (filtering && !matchesBranch(doc.id)) return null;
       const children = orderedSiblings.get(doc.id) ?? [];
       // 搜索过滤时子节点可能全部被隐藏，此时不应再显示展开箭头。
-      const hasChildren = filtering
-        ? children.some((child) => hasMatchBelow(child.id, matchedIds, orderedSiblings))
-        : children.length > 0;
+      const hasChildren = filtering ? children.some(child => matchesBranch(child.id)) : children.length > 0;
       const open = isExpanded(doc.id);
-      // 搜索状态下隐藏不含命中的分支，但保留命中页面的祖先链。
-      if (filtering && !hasMatchBelow(doc.id, matchedIds, orderedSiblings)) return null;
       return (
         <React.Fragment key={doc.id}>
           <TreeRow
@@ -713,7 +711,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
           )}
         </section>
 
-        {filtering && rootChildren.length > 0 && !rootChildren.some((doc) => hasMatchBelow(doc.id, matchedIds, orderedSiblings)) && (
+        {filtering && rootChildren.length > 0 && !rootChildren.some(doc => matchesBranch(doc.id)) && (
           <p className="px-2 py-3 text-meta leading-5 text-quiet">{tr('wiki:wikiTree.noMatches')}</p>
         )}
 
@@ -797,22 +795,3 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
     </aside>
   );
 };
-
-/** 判断某页面自身或其任一后代是否为搜索命中。 */
-function hasMatchBelow(
-  id: string,
-  matchedIds: Set<string>,
-  orderedSiblings: Map<string, WikiDocument[]>,
-): boolean {
-  if (matchedIds.has(id)) return true;
-  const stack = [...(orderedSiblings.get(id) ?? [])];
-  const seen = new Set<string>();
-  while (stack.length) {
-    const doc = stack.pop() as WikiDocument;
-    if (seen.has(doc.id)) continue;
-    seen.add(doc.id);
-    if (matchedIds.has(doc.id)) return true;
-    stack.push(...(orderedSiblings.get(doc.id) ?? []));
-  }
-  return false;
-}

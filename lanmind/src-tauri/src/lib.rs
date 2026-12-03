@@ -2961,6 +2961,17 @@ fn get_sync_logs_page(state: State<AppState>, page: i64, page_size: i64, snapsho
 }
 
 #[tauri::command]
+async fn get_workspace_overview(
+    state: State<'_, AppState>,
+    workspace_context: WorkspaceContext,
+    if_revision: Option<String>,
+) -> Result<Option<models::WorkspaceOverview>, String> {
+    with_db(&state, |db| {
+        db.workspace_overview(&workspace_context, if_revision.as_deref(), Local::now())
+    })
+}
+
+#[tauri::command]
 fn get_risk_warnings(
     state: State<AppState>,
     current_user_id: Option<String>, workspace_context: WorkspaceContext) -> Result<Vec<models::RiskWarning>, String> {
@@ -5298,6 +5309,7 @@ pub fn run() {
             update_web_config,
             get_sync_logs,
             get_sync_logs_page,
+            get_workspace_overview,
             get_risk_warnings,
             get_task_assignment_notifications,
             mark_task_assignment_notifications_read,

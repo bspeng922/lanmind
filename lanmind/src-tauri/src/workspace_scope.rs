@@ -740,10 +740,10 @@ impl Database {
         if documents.is_empty() && view.get("initialized").is_none() {
             return Ok(None);
         }
+        let favorites: std::collections::HashSet<_> = view["favorites"].as_array()
+            .into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
         for document in &mut documents {
-            document["favorite"] = serde_json::json!(view["favorites"]
-                .as_array()
-                .is_some_and(|a| a.contains(&document["id"])));
+            document["favorite"] = serde_json::json!(document["id"].as_str().is_some_and(|id| favorites.contains(id)));
         }
         Ok(Some(
             serde_json::json!({"documents":documents,"selectedId":view["selectedId"],"expandedIds":view["expandedIds"]}),

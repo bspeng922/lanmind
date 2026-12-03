@@ -44,9 +44,13 @@ test('clearing group messages preserves other conversations and the group', asyn
   await page.getByRole('menuitem', { name: '清空聊天记录' }).click();
   await expect(page.getByText('群内项目进展记录', { exact: true })).not.toBeVisible();
   await expect(page.locator('.chat-group-item').filter({ hasText: '项目协作群' })).toBeVisible();
-  const messages = await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]'), scopedStorageKey('lan_chat_messages_v2'));
-  expect(messages.some((message: any) => message.id === 'm-group')).toBe(false);
-  expect(messages.some((message: any) => message.id === 'm1')).toBe(true);
+  await expect.poll(() => page.evaluate(key => {
+    const messages: { id: string }[] = JSON.parse(localStorage.getItem(key) || '[]');
+    return {
+      groupMessage: messages.some(message => message.id === 'm-group'),
+      broadcastMessage: messages.some(message => message.id === 'm1'),
+    };
+  }, scopedStorageKey('lan_chat_messages_v2'))).toEqual({ groupMessage: false, broadcastMessage: true });
 });
 
 test('group transfer opens directly and updates ownership without opening settings', async ({ page }) => {

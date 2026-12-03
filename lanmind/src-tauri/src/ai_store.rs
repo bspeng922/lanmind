@@ -369,10 +369,16 @@ impl Database {
         conversation_id: &str,
         head: Option<&str>,
     ) -> AiResult<Vec<AiMessage>> {
-        let mut messages = self
-            .ai_all_messages(conversation_id)?
+        Self::ai_message_path(self.ai_all_messages(conversation_id)?, head)
+    }
+
+    fn ai_message_path<T: std::borrow::Borrow<AiMessage>>(
+        messages: impl IntoIterator<Item = T>,
+        head: Option<&str>,
+    ) -> AiResult<Vec<T>> {
+        let mut messages = messages
             .into_iter()
-            .map(|m| (m.id.clone(), m))
+            .map(|m| (m.borrow().id.clone(), m))
             .collect::<std::collections::HashMap<_, _>>();
         let mut chain = Vec::new();
         let mut current = head.map(str::to_string);
@@ -380,7 +386,7 @@ impl Database {
             let message = messages
                 .remove(&id)
                 .ok_or_else(|| AiError::new("INVALID_DATA", "消息引用损坏或存在循环"))?;
-            current = message.parent_message_id.clone();
+            current = message.borrow().parent_message_id.clone();
             chain.push(message);
         }
         chain.reverse();
@@ -398,12 +404,21 @@ impl Database {
             .collect();
         rows
     }
+    pub(crate) fn ai_latest_run_version(&self, id: &str) -> AiResult<Option<(String, u64)>> {
+        let ctx = self.workspace_context()?;
+        Ok(self.conn.query_row(
+            "SELECT id, json_extract(payload_json,'$.seq') FROM ai_runs
+             WHERE workspace_id=? AND user_id=? AND conversation_id=? ORDER BY rowid DESC LIMIT 1",
+            params![ctx.workspace_id, ctx.user_id, id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional()?)
+    }
     pub(crate) fn ai_view(&self, id: &str) -> AiResult<Value> {
         let conversation = self.ai_conversation(id)?;
-        let messages = self.ai_message_chain(id, conversation.head_message_id.as_deref())?;
-        let alternatives = self
-            .ai_all_messages(id)?
-            .into_iter()
+        let all_messages = self.ai_all_messages(id)?;
+        let messages = Self::ai_message_path(&all_messages, conversation.head_message_id.as_deref())?;
+        let alternatives = all_messages
+            .iter()
             .filter(|m| m.role == "assistant" && m.protocol.is_none())
             .collect::<Vec<_>>();
         Ok(

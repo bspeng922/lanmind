@@ -9,7 +9,8 @@ import '../../src/index.css';
 
 // An explicit UI fixture, never included by the production entry. Cryptography is tested in Rust.
 const status: VaultStatus = { configured: false, locked: true, sessionVersion: 0, idleMinutes: 5 };
-const showRecoveryKey = new URLSearchParams(location.search).has('recoveryKey');
+const fixtureOptions = new URLSearchParams(location.search);
+const showRecoveryKey = fixtureOptions.has('recoveryKey');
 const recoveryKey = 'LMVK-TEST-RECOVERY-KEY';
 let saveKeyAttempts = 0;
 let master = ''; let entries: VaultEntry[] = []; let folders: VaultFolder[] = [];
@@ -20,6 +21,12 @@ const client = new VaultClient(async (action, payload, version) => {
     status.configured = true;
     status.locked = false;
     status.sessionVersion++;
+    if (fixtureOptions.has('manyRecords')) {
+      entries = Array.from({ length: 48 }, (_, index) => ({
+        ...blankEntry(), id: `record-${index + 1}`, name: `Sample record ${index + 1}`, revision: 1,
+        createdAt: '2026-11-02T12:00:00Z', updatedAt: '2026-11-02T12:00:00Z',
+      }));
+    }
     return showRecoveryKey ? { ...status, recoveryKey } : { ...status };
   }
   if (action === 'unlock') { if (payload.password !== master) throw new Error('VAULT_PASSWORD'); status.locked = false; status.sessionVersion++; return { ...status }; }

@@ -155,10 +155,10 @@ pub async fn ai_api(
         "conversation.poll" => scoped(&state.db, scope, |db| {
             let id = string(&payload, "id")?;
             let conv = db.ai_conversation(id)?;
-            let latest = db.ai_runs_for_conversation(id)?.into_iter().next();
+            let latest = db.ai_latest_run_version(id)?;
             if payload["knownRevision"].as_i64() == Some(conv.revision)
-                && payload["knownRunId"].as_str() == latest.as_ref().map(|r| r.id.as_str())
-                && payload["knownRunSeq"].as_u64() == latest.as_ref().map(|r| r.seq)
+                && payload["knownRunId"].as_str() == latest.as_ref().map(|(id, _)| id.as_str())
+                && payload["knownRunSeq"].as_u64() == latest.as_ref().map(|(_, seq)| *seq)
             {
                 Ok(Value::Null)
             } else {

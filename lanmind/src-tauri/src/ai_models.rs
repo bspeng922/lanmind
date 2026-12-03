@@ -128,6 +128,7 @@ impl Database {
                 FOREIGN KEY(workspace_id,user_id,conversation_id) REFERENCES ai_conversations(workspace_id,user_id,id));
             CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_active_conversation ON ai_runs(workspace_id,user_id,conversation_id)
                 WHERE status IN ('queued','running','waiting_approval','waiting_input','cancelling');
+            CREATE INDEX IF NOT EXISTS idx_ai_runs_conversation ON ai_runs(workspace_id,user_id,conversation_id);
             CREATE TABLE IF NOT EXISTS ai_generated_images(
                 workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,id TEXT NOT NULL,run_id TEXT NOT NULL,
                 bytes BLOB NOT NULL,PRIMARY KEY(workspace_id,user_id,id),

@@ -53,6 +53,20 @@ import {
 
 export type CloseButtonBehavior = 'tray' | 'exit';
 
+interface WorkspaceOverview {
+  revision: string;
+  users: User[];
+  projects: Project[];
+  tasks: Task[];
+  latestVersion: number;
+  riskCount: number;
+  assignmentNotifications: TaskAssignmentNotification[];
+  localDirectory: LocalDirectory;
+  states: WorkItemState[];
+  workspace: Workspace;
+  workspaceMembers: WorkspaceMember[];
+}
+
 export interface NetworkPeer {
   deviceId: string;
   userId: string;
@@ -204,6 +218,10 @@ export const TASKS_CHANGED_EVENT = 'tasks://changed';
 
 export interface WikiShare { shareId: string; rootId: string; includeDescendants: boolean; createdAt: string }
 export class ApiService {
+  static async getWorkspaceOverview(ifRevision?: string): Promise<WorkspaceOverview | null> {
+    return desktop() ? invoke('get_workspace_overview', { ifRevision }) : null;
+  }
+
   static async createWikiShare(pageId: string, includeDescendants = false): Promise<WikiShare> {
     return invoke('create_wiki_share', { pageId, includeDescendants });
   }

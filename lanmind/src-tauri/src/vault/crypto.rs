@@ -1,7 +1,7 @@
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use chacha20poly1305::{
-    aead::{Aead, Payload},
+    aead::AeadInPlace,
     KeyInit, XChaCha20Poly1305, XNonce,
 };
 use rand::{rngs::OsRng, RngCore};
@@ -84,34 +84,39 @@ pub fn derive(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, String
     Ok(key)
 }
 pub fn seal(key: &[u8; 32], bytes: &[u8], aad: &[u8]) -> Result<Sealed, String> {
+    seal_in_place(key, Zeroizing::new(bytes.to_vec()), aad)
+}
+
+pub fn seal_in_place(
+    key: &[u8; 32], mut buffer: Zeroizing<Vec<u8>>, aad: &[u8],
+) -> Result<Sealed, String> {
     let mut nonce = [0; 24];
     OsRng.fill_bytes(&mut nonce);
-    let ciphertext = XChaCha20Poly1305::new(key.into())
-        .encrypt(XNonce::from_slice(&nonce), Payload { msg: bytes, aad })
+    let tag = XChaCha20Poly1305::new(key.into())
+        .encrypt_in_place_detached(XNonce::from_slice(&nonce), aad, &mut buffer)
         .map_err(|_| "VAULT_CRYPTO")?;
+    buffer.extend_from_slice(&tag);
     Ok(Sealed {
         nonce: B64.encode(nonce),
-        ciphertext: B64.encode(ciphertext),
+        ciphertext: B64.encode(&*buffer),
     })
 }
 pub fn open(key: &[u8; 32], sealed: &Sealed, aad: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
-    let nonce = B64.decode(&sealed.nonce).map_err(|_| "VAULT_CORRUPT")?;
-    if nonce.len() != 24 {
+    open_parts(key, &sealed.nonce, &sealed.ciphertext, aad)
+}
+
+pub fn open_parts(
+    key: &[u8; 32], nonce: &str, ciphertext: &str, aad: &[u8],
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let mut decoded_nonce = [0; 24];
+    if B64.decode_slice(nonce, &mut decoded_nonce).ok() != Some(decoded_nonce.len()) {
         return Err("VAULT_CORRUPT".into());
     }
-    let ciphertext = B64
-        .decode(&sealed.ciphertext)
-        .map_err(|_| "VAULT_CORRUPT")?;
+    let mut buffer = Zeroizing::new(B64.decode(ciphertext).map_err(|_| "VAULT_CORRUPT")?);
     XChaCha20Poly1305::new(key.into())
-        .decrypt(
-            XNonce::from_slice(&nonce),
-            Payload {
-                msg: &ciphertext,
-                aad,
-            },
-        )
-        .map(Zeroizing::new)
-        .map_err(|_| "VAULT_CORRUPT".into())
+        .decrypt_in_place(XNonce::from_slice(&decoded_nonce), aad, &mut *buffer)
+        .map_err(|_| "VAULT_CORRUPT")?;
+    Ok(buffer)
 }
 pub fn wrap(password: &str, vault_id: String, key: &[u8; 32]) -> Result<Header, String> {
     let mut salt = [0; 16];

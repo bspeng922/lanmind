@@ -44,6 +44,13 @@ pub struct ReportDataset {
     pub data_notes: Vec<String>,
 }
 
+#[derive(Default)]
+struct TaskRisks<'a> {
+    overdue: Vec<&'a Task>,
+    blocked: Vec<&'a Task>,
+    imminent: Vec<&'a Task>,
+}
+
 fn report_local_date(value: &str) -> Option<NaiveDate> {
     DateTime::parse_from_rfc3339(value)
         .ok()
@@ -695,6 +702,14 @@ impl Database {
         db.seed_if_empty()?;
         db.seed_templates()?;
         db.initialize_workspace_scope()?;
+        db.conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_chat_history_group
+                ON chat_messages(workspace_id,group_id,timestamp,id) WHERE group_id IS NOT NULL;
+             CREATE INDEX IF NOT EXISTS idx_chat_history_direct
+                ON chat_messages(workspace_id,sender_id,receiver_id,timestamp,id) WHERE group_id IS NULL;
+             CREATE INDEX IF NOT EXISTS idx_chat_history_broadcast
+                ON chat_messages(workspace_id,timestamp,id) WHERE group_id IS NULL AND receiver_id IS NULL;",
+        ).map_err(|error| error.to_string())?;
         db.initialize_task_import_receipts()?;
         db.migrate_workspace_payload_metadata()?;
         db.ensure_schema_v1()?;
@@ -1094,8 +1109,12 @@ impl Database {
     /// All states visible to `user_id`: the personal list plus the list of
     /// every project the user can read.
     pub fn states(&self, user_id: &str) -> Result<Vec<State>, String> {
+        self.states_for_projects(user_id, &self.projects(Some(user_id))?)
+    }
+
+    fn states_for_projects(&self, user_id: &str, projects: &[Project]) -> Result<Vec<State>, String> {
         let mut states = self.states_for_scope(None, Some(user_id))?;
-        for project in self.projects(Some(user_id))? {
+        for project in projects {
             states.extend(self.states_for_scope(Some(&project.id), None)?);
         }
         Ok(states)
@@ -2197,12 +2216,12 @@ impl Database {
         Ok(())
     }
 
+    fn latest_sync_version(&self) -> Result<i64, String> {
+        Ok(self.setting("localClock")?.and_then(|value| value.parse().ok()).unwrap_or(0))
+    }
+
     fn next_clock(&self) -> Result<i64, String> {
-        let current: i64 = self
-            .setting("localClock")?
-            .unwrap_or_else(|| "0".into())
-            .parse()
-            .unwrap_or(0);
+        let current = self.latest_sync_version()?;
         let now = Utc::now().timestamp_millis();
         let next = current.max(now) + 1;
         self.conn
@@ -2821,27 +2840,30 @@ impl Database {
         let rows = stmt
             .query_map([], Self::project_from_row)
             .map_err(|e| e.to_string())?;
-        let mut result = rows
+        let mut projects = rows
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
         if let Some(uid) = user_id {
-            if let Ok(Some(ws_id)) = self.setting("workspaceId") {
-                if !ws_id.is_empty() {
-                    result.retain(|project| {
-                        project.workspace_id.as_deref() == Some(&ws_id) || project.workspace_id.is_none()
-                    });
-                }
-            }
-            result.retain(|project| {
-                project.created_by == uid
-                    || project.members.iter().any(|id| id == uid)
-                    || project.admins.iter().any(|id| id == uid)
-            });
-            for project in &mut result {
-                project.membership_status = Some("member".into());
-            }
+            let workspace_id = self.setting("workspaceId").ok().flatten();
+            Self::filter_visible_projects(&mut projects, workspace_id.as_deref(), uid);
         }
-        Ok(result)
+        Ok(projects)
+    }
+
+    fn filter_visible_projects(projects: &mut Vec<Project>, workspace_id: Option<&str>, user_id: &str) {
+        if let Some(workspace_id) = workspace_id.filter(|id| !id.is_empty()) {
+            projects.retain(|project| {
+                project.workspace_id.as_deref() == Some(workspace_id) || project.workspace_id.is_none()
+            });
+        }
+        projects.retain(|project| {
+            project.created_by == user_id
+                || project.members.iter().any(|id| id == user_id)
+                || project.admins.iter().any(|id| id == user_id)
+        });
+        for project in projects {
+            project.membership_status = Some("member".into());
+        }
     }
 
     pub fn create_project(&self, value: Value, operator: &str) -> Result<Project, String> {
@@ -3350,25 +3372,77 @@ impl Database {
 
     pub fn tasks(&self, user_id: Option<&str>) -> Result<Vec<Task>, String> {
         self.cleanup_expired_tasks()?;
+        let Some(user_id) = user_id else {
+            return self.read_tasks(|_| true);
+        };
+        let workspace_id = self.workspace_context().ok().map(|context| context.workspace_id);
+        let projects = self.projects(None).unwrap_or_default();
+        self.read_tasks(Self::task_read_filter(workspace_id.as_deref(), &projects, user_id))
+    }
+
+    fn read_tasks(&self, can_read: impl Fn(&Task) -> bool) -> Result<Vec<Task>, String> {
         let mut stmt = self
             .conn
             .prepare("SELECT payload_json FROM tasks WHERE workspace_id=active_workspace_id() AND deleted=0 ORDER BY updated_at DESC")
             .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| e.to_string())?;
+        let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
-        for row in rows {
-            let task: Task = serde_json::from_str(&row.map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-            if user_id
-                .map(|uid| self.can_read_task(&task, uid))
-                .unwrap_or(true)
-            {
+        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            let value = row.get_ref(0).map_err(|e| e.to_string())?;
+            let payload = value.as_str().map_err(|e| e.to_string())?;
+            let task = serde_json::from_str(payload).map_err(|e| e.to_string())?;
+            if can_read(&task) {
                 result.push(task);
             }
         }
         Ok(result)
+    }
+
+    pub(crate) fn workspace_overview(
+        &self,
+        context: &crate::workspace_scope::WorkspaceContext,
+        if_revision: Option<&str>,
+        now: DateTime<Local>,
+    ) -> Result<Option<models::WorkspaceOverview>, String> {
+        self.validate_workspace_context(context)?;
+        self.cleanup_expired_tasks()?;
+        let (today, tomorrow) = Self::risk_days(now);
+        let data_version: i64 = self.conn
+            .pragma_query_value(None, "data_version", |row| row.get(0))
+            .map_err(|error| error.to_string())?;
+        let total_changes = self.conn.total_changes();
+        // Cover writes on this connection and other SQLite connections. Take the
+        // revision before reading so concurrent changes force the next refresh.
+        let revision = format!(
+            "{}:{}:{total_changes}:{data_version}:{today}:{tomorrow}",
+            context.workspace_id, context.revision,
+        );
+        if if_revision == Some(revision.as_str()) {
+            return Ok(None);
+        }
+
+        let user = &context.user_id;
+        let mut projects = self.projects(None)?;
+        let tasks = self.read_tasks(Self::task_read_filter(Some(&context.workspace_id), &projects, user))?;
+        Self::filter_visible_projects(&mut projects, Some(&context.workspace_id), user);
+        let states = self.states_for_projects(user, &projects)?;
+        let workspace = self.workspace_record()?;
+        let workspace_members = self.workspace_members(&workspace.id)?;
+        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &today, &tomorrow);
+        let risk_count = [overdue, blocked, imminent].iter().filter(|tasks| !tasks.is_empty()).count();
+        Ok(Some(models::WorkspaceOverview {
+            revision,
+            users: self.workspace_users()?,
+            latest_version: self.latest_sync_version()?,
+            risk_count,
+            assignment_notifications: self.task_assignment_notifications(user)?,
+            local_directory: self.local_directory()?,
+            projects,
+            tasks,
+            states,
+            workspace,
+            workspace_members,
+        }))
     }
 
     fn active_task(&self, id: &str) -> Result<Task, String> {
@@ -3571,6 +3645,22 @@ impl Database {
             self.projects(None).ok()?.into_iter().find(|project| &project.id == id)
         });
         Self::can_read_task_in_project(task, user_id, project.as_ref())
+    }
+
+    fn task_read_filter<'a>(
+        workspace_id: Option<&'a str>,
+        projects: &'a [Project],
+        user_id: &'a str,
+    ) -> impl Fn(&Task) -> bool + 'a {
+        let by_id: HashMap<_, _> = projects.iter().map(|project| (project.id.as_str(), project)).collect();
+        move |task| {
+            task.workspace_id.as_deref() == workspace_id
+                && Self::can_read_task_in_project(
+                    task,
+                    user_id,
+                    task.project_id.as_deref().and_then(|id| by_id.get(id).copied()),
+                )
+        }
     }
 
     fn can_read_task_in_project(task: &Task, user_id: &str, project: Option<&Project>) -> bool {
@@ -4486,7 +4576,7 @@ impl Database {
             })
         }).map_err(|error| error.to_string())?
             .collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
-        let latest_version = self.setting("localClock")?.unwrap_or_else(|| "0".into()).parse().unwrap_or(0);
+        let latest_version = self.latest_sync_version()?;
         Ok(models::SyncLogPage { records: models::RecordPage { items, total, page, page_size, snapshot }, latest_version })
     }
 
@@ -4511,20 +4601,18 @@ impl Database {
         let ops = rows
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
-        let latest = self
-            .setting("localClock")?
-            .unwrap_or_else(|| "0".into())
-            .parse()
-            .unwrap_or(0);
-        Ok((ops, latest))
+        Ok((ops, self.latest_sync_version()?))
     }
 
     /// Audit views never include transport-only permission retractions.
     pub fn audit_operations_for_user(&self, user: &str) -> Result<Vec<SyncOperation>, String> {
         let tasks = self.task_visibility_index()?;
+        let workspace_id = self.workspace_context().ok().map(|context| context.workspace_id);
+        let projects = self.projects(None).unwrap_or_default();
+        let can_read = Self::task_read_filter(workspace_id.as_deref(), &projects, user);
         Ok(self.sync_operations_for_user(user)?.into_iter().filter(|op| {
             if op.entity_type == "task" {
-                return tasks.get(&op.entity_id).map(|t| self.can_read_task(t, user)).unwrap_or(op.node_id == user);
+                return tasks.get(&op.entity_id).map(&can_read).unwrap_or(op.node_id == user);
             }
             true
         }).collect())
@@ -4584,10 +4672,7 @@ impl Database {
         let projects = self.projects(None)?;
         let groups = self.chat_groups()?;
         let workspace = self.workspace_context()?.workspace_id;
-        let is_task_visible = |task: &Task| {
-            task.workspace_id.as_deref() == Some(workspace.as_str())
-                && Self::can_read_task_in_project(task, user_id, projects.iter().find(|project| Some(project.id.as_str()) == task.project_id.as_deref()))
-        };
+        let is_task_visible = Self::task_read_filter(Some(&workspace), &projects, user_id);
         Ok(operations
             .into_iter()
             .filter(|operation| {
@@ -4626,7 +4711,7 @@ impl Database {
                     }
                     return task
                         .as_ref()
-                        .map(is_task_visible)
+                        .map(&is_task_visible)
                         .unwrap_or(operation.node_id == user_id);
                 }
                 if operation.entity_type == "chat_group" {
@@ -4644,7 +4729,7 @@ impl Database {
                     let task_id = operation.payload.get("taskId").and_then(Value::as_str).map(str::to_owned).or_else(|| {
                         self.conn.query_row("SELECT task_id FROM task_comments WHERE workspace_id=active_workspace_id() AND id=?", params![operation.entity_id], |row| row.get::<_, String>(0)).optional().ok().flatten()
                     });
-                    return task_id.as_deref().and_then(|id| tasks.get(id)).map(is_task_visible).unwrap_or(operation.node_id == user_id);
+                    return task_id.as_deref().and_then(|id| tasks.get(id)).map(&is_task_visible).unwrap_or(operation.node_id == user_id);
                 }
                 if operation.entity_type == "chat_message" {
                     let receiver = operation.payload.get("receiverId").and_then(Value::as_str);
@@ -5208,30 +5293,39 @@ impl Database {
         Ok(true)
     }
 
+    fn risk_days(now: DateTime<Local>) -> (String, String) {
+        (
+            now.format("%Y-%m-%d").to_string(),
+            (now + Duration::days(1)).format("%Y-%m-%d").to_string(),
+        )
+    }
+
+    fn task_risks<'a>(&self, tasks: &'a [Task], today: &str, tomorrow: &str) -> TaskRisks<'a> {
+        let mut risks = TaskRisks::default();
+        for task in tasks {
+            if !matches!(Self::task_group(task), StateGroup::Backlog | StateGroup::Unstarted | StateGroup::Started) {
+                continue;
+            }
+            if let Some(due) = task.due_date.as_deref() {
+                let day = due.get(..10).unwrap_or(due);
+                if day < today {
+                    risks.overdue.push(task);
+                } else if day <= tomorrow {
+                    risks.imminent.push(task);
+                }
+            }
+            if task.priority == "P1" && self.task_is_blocked(task) {
+                risks.blocked.push(task);
+            }
+        }
+        risks
+    }
+
     pub fn risks(&self, user_id: Option<&str>) -> Result<Vec<RiskWarning>, String> {
-        let tasks: Vec<Task> = self
-            .tasks(user_id)?
-            .into_iter()
-            .filter(|task| {
-                matches!(
-                    Self::task_group(task),
-                    StateGroup::Backlog | StateGroup::Unstarted | StateGroup::Started
-                )
-            })
-            .collect();
-        let now = Local::now();
-        let today = now.format("%Y-%m-%d").to_string();
-        let tomorrow = (now + Duration::days(1)).format("%Y-%m-%d").to_string();
+        let tasks = self.tasks(user_id)?;
+        let (today, tomorrow) = Self::risk_days(Local::now());
+        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &today, &tomorrow);
         let mut warnings = Vec::new();
-        let overdue: Vec<&Task> = tasks
-            .iter()
-            .filter(|t| {
-                t.due_date
-                    .as_deref()
-                    .map(|d| d.get(..10).unwrap_or(d) < today.as_str())
-                    .unwrap_or(false)
-            })
-            .collect();
         if !overdue.is_empty() {
             warnings.push(RiskWarning {
                 id: "warn-overdue".into(),
@@ -5251,10 +5345,6 @@ impl Database {
                 ai_recommendation: "优先更新任务进度，或重新安排截止日期。".into(),
             });
         }
-        let blocked: Vec<&Task> = tasks
-            .iter()
-            .filter(|t| t.priority == "P1" && self.task_is_blocked(t))
-            .collect();
         if !blocked.is_empty() {
             warnings.push(RiskWarning {
                 id: "warn-p1-blocked".into(),
@@ -5263,25 +5353,13 @@ impl Database {
                 title: format!("有 {} 个 P1 任务处于阻塞状态", blocked.len()),
                 description: blocked
                     .iter()
-                    .map(|t| t.title.clone())
+                    .map(|t| t.title.as_str())
                     .collect::<Vec<_>>()
                     .join("、"),
                 related_task_ids: blocked.iter().map(|t| t.id.clone()).collect(),
                 ai_recommendation: "建议立即召集相关成员，解除任务依赖。".into(),
             });
         }
-        let imminent: Vec<&Task> = tasks
-            .iter()
-            .filter(|t| {
-                t.due_date
-                    .as_deref()
-                    .map(|d| {
-                        let due_day = d.get(..10).unwrap_or(d);
-                        due_day >= today.as_str() && due_day <= tomorrow.as_str()
-                    })
-                    .unwrap_or(false)
-            })
-            .collect();
         if !imminent.is_empty() {
             warnings.push(RiskWarning {
                 id: "warn-imminent".into(),
@@ -5290,7 +5368,7 @@ impl Database {
                 title: format!("未来 24 小时有 {} 个任务到期", imminent.len()),
                 description: imminent
                     .iter()
-                    .map(|t| t.title.clone())
+                    .map(|t| t.title.as_str())
                     .collect::<Vec<_>>()
                     .join("、"),
                 related_task_ids: imminent.iter().map(|t| t.id.clone()).collect(),
@@ -5734,54 +5812,26 @@ impl Database {
         limit: usize,
     ) -> Result<models::ChatMessagePage, String> {
         let page_size = limit.clamp(1, 100);
-        let mut where_sql = String::from("1=1");
-        let mut values: Vec<String> = Vec::new();
         match conversation_type {
-            "group" => {
-                let group_id = target_id.ok_or_else(|| "缺少群组 ID".to_string())?;
-                let visible = self
-                    .chat_groups_for_user(current_user)?
-                    .into_iter()
-                    .any(|group| group.id == group_id);
-                if !visible {
-                    return Ok(models::ChatMessagePage {
-                        messages: Vec::new(),
-                        has_more: false,
-                        next_cursor: None,
-                    });
-                }
-                where_sql.push_str(" AND group_id = ?");
-                values.push(group_id.to_string());
-            }
-            "user" => {
-                let peer_id = target_id.ok_or_else(|| "缺少用户 ID".to_string())?;
-                where_sql.push_str(
-                    " AND group_id IS NULL AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))",
-                );
-                values.extend([
-                    current_user.to_string(),
-                    peer_id.to_string(),
-                    peer_id.to_string(),
-                    current_user.to_string(),
-                ]);
-            }
-            "broadcast" => {
-                where_sql.push_str(" AND group_id IS NULL AND receiver_id IS NULL");
-            }
+            "group" if target_id.is_none() => return Err("缺少群组 ID".into()),
+            "user" if target_id.is_none() => return Err("缺少用户 ID".into()),
+            "group" | "user" | "broadcast" => {}
             _ => return Err("未知聊天会话类型".to_string()),
         }
+        let Some((condition, mut values)) = self.chat_conversation_filter(current_user, conversation_type, target_id)? else {
+            return Ok(models::ChatMessagePage { messages: Vec::new(), has_more: false, next_cursor: None });
+        };
+        let mut where_sql = condition.to_owned();
 
         if let Some((timestamp, id)) = cursor.and_then(|value| value.split_once('|')) {
-            where_sql.push_str(" AND (timestamp < ? OR (timestamp = ? AND id < ?))");
-            values.push(timestamp.to_string());
-            values.push(timestamp.to_string());
-            values.push(id.to_string());
+            where_sql.push_str(" AND (timestamp,id) < (?,?)");
+            values.extend([timestamp, id]);
         }
 
         let query = format!(
             "SELECT id, timestamp, payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND {where_sql} ORDER BY timestamp DESC, id DESC LIMIT ?"
         );
-        let mut stmt = self.conn.prepare(&query).map_err(|e| e.to_string())?;
+        let mut stmt = self.conn.prepare_cached(&query).map_err(|e| e.to_string())?;
         let mut params = values
             .iter()
             .map(|value| value as &dyn rusqlite::ToSql)
@@ -5822,115 +5872,93 @@ impl Database {
         })
     }
 
-    fn chat_message_matches_conversation(
-        msg: &ChatMessage,
-        current_user: &str,
+    fn chat_conversation_filter<'a>(
+        &self,
+        current_user: &'a str,
         conversation_type: &str,
-        target_id: Option<&str>,
-    ) -> bool {
-        match conversation_type {
-            "group" => msg.group_id.as_deref() == target_id,
-            "user" => {
-                let Some(peer_id) = target_id else { return false };
-                msg.group_id.is_none()
-                    && ((msg.sender_id == current_user && msg.receiver_id.as_deref() == Some(peer_id))
-                        || (msg.sender_id == peer_id && msg.receiver_id.as_deref() == Some(current_user)))
+        target_id: Option<&'a str>,
+    ) -> Result<Option<(&'static str, Vec<&'a str>)>, String> {
+        Ok(match (conversation_type, target_id) {
+            ("group", Some(group_id)) => {
+                let groups = self.chat_groups_for_user(current_user)?;
+                groups.iter().any(|group| group.id == group_id)
+                    .then(|| ("group_id=?", vec![group_id]))
             }
-            "broadcast" => msg.group_id.is_none() && msg.receiver_id.is_none(),
-            _ => false,
-        }
+            ("user", Some(peer)) => Some((
+                "group_id IS NULL AND ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))",
+                vec![current_user, peer, peer, current_user],
+            )),
+            ("broadcast", _) => Some(("group_id IS NULL AND receiver_id IS NULL", Vec::new())),
+            _ => None,
+        })
     }
 
-    fn all_visible_chat_messages(&self, current_user: &str) -> Result<Vec<ChatMessage>, String> {
-        let visible_group_ids = self
-            .chat_groups_for_user(current_user)?
-            .into_iter()
-            .map(|group| group.id)
-            .collect::<HashSet<_>>();
-        let mut stmt = self
-            .conn
-            .prepare("SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id()  ORDER BY timestamp ASC, id ASC")
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| e.to_string())?;
-        let mut output = Vec::new();
-        for raw in rows {
-            let msg: ChatMessage = serde_json::from_str(&raw.map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-            if let Some(group_id) = msg.group_id.as_deref() {
-                if visible_group_ids.contains(group_id) {
-                    output.push(msg);
-                }
-                continue;
-            }
-            if msg.sender_id == current_user
-                || msg.receiver_id.as_deref() == Some(current_user)
-                || msg.receiver_id.is_none()
-            {
-                output.push(msg);
-            }
+    fn can_read_chat_message(msg: &ChatMessage, user: &str, group_ids: &HashSet<String>) -> bool {
+        if let Some(group_id) = msg.group_id.as_deref() {
+            group_ids.contains(group_id)
+        } else {
+            msg.sender_id == user || msg.receiver_id.as_deref().is_none_or(|id| id == user)
         }
-        Ok(output)
     }
 
     pub fn chat_unread_summaries(
         &self,
         current_user: &str,
     ) -> Result<Vec<models::ChatUnreadSummary>, String> {
-        let messages = self.all_visible_chat_messages(current_user)?;
         let groups = self
             .chat_groups_for_user(current_user)?
             .into_iter()
             .map(|group| (group.id.clone(), group))
             .collect::<HashMap<_, _>>();
         let mut summaries: HashMap<String, models::ChatUnreadSummary> = HashMap::new();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id,sender_id,receiver_id,group_id,
+                    json_extract(payload_json,'$.senderName'),json_extract(payload_json,'$.senderAvatar')
+             FROM chat_messages WHERE workspace_id=active_workspace_id() AND sender_id<>?1
+               AND (group_id IS NOT NULL OR receiver_id IS NULL OR receiver_id=?1)
+               AND NOT EXISTS (SELECT 1 FROM json_each(payload_json,'$.readBy') WHERE value=?1)
+             ORDER BY timestamp,id",
+        ).map_err(|error| error.to_string())?;
+        let mut rows = stmt.query([current_user]).map_err(|error| error.to_string())?;
 
-        for message in messages {
-            if message.sender_id == current_user || message.read_by.iter().any(|id| id == current_user) {
-                continue;
-            }
-
-            let (key, conversation, name, avatar) = if let Some(group_id) = message.group_id.as_deref() {
-                let group = groups.get(group_id);
+        while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+            let group_id: Option<String> = row.get(3).map_err(|error| error.to_string())?;
+            let (key, conversation, name, avatar) = if let Some(group_id) = group_id {
+                let Some(group) = groups.get(&group_id) else { continue };
                 (
                     format!("group:{group_id}"),
-                    models::ChatConversationRef::Group {
-                        target_id: group_id.to_string(),
-                    },
-                    group.map(|item| item.name.clone()).unwrap_or_else(|| "群组".into()),
-                    group.and_then(|item| item.avatar.clone()),
+                    models::ChatConversationRef::Group { target_id: group_id },
+                    group.name.clone(),
+                    group.avatar.clone(),
                 )
-            } else if message.receiver_id.as_deref() == Some(current_user) {
-                let sender_id = message.sender_id.as_str();
+            } else if row.get::<_, Option<String>>(2).map_err(|error| error.to_string())?.is_some() {
+                let sender_id: String = row.get(1).map_err(|error| error.to_string())?;
                 (
                     format!("user:{sender_id}"),
-                    models::ChatConversationRef::User {
-                        target_id: sender_id.to_string(),
-                    },
-                    message.sender_name.clone(),
-                    message.sender_avatar.clone(),
+                    models::ChatConversationRef::User { target_id: sender_id },
+                    row.get(4).map_err(|error| error.to_string())?,
+                    row.get(5).map_err(|error| error.to_string())?,
                 )
-            } else if message.receiver_id.is_none() {
+            } else {
                 (
                     "broadcast".to_string(),
                     models::ChatConversationRef::Broadcast,
                     "全员广播".to_string(),
                     Some("📣".to_string()),
                 )
-            } else {
-                continue;
             };
 
-            let entry = summaries.entry(key.clone()).or_insert_with(|| models::ChatUnreadSummary {
-                key,
-                conversation,
-                name,
-                avatar,
-                count: 0,
-                first_unread_message_id: Some(message.id.clone()),
-            });
-            entry.count = entry.count.saturating_add(1);
+            match summaries.entry(key.clone()) {
+                std::collections::hash_map::Entry::Occupied(mut entry) => {
+                    entry.get_mut().count = entry.get().count.saturating_add(1);
+                }
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(models::ChatUnreadSummary {
+                        key, conversation, name, avatar, count: 1,
+                        first_unread_message_id: Some(row.get(0).map_err(|error| error.to_string())?),
+                    });
+                }
+            }
         }
 
         let mut output = summaries.into_values().collect::<Vec<_>>();
@@ -5948,85 +5976,53 @@ impl Database {
         limit: usize,
     ) -> Result<models::ChatSearchPage, String> {
         let query = query.trim().to_lowercase();
-        if query.is_empty() {
-            return Ok(models::ChatSearchPage {
-                results: Vec::new(),
-                total: 0,
-                next_cursor: None,
-            });
-        }
+        let empty = models::ChatSearchPage { results: Vec::new(), total: 0, next_cursor: None };
+        if query.is_empty() { return Ok(empty); }
+        let Some((condition, values)) = self.chat_conversation_filter(current_user, conversation_type, target_id)? else {
+            return Ok(empty);
+        };
 
-        let mut matches = self
-            .all_visible_chat_messages(current_user)?
-            .into_iter()
-            .filter(|message| {
-                Self::chat_message_matches_conversation(
-                    message,
-                    current_user,
-                    conversation_type,
-                    target_id,
-                )
-                    && message.message_type != "vault_share"
-                    && (message.content.to_lowercase().contains(&query)
-                        || message
-                            .file_name
-                            .as_deref()
-                            .unwrap_or_default()
-                            .to_lowercase()
-                            .contains(&query))
-            })
-            .collect::<Vec<_>>();
-        let total = matches.len();
-        matches.sort_by(|left, right| {
-            right
-                .timestamp
-                .cmp(&left.timestamp)
-                .then_with(|| right.id.cmp(&left.id))
-        });
-
-        if let Some(cursor) = cursor {
-            if let Some((timestamp, id)) = cursor.split_once('|') {
-                matches.retain(|message| {
-                    message.timestamp.as_str() < timestamp
-                        || (message.timestamp == timestamp && message.id.as_str() < id)
-                });
-            }
-        }
-
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND {condition}
+             ORDER BY timestamp DESC,id DESC",
+        )).map_err(|error| error.to_string())?;
+        let cursor = cursor.and_then(|value| value.split_once('|'));
         let page_size = limit.clamp(1, 100);
-        let has_more = matches.len() > page_size;
-        let page = matches.into_iter().take(page_size).collect::<Vec<_>>();
+        let mut rows = stmt.query(rusqlite::params_from_iter(values)).map_err(|error| error.to_string())?;
+        let mut results = Vec::new();
+        let mut total = 0;
+        let mut has_more = false;
+        while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+            let message = Self::parse_chat_payload(row)?;
+            if message.message_type == "vault_share" { continue; }
+            let in_content = message.content.to_lowercase().contains(&query);
+            let in_file = message.file_name.as_deref().is_some_and(|name| name.to_lowercase().contains(&query));
+            if !in_content && !in_file { continue; }
+            total += 1;
+            if cursor.is_some_and(|(timestamp, id)| (message.timestamp.as_str(), message.id.as_str()) >= (timestamp, id)) {
+                continue;
+            }
+            if results.len() == page_size {
+                has_more = true;
+                continue;
+            }
+            let mut matched_in = Vec::new();
+            if in_content { matched_in.push("content".to_string()); }
+            if in_file { matched_in.push("fileName".to_string()); }
+            results.push(models::ChatSearchMatch { message, matched_in });
+        }
         let next_cursor = if has_more {
-            page.last()
-                .map(|message| format!("{}|{}", message.timestamp, message.id))
+            results.last().map(|entry| format!("{}|{}", entry.message.timestamp, entry.message.id))
         } else {
             None
         };
-        let results = page
-            .into_iter()
-            .map(|message| {
-                let mut matched_in = Vec::new();
-                if message.content.to_lowercase().contains(&query) {
-                    matched_in.push("content".to_string());
-                }
-                if message
-                    .file_name
-                    .as_deref()
-                    .unwrap_or_default()
-                    .to_lowercase()
-                    .contains(&query)
-                {
-                    matched_in.push("fileName".to_string());
-                }
-                models::ChatSearchMatch { message, matched_in }
-            })
-            .collect();
+        Ok(models::ChatSearchPage { results, total, next_cursor })
+    }
 
-        Ok(models::ChatSearchPage {
-            results,
-            total,
-            next_cursor,
-        })
+    fn parse_chat_payload(row: &rusqlite::Row<'_>) -> Result<ChatMessage, String> {
+        let value = row.get_ref(0).map_err(|error| error.to_string())?;
+        serde_json::from_str(value.as_str().map_err(|error| error.to_string())?)
+            .map_err(|error| error.to_string())
     }
 
     pub fn chat_message_context(
@@ -6038,24 +6034,39 @@ impl Database {
         before: usize,
         after: usize,
     ) -> Result<Vec<ChatMessage>, String> {
-        let messages = self
-            .all_visible_chat_messages(current_user)?
-            .into_iter()
-            .filter(|message| {
-                Self::chat_message_matches_conversation(
-                    message,
-                    current_user,
-                    conversation_type,
-                    target_id,
-                )
-            })
-            .collect::<Vec<_>>();
-        let Some(index) = messages.iter().position(|message| message.id == message_id) else {
+        let Some((condition, values)) = self.chat_conversation_filter(current_user, conversation_type, target_id)? else {
             return Ok(Vec::new());
         };
-        let start = index.saturating_sub(before);
-        let end = (index + after + 1).min(messages.len());
-        Ok(messages[start..end].to_vec())
+        let scope = format!("workspace_id=active_workspace_id() AND {condition}");
+        let Some(timestamp): Option<String> = self.conn.query_row(
+            &format!("SELECT timestamp FROM chat_messages WHERE {scope} AND id=?"),
+            rusqlite::params_from_iter(values.iter().copied().chain([message_id])),
+            |row| row.get(0),
+        ).optional().map_err(|error| error.to_string())? else {
+            return Ok(Vec::new());
+        };
+        let mut messages = Vec::new();
+        for (comparison, order, limit) in [
+            ("<=", "DESC", before.saturating_add(1)),
+            (">", "ASC", after),
+        ] {
+            if limit == 0 { continue; }
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT payload_json FROM chat_messages WHERE {scope} AND (timestamp,id) {comparison} (?,?)
+                 ORDER BY timestamp {order},id {order} LIMIT ?",
+            )).map_err(|error| error.to_string())?;
+            let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+            let timestamp = timestamp.as_str();
+            let args = values.iter().chain([&timestamp, &message_id])
+                .map(|value| value as &dyn rusqlite::ToSql)
+                .chain([&limit as &dyn rusqlite::ToSql]);
+            let mut rows = stmt.query(rusqlite::params_from_iter(args)).map_err(|error| error.to_string())?;
+            while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+                messages.push(Self::parse_chat_payload(row)?);
+            }
+            if order == "DESC" { messages.reverse(); }
+        }
+        Ok(messages)
     }
 
     /// Removes one conversation from this device only.
@@ -6095,7 +6106,16 @@ impl Database {
     }
 
     pub fn delete_chat_message(&self, message_id: &str, operator: &str) -> Result<(), String> {
-        if !self.all_visible_chat_messages(operator)?.iter().any(|m| m.id == message_id) { return Err("消息不存在或没有访问权限".into()); }
+        let groups = self.chat_groups_for_user(operator)?.into_iter().map(|group| group.id).collect();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND id=?",
+        ).map_err(|error| error.to_string())?;
+        let mut rows = stmt.query([message_id]).map_err(|error| error.to_string())?;
+        let visible = rows.next().map_err(|error| error.to_string())?
+            .map(Self::parse_chat_payload).transpose()?
+            .is_some_and(|message| Self::can_read_chat_message(&message, operator, &groups));
+        drop(rows);
+        if !visible { return Err("消息不存在或没有访问权限".into()); }
         self.conn
             .execute("DELETE FROM chat_messages WHERE workspace_id=active_workspace_id() AND id=?", params![message_id])
             .map_err(|e| e.to_string())?;
@@ -6107,32 +6127,33 @@ impl Database {
         message_ids: &[String],
         reader_id: &str,
     ) -> Result<Vec<ChatMessage>, String> {
-        let visible = self.all_visible_chat_messages(reader_id)?.into_iter().map(|m| m.id).collect::<std::collections::HashSet<_>>();
-        let mut updated = Vec::new();
-        for msg_id in message_ids {
-            if !visible.contains(msg_id) { continue; }
-            let row: Result<String, _> = self.conn.query_row(
+        if message_ids.is_empty() { return Ok(Vec::new()); }
+        self.workspace_transaction("chat_messages_read", || {
+            let groups = self.chat_groups_for_user(reader_id)?.into_iter().map(|group| group.id).collect();
+            let mut read = self.conn.prepare_cached(
                 "SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND id=?",
-                params![msg_id],
-                |r| r.get(0),
-            );
-            if let Ok(raw) = row {
-                if let Ok(mut msg) = serde_json::from_str::<ChatMessage>(&raw) {
-                    if !msg.read_by.iter().any(|id| id == reader_id) {
-                        msg.read_by.push(reader_id.to_string());
-                        let payload = serde_json::to_value(&msg).map_err(|e| e.to_string())?;
-                        self.conn
-                            .execute(
-                                "UPDATE chat_messages SET payload_json=? WHERE workspace_id=active_workspace_id() AND id=?",
-                                params![payload.to_string(), msg.id],
-                            )
-                            .map_err(|e| e.to_string())?;
-                        updated.push(msg);
-                    }
+            ).map_err(|error| error.to_string())?;
+            let mut update = self.conn.prepare_cached(
+                "UPDATE chat_messages SET payload_json=? WHERE workspace_id=active_workspace_id() AND id=?",
+            ).map_err(|error| error.to_string())?;
+            let mut updated = Vec::new();
+            for message_id in message_ids {
+                let mut rows = read.query([message_id]).map_err(|error| error.to_string())?;
+                let Some(row) = rows.next().map_err(|error| error.to_string())? else { continue };
+                let mut message = Self::parse_chat_payload(row)?;
+                drop(rows);
+                if !Self::can_read_chat_message(&message, reader_id, &groups) ||
+                    message.read_by.iter().any(|id| id == reader_id)
+                {
+                    continue;
                 }
+                message.read_by.push(reader_id.to_owned());
+                let payload = serde_json::to_string(&message).map_err(|error| error.to_string())?;
+                update.execute(params![payload, message.id]).map_err(|error| error.to_string())?;
+                updated.push(message);
             }
-        }
-        Ok(updated)
+            Ok(updated)
+        })
     }
 
     pub fn save_chat_message(&self, value: Value) -> Result<ChatMessage, String> {
@@ -6749,6 +6770,58 @@ mod tests {
 
     fn database() -> Database {
         Database::open(Path::new(":memory:")).expect("database should open")
+    }
+
+    #[test]
+    fn workspace_overview_tracks_permissions_database_writes_and_local_dates() {
+        use chrono::TimeZone;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("workspace.sqlite");
+        let db = Database::open(&path).unwrap();
+        let context = db.workspace_context().unwrap();
+        let user = &context.user_id;
+        db.upsert_workspace_test_user(&test_user(PROJECT_ADMIN, "user")).unwrap();
+        let project = db.create_project(json!({"name": "Planning", "members": [user]}), PROJECT_ADMIN).unwrap();
+        let mut shared = task_value("Shared deadline", Some(&project.id), PROJECT_ADMIN);
+        shared["dueDate"] = json!("2030-06-03");
+        let visible = db.create_task(shared, PROJECT_ADMIN).unwrap();
+        let mut private = task_value("Private deadline", Some(&project.id), PROJECT_ADMIN);
+        private["isShared"] = json!(false);
+        private["dueDate"] = json!("2030-05-01");
+        db.create_task(private, PROJECT_ADMIN).unwrap();
+        db.states(user).unwrap();
+
+        let now = Local.with_ymd_and_hms(2030, 6, 1, 12, 0, 0).single().unwrap();
+        let first = db.workspace_overview(&context, None, now).unwrap().unwrap();
+        assert_eq!(first.tasks.iter().map(|task| task.id.as_str()).collect::<Vec<_>>(), [visible.id.as_str()]);
+        assert_eq!(first.risk_count, 0);
+        let logs = db.sync_logs_page_for_user(1, 1, None, user).unwrap();
+        assert_eq!(first.latest_version, logs.latest_version);
+        assert!(db.workspace_overview(&context, Some(&first.revision), now).unwrap().is_none());
+
+        db.conn.execute("UPDATE users SET nickname = 'Local edit' WHERE id = ?", [user]).unwrap();
+        let updated = db.workspace_overview(&context, Some(&first.revision), now).unwrap().unwrap();
+        assert_eq!(updated.latest_version, first.latest_version);
+        assert!(updated.users.iter().any(|candidate| &candidate.id == user && candidate.nickname == "Local edit"));
+
+        Connection::open(&path).unwrap()
+            .execute("UPDATE users SET nickname = 'External edit' WHERE id = ?", [user]).unwrap();
+        let external = db.workspace_overview(&context, Some(&updated.revision), now).unwrap().unwrap();
+        assert!(external.users.iter().any(|candidate| &candidate.id == user && candidate.nickname == "External edit"));
+
+        let next_day = Local.with_ymd_and_hms(2030, 6, 2, 12, 0, 0).single().unwrap();
+        let rollover = db.workspace_overview(&context, Some(&external.revision), next_day).unwrap().unwrap();
+        assert_eq!(rollover.risk_count, 1);
+
+        db.update_project(&project.id, json!({"members": [PROJECT_ADMIN]}), PROJECT_ADMIN).unwrap();
+        let restricted = db.workspace_overview(&context, Some(&rollover.revision), next_day).unwrap().unwrap();
+        assert!(restricted.projects.is_empty());
+        assert!(restricted.tasks.is_empty());
+        assert_eq!(restricted.risk_count, 0);
+
+        let stale_context = crate::workspace_scope::WorkspaceContext { revision: context.revision + 1, ..context };
+        assert!(db.workspace_overview(&stale_context, Some(&restricted.revision), next_day).is_err());
     }
 
     #[test]

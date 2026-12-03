@@ -180,10 +180,11 @@ export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery
   return true;
 }
 export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'status' | 'stateId' | 'stateGroup'>, filters: ProjectDateFilter[], now = new Date()): boolean {
+  if (!filters.length) return true;
   const today = formatLocalTaskDateTime(now, false);
   const tomorrow = formatLocalTaskDateTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), false);
   const date = task.dueDate?.slice(0, 10);
-  return !filters.length || filters.some((filter) => {
+  return filters.some((filter) => {
     switch (filter) {
       case 'today': return date === today;
       case 'tomorrow': return date === tomorrow;

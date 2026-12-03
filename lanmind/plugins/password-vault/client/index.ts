@@ -36,6 +36,11 @@ export class VaultClient {
   onChanged = (fn: () => void) => { this.changes.add(fn); return () => { this.changes.delete(fn); }; };
   private publish(status: VaultStatus) {
     if (status.sessionVersion < this.status.sessionVersion) return;
+    const previous = this.status;
+    if (status.sessionVersion === previous.sessionVersion && status.locked === previous.locked &&
+        status.configured === previous.configured && status.idleMinutes === previous.idleMinutes &&
+        status.hint === previous.hint && status.hasHint === previous.hasHint &&
+        status.hasRecoveryKey === previous.hasRecoveryKey) return;
     this.status = status; this.subscribers.forEach(fn => fn());
   }
   initialize() {
@@ -45,7 +50,11 @@ export class VaultClient {
       try {
         if (this.desktop) {
           disposers.push(await listen<VaultStatus>('vault://state', event => this.publish(event.payload)));
-          disposers.push(await listen('vault://changed', () => this.changes.forEach(fn => fn())));
+          disposers.push(await listen<{ sessionVersion: number }>('vault://changed', ({ payload }) => {
+            if (!this.status.locked && payload.sessionVersion === this.status.sessionVersion) {
+              this.changes.forEach(fn => fn());
+            }
+          }));
         }
         this.publish(await this.transport('status', {}, this.status.sessionVersion));
       } catch (error) { disposers.forEach(dispose => dispose()); this.initialization = undefined; throw error; }
@@ -70,7 +79,10 @@ export class VaultClient {
       } else if (before !== this.status.sessionVersion || this.status.locked) {
         throw new Error('VAULT_LOCKED');
       }
-      if (['save', 'delete', 'restore', 'purge', 'move', 'saveFolder', 'deleteFolder', 'settings', 'import', 'saveShare', 'toggleFavorite'].includes(action)) this.changes.forEach(fn => fn());
+      // The desktop backend already emits a change after committing the mutation.
+      if (!this.desktop && ['save', 'delete', 'restore', 'purge', 'move', 'saveFolder', 'deleteFolder', 'settings', 'import', 'saveShare', 'toggleFavorite'].includes(action)) {
+        this.changes.forEach(fn => fn());
+      }
       return result;
     } catch (error) {
       if (String(error).includes('VAULT_LOCKED')) this.publish(await this.transport('status', {}, before));
@@ -89,15 +101,76 @@ export function vaultError(cause: unknown): string {
   return value === key || value === `errors.${code}` ? tr('vault:errors.unknown') : value;
 }
 export function folderPath(folders: VaultFolder[], id: string): string {
-  const parts: string[] = []; const visited = new Set<string>();
-  while (id && !visited.has(id)) {
-    visited.add(id); const folder = folders.find(f => f.id === id); if (!folder) break;
-    parts.unshift(folder.name); id = folder.parentId || '';
-  }
-  return parts.join(' / ');
+  return indexVaultFolders(folders).path(id);
 }
 export function descendants(folders: VaultFolder[], id: string): Set<string> {
-  const result = new Set([id]);
-  for (let i = 0; i < folders.length; i++) for (const f of folders) if (f.parentId && result.has(f.parentId)) result.add(f.id);
-  return result;
+  return indexVaultFolders(folders).descendants(id);
+}
+
+export function indexVaultFolders(folders: VaultFolder[]) {
+  const byId = new Map(folders.map(folder => [folder.id, folder]));
+  const children = new Map<string, string[]>();
+  for (const { id, parentId } of folders) {
+    if (!parentId) continue;
+    const siblings = children.get(parentId) ?? [];
+    siblings.push(id);
+    children.set(parentId, siblings);
+  }
+  const paths = new Map<string, string>();
+  const path = (id: string) => {
+    const cached = paths.get(id);
+    if (cached !== undefined) return cached;
+    const chain: VaultFolder[] = [];
+    const seen = new Set<string>();
+    let prefix: string | undefined;
+    while (id) {
+      prefix = paths.get(id);
+      if (prefix !== undefined) break;
+      if (seen.has(id)) return chain.reverse().map(folder => folder.name).join(' / ');
+      const folder = byId.get(id);
+      if (!folder) break;
+      chain.push(folder);
+      seen.add(id);
+      id = folder.parentId ?? '';
+    }
+    for (const folder of chain.reverse()) {
+      prefix = prefix === undefined ? folder.name : `${prefix} / ${folder.name}`;
+      paths.set(folder.id, prefix);
+    }
+    return prefix ?? '';
+  };
+  const descendantsOf = (id: string) => {
+    const found = new Set<string>();
+    const pending = [id];
+    while (pending.length) {
+      const next = pending.pop()!;
+      if (found.has(next)) continue;
+      found.add(next);
+      for (const child of children.get(next) ?? []) pending.push(child);
+    }
+    return found;
+  };
+  const totalCounts = (direct: Map<string, number>) => {
+    const totals = new Map(direct);
+    const remaining = new Map(folders.map(folder => [folder.id, children.get(folder.id)?.length ?? 0]));
+    const leaves = folders.filter(folder => remaining.get(folder.id) === 0).map(folder => folder.id);
+    while (leaves.length) {
+      const id = leaves.pop()!;
+      const parent = byId.get(id)?.parentId;
+      if (!parent || !byId.has(parent)) continue;
+      totals.set(parent, (totals.get(parent) ?? 0) + (totals.get(id) ?? 0));
+      const count = remaining.get(parent)! - 1;
+      remaining.set(parent, count);
+      if (count === 0) leaves.push(parent);
+    }
+    // Malformed legacy hierarchies may still contain cycles.
+    for (const [id, count] of remaining) {
+      if (!count) continue;
+      let total = 0;
+      for (const child of descendantsOf(id)) total += direct.get(child) ?? 0;
+      totals.set(id, total);
+    }
+    return totals;
+  };
+  return { path, descendants: descendantsOf, totalCounts };
 }
