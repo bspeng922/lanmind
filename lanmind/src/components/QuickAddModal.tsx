@@ -592,7 +592,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       className={`select-none ${
         standalone
           ? 'quick-add-host-shell fixed inset-0 overflow-x-hidden overflow-y-auto rounded-2xl bg-surface'
-          : 'bg-overlay fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24'
+          : 'fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-16 backdrop-blur-sm sm:pt-24'
       }`}
       onClick={!standalone ? (e) => e.stopPropagation() : undefined}
     >

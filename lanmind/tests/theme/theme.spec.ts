@@ -8,6 +8,39 @@ const open = async (page: Page, view: string, theme = 'light') => {
 };
 
 for (const theme of themes) {
+  for (const glassEffect of [false, true]) {
+    test(`${theme}, glass ${glassEffect ? 'on' : 'off'}: quick add overlay matches the project dialog`, async ({ page }) => {
+      await page.addInitScript(value => localStorage.setItem('lanmind-glass-effect', String(value)), glassEffect);
+      await page.goto(`/tests/theme/index.html?view=main&theme=${theme}&locale=en-US`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html[data-glass-effect]')).toHaveCount(Number(glassEffect));
+
+      await page.getByRole('button', { name: 'New shared project', exact: true }).click();
+      const projectOverlay = page.locator('.bg-overlay').filter({
+        has: page.getByRole('heading', { name: 'New project', exact: true }),
+      });
+      const reference = await projectOverlay.evaluate(element => {
+        const { backgroundColor, backdropFilter } = getComputedStyle(element);
+        return { backgroundColor, backdropFilter };
+      });
+      await projectOverlay.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+      const dialog = page.getByRole('dialog', { name: 'Quick add task', exact: true });
+      const overlay = page.locator('.bg-overlay').filter({ has: dialog });
+      for (const name of ['Quick add task', 'New work item (C)']) {
+        await page.getByRole('button', { name, exact: true }).click();
+        await expect(overlay).toHaveCSS('background-color', reference.backgroundColor);
+        await expect(overlay).toHaveCSS('backdrop-filter', reference.backdropFilter);
+        const input = dialog.getByRole('textbox');
+        await input.fill('Draft task');
+        await overlay.click({ position: { x: 8, y: 8 } });
+        await expect(input).toHaveValue('Draft task');
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
+    });
+  }
+
   test(`${theme}: project files, search, folder dialog`, async ({page}, info) => {
     await open(page, 'files', theme);
     await expect(page.getByText('项目说明.md')).toBeVisible();
