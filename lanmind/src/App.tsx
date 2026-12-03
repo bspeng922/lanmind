@@ -445,7 +445,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
 
   const commandItems = useMemo<CommandItem[]>(
     () =>
-      buildCommandItems({
+      isCommandPaletteOpen ? buildCommandItems({
         enabledFeatures,
         locale,
         projects,
@@ -458,8 +458,8 @@ function MainApp({ initialUser }: { initialUser: User }) {
         setCurrentView,
         setTaskToEdit,
         setIsTaskModalOpen,
-      }),
-    [enabledFeatures, locale, projects, tasks, navigateTo, handleOpenSettingsModal],
+      }) : [],
+    [isCommandPaletteOpen, enabledFeatures, locale, projects, tasks, navigateTo, handleOpenSettingsModal],
   );
 
   const activeSection: AppSection =

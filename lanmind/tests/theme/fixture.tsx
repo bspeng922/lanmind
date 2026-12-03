@@ -52,7 +52,7 @@ const locale = params.get('locale') || localStorage.getItem('lanmind-locale-pref
 localStorage.setItem('lanmind-locale-preference', locale);
 void setLocalePreference(locale as LocalePreference);
 const view = params.get('view') || 'files';
-if (view === 'settings' || view === 'command-palette') initializeAIFixture();
+if (view === 'settings' || (view === 'command-palette' && !params.has('native-search'))) initializeAIFixture();
 if (view === 'app-lock' || view === 'app-startup') configureAppLockFixture(params);
 if (view === 'window-close-settings') configureWindowCloseFixture(params);
 if(view === 'calendar-window') document.body.classList.add('desktop-calendar-host');
@@ -138,6 +138,12 @@ const files: ProjectFile[] = [
 ];
 const folders: ProjectFolder[] = [{ id: 'docs', projectId: project.id, path: '参考资料', createdBy: user.id, createdAt: now }];
 const tasks: Task[] = ['todo', 'in_progress', 'completed', 'blocked'].map((status, i) => ({ id: 'task-'+i, title: ['整理项目资料', '检查明亮主题', '完成联调验证', '确认交付时间'][i], description: '检查文字、边界和状态颜色。', priority: ['P1','P2','P3','P4'][i] as Task['priority'], status: status as Task['status'], dueDate: '2026-09-14', creatorId: user.id, assigneeId: user.id, projectId: project.id, isShared: false, sharedWith: [], subtasks: [], tags: ['验收'], createdAt: now, updatedAt: now, version: 1 }));
+if (view === 'command-palette' && params.has('many-tasks')) {
+  tasks.push(...Array.from({ length: 45 }, (_, index) => ({
+    ...tasks[0], id: `older-${index + 1}`, identifier: `DEMO-${index + 1}`,
+    title: `Older work item ${index + 1}`, description: `Procurement plan ${index + 1}`,
+  })));
+}
 if (params.has('long-labels')) tasks[0].startDate = '2026-09-01';
 if (view === 'timeline') {
   const base = tasks[0];

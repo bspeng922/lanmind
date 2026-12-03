@@ -89,6 +89,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
   const touchedRef=useRef(0);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const openedLink = useRef<{ id: string; nonce?: number } | null>(null);
   const pendingRef = useRef<PendingPatch | null>(null);
   const editorDraftRef = useRef<PendingPatch | null>(null);
   const [editorReset, setEditorReset] = useState(0);
@@ -187,20 +188,22 @@ export const WikiView: React.FC<WikiViewProps> = ({
 
   // Only documents returned by the authorized store can be resolved from a link.
   useEffect(() => {
-    if (!linkedDocumentId) return;
-    if (!state.documents.some((d) => d.id === linkedDocumentId)) {
-      const fresh = loadWikiState(workspaceId, scope);
-      if (fresh.documents.some((d) => d.id === linkedDocumentId)) {
-        stateRef.current = fresh;
-        setState(fresh);
-      } else {
-        return;
-      }
+    if (!linkedDocumentId) {
+      openedLink.current = null;
+      return;
     }
-    setState((current) => ({ ...current, selectedId: linkedDocumentId }));
+    if (openedLink.current?.id === linkedDocumentId && openedLink.current.nonce === linkedDocumentNonce) return;
+    const current = stateRef.current;
+    const source = current.documents.some((doc) => doc.id === linkedDocumentId)
+      ? current
+      : loadWikiState(workspaceId, scope);
+    if (!source.documents.some((doc) => doc.id === linkedDocumentId)) return;
+    openedLink.current = { id: linkedDocumentId, nonce: linkedDocumentNonce };
+    const next = { ...source, selectedId: linkedDocumentId };
+    stateRef.current = next;
+    setState(next);
     setQuery('');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkedDocumentId, linkedDocumentNonce, workspaceId, scope]);
+  }, [linkedDocumentId, linkedDocumentNonce, state.documents, workspaceId, scope]);
 
   const documents = state.documents;
   const selectedId = state.selectedId;

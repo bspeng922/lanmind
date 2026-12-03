@@ -8,6 +8,9 @@ export interface CommandItem {
   id: string;
   label: string;
   hint?: string;
+  detail?: string;
+  keywords?: readonly (string | null | undefined)[];
+  searchOnly?: boolean;
   icon: React.ComponentType<{ className?: string }>;
   onSelect: () => void;
 }

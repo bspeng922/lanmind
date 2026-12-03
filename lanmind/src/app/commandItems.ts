@@ -13,6 +13,8 @@ import type { SettingsTab } from '../components/SettingsModal';
 import { defaultCommandIcons, type CommandItem } from '../components/command/commandTypes';
 import type { Project, Task } from '../types';
 
+const recentTaskCount = 40;
+
 export interface BuildCommandItemsParams {
   enabledFeatures: Record<string, boolean>;
   locale: string;
@@ -63,6 +65,7 @@ export function buildCommandItems({
       id: `project:${project.id}`,
       label: project.name,
       hint: isEn ? `Project · ${project.identifier || 'Workspace'}` : `项目 · ${project.identifier || '工作空间'}`,
+      keywords: [project.description],
       icon: Folder,
       onSelect: () => {
         setSelectedProjectId(project.id);
@@ -71,12 +74,16 @@ export function buildCommandItems({
       },
     }));
 
-  const taskCommands: CommandItem[] = tasks.slice(0, 40).map((task) => {
-    const project = task.projectId ? projects.find((p) => p.id === task.projectId) : null;
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
+  const taskCommands: CommandItem[] = tasks.map((task, index) => {
+    const project = task.projectId ? projectsById.get(task.projectId) : undefined;
+    const hint = project ? `${isEn ? 'Task' : '任务'} · ${project.name}` : isEn ? 'Task' : '个人任务';
     return {
       id: `task:${task.id}`,
       label: task.title,
-      hint: project ? `${isEn ? 'Task' : '任务'} · ${project.name}` : isEn ? 'Task' : '个人任务',
+      hint: task.identifier ? `${hint} · ${task.identifier}` : hint,
+      keywords: [task.description, ...(task.tags ?? [])],
+      searchOnly: index >= recentTaskCount,
       icon: defaultCommandIcons.work,
       onSelect: () => {
         setTaskToEdit(task);

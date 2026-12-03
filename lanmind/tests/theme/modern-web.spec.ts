@@ -28,7 +28,7 @@ for (const event of compositionEvents) {
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
-    const search = palette.getByRole('textbox', { name: 'Search commands', exact: true });
+    const search = palette.getByRole('textbox', { name: 'Search commands and workspace', exact: true });
     await search.fill('Open AI');
     await confirmComposition(search, event);
     await expect(palette).toBeVisible();
