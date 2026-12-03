@@ -183,11 +183,69 @@ fn wiki_links(content: &str) -> HashSet<String> {
     links
 }
 
-fn reference_text(content: &str) -> String {
-    crate::web_server::percent_decode_str(content)
-        .replace("&amp;", "&")
-        .replace('\\', "")
-        .to_lowercase()
+fn wiki_reference_key(name: &str) -> String {
+    #[cfg(windows)]
+    let name = name.trim_end_matches([' ', '.']);
+    name.to_lowercase()
+}
+
+fn protected_wiki_links(
+    db: &Database,
+    workspace_id: &str,
+    cached_snapshots: &[String],
+) -> Result<HashSet<String>, String> {
+    let mut protected = HashSet::new();
+    let mut add_links = |content: &str| {
+        protected.extend(
+            wiki_links(content)
+                .into_iter()
+                .map(|name| wiki_reference_key(&name)),
+        );
+    };
+    let mut deleted_pages = HashSet::new();
+    // Include active pages the current user cannot read without exposing their contents.
+    let mut stmt = db
+        .conn
+        .prepare("SELECT id, CASE WHEN deleted=0 THEN payload_json END FROM wiki_documents WHERE workspace_id=?")
+        .map_err(error)?;
+    let rows = stmt
+        .query_map(params![workspace_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })
+        .map_err(error)?;
+    for row in rows {
+        let (id, raw) = row.map_err(error)?;
+        let Some(raw) = raw else {
+            deleted_pages.insert(id);
+            continue;
+        };
+        let page: Value = serde_json::from_str(&raw).map_err(error)?;
+        if let Some(content) = page["content"].as_str() {
+            add_links(content);
+        }
+    }
+
+    for raw in cached_snapshots {
+        let Ok(snapshot) = serde_json::from_str::<Value>(raw) else {
+            add_links(raw);
+            continue;
+        };
+        let pages = snapshot["documents"]
+            .as_array()
+            .or_else(|| snapshot.as_array())
+            .map_or_else(|| std::slice::from_ref(&snapshot), Vec::as_slice);
+        for page in pages {
+            let id = page["documentId"].as_str().or_else(|| page["id"].as_str());
+            // Deleted pages cannot be reopened to restore one of their snapshots.
+            if id.is_some_and(|id| deleted_pages.contains(id)) {
+                continue;
+            }
+            if let Some(content) = page["content"].as_str() {
+                add_links(content);
+            }
+        }
+    }
+    Ok(protected)
 }
 
 fn wiki_path(root: &Path, wiki_root: &Path, stored: &str) -> Result<PathBuf, String> {
@@ -232,24 +290,7 @@ fn wiki_resources(
         }
     }
 
-    // Tombstones and pages belonging to other users can still protect a file.
-    let mut stmt = db
-        .conn
-        .prepare("SELECT payload_json FROM wiki_documents WHERE workspace_id=?")
-        .map_err(error)?;
-    let rows = stmt
-        .query_map(params![scope.workspace_id], |row| row.get::<_, String>(0))
-        .map_err(error)?;
-    let mut protected: Vec<_> = protected_texts
-        .iter()
-        .map(|text| reference_text(text))
-        .collect();
-    for raw in rows {
-        let page: Value = serde_json::from_str(&raw.map_err(error)?).map_err(error)?;
-        if let Some(content) = page["content"].as_str() {
-            protected.push(reference_text(content));
-        }
-    }
+    let protected = protected_wiki_links(db, &scope.workspace_id, protected_texts)?;
 
     let mut stmt = db
         .conn
@@ -298,14 +339,10 @@ fn wiki_resources(
             continue;
         };
         let missing = source.is_some() && (metadata.is_none() || record.is_none());
-        let unreferenced = owned && source.is_none() && metadata.is_some() && {
-            // Conservative also for raw HTML, escaped names, or links in old editor formats.
-            let literal = name.to_lowercase();
-            let decoded = reference_text(name);
-            !protected
-                .iter()
-                .any(|text| text.contains(&literal) || text.contains(&decoded))
-        };
+        let unreferenced = owned
+            && source.is_none()
+            && metadata.is_some()
+            && !protected.contains(&wiki_reference_key(name));
         if !missing && !unreferenced {
             continue;
         }
@@ -877,7 +914,10 @@ mod tests {
 
         for name in [
             "orphan.png",
+            "mentioned.png",
             "history.png",
+            "draft.png",
+            "private.png",
             "deleted.png",
             "active 中文.png",
             "missing.png",
@@ -887,26 +927,64 @@ mod tests {
         }
         db.write_wiki_page(&json!({
             "id": "active", "title": "Active",
-            "content": "![x](assets/active%20%E4%B8%AD%E6%96%87.png)\n<a href=\"../assets/missing.png\">missing</a>"
+            "content": "We received mentioned.png.\n\n![x][attachment]\n\n[attachment]: assets/active%20%E4%B8%AD%E6%96%87.png\n\n<a href=\"../assets/missing.png\">missing</a>"
         }), None, &scope.user_id).unwrap();
+        let private_project = db
+            .create_project(json!({ "name": "Private" }), "another-user")
+            .unwrap();
         db.write_wiki_page(
-            &json!({ "id": "deleted", "title": "Deleted", "content": "![](assets/deleted.png)" }),
+            &json!({ "id": "private", "title": "Private", "projectId": private_project.id,
+                "content": "<img src=\"./assets/private.png\">" }),
             None,
+            "another-user",
+        )
+        .unwrap();
+        assert!(!db
+            .wiki_pages(&scope.user_id)
+            .unwrap()
+            .iter()
+            .any(|page| page["id"] == "private"));
+        let deleted = db
+            .write_wiki_page(
+                &json!({ "id": "deleted", "title": "Deleted", "content": "![](assets/deleted.png)" }),
+                None,
+                &scope.user_id,
+            )
+            .unwrap();
+        db.save_wiki_changes(
+            &json!({
+                "changes": [],
+                "deletions": [{ "id": "deleted", "expectedVersion": deleted["version"] }]
+            }),
             &scope.user_id,
         )
         .unwrap();
-        db.conn
-            .execute("UPDATE wiki_documents SET deleted=1 WHERE id='deleted'", [])
-            .unwrap();
         fs::remove_file(wiki_root.join(Database::asset_storage_rel(
             &scope.workspace_id,
             "missing.png",
         )))
         .unwrap();
 
-        let protected = vec![r#"{"content":"![](assets/history.png)"}"#.to_owned()];
+        let protected = [
+            json!([
+                { "documentId": "active", "content": "![](assets/history.png)" },
+                { "documentId": "deleted", "content": "![](assets/deleted.png)" },
+            ]),
+            json!({ "documents": [deleted] }),
+            json!({ "content": "<img src=\"/assets/draft.png\">" }),
+        ]
+        .map(|value| value.to_string());
         let entries = resources(&db, &project_root, &scope, "user@device", &protected).unwrap();
-        assert_eq!(entries.len(), 2);
+        let unreferenced: HashSet<_> = entries
+            .iter()
+            .filter(|item| item.entry.status == ResourceStatus::Unreferenced)
+            .map(|item| item.entry.name.as_str())
+            .collect();
+        assert_eq!(
+            unreferenced,
+            HashSet::from(["orphan.png", "mentioned.png", "deleted.png"])
+        );
+        assert_eq!(entries.len(), 4);
         let missing = entries
             .iter()
             .find(|item| item.entry.name == "missing.png")
@@ -932,7 +1010,8 @@ mod tests {
         )
         .unwrap();
         let rescanned = resources(&db, &project_root, &scope, "user@device", &protected).unwrap();
-        assert_eq!(rescanned.len(), 1);
+        assert_eq!(rescanned.len(), 3);
+        assert!(!rescanned.iter().any(|item| item.entry.name == "orphan.png"));
         assert!(orphan.path.is_file());
     }
 
