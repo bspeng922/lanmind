@@ -3,7 +3,14 @@ import { SharedFilesFixture } from './sharedFilesFixture';
 import { ChatCreationFixture } from './chatCreationFixture';
 import { scopedStorageKey } from '../../src/utils/workspaceContext';
 import { AIFixture, AIWorkspaceIsolationFixture, initializeAIFixture } from './aiFixture';
-import { WikiPreviewFixture, WorkspaceSettingsPreviewFixture } from './previewFixtures';
+import {
+  PreviewAppFixture,
+  PreviewChatFixture,
+  PreviewDesktopCalendarFixture,
+  PreviewVaultFixture,
+  WikiPreviewFixture,
+  WorkspaceSettingsPreviewFixture,
+} from './previewFixtures';
 import { setLocalePreference, tr, type LocalePreference } from '../../src/i18n';
 // Development-only fixtures: no real database, peer network, or file operations.
 import React, { useState } from 'react';
@@ -59,6 +66,7 @@ if(view === 'calendar-window') document.body.classList.add('desktop-calendar-hos
 if(view === 'notification') document.body.classList.add('notification-host');
 if(view === 'quick-add') document.body.classList.add('quick-add-host');
 if (params.has('theme')) localStorage.setItem('lanmind-theme', params.get('theme')!);
+if (params.has('glass')) localStorage.setItem('lanmind-glass-effect', params.get('glass')!);
 const now = '2026-09-14T10:00:00Z';
 const noop = () => {};
 const asyncNoop = async () => {};
@@ -539,6 +547,10 @@ function Fixture() {
     case 'ai-workspace-isolation': return <AIWorkspaceIsolationFixture user={user} />;
     case 'workspace-dissolution': return <WorkspaceDissolutionFixture />;
     case 'workspace-management': return <WorkspaceManagementFixture />;
+    case 'preview-app': return <PreviewAppFixture />;
+    case 'preview-chat': return <PreviewChatFixture />;
+    case 'preview-desktop-calendar': return <PreviewDesktopCalendarFixture />;
+    case 'preview-vault': return <PreviewVaultFixture />;
     case 'wiki-preview': return <WikiPreviewFixture />;
     case 'workspace-settings-preview': return <WorkspaceSettingsPreviewFixture user={user} peer={peer} />;
     case 'ai-agent': return <AIFixture user={user} />;
