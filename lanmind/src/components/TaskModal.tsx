@@ -709,7 +709,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   />;
 
   return (
-    <div className="task-editor-overlay">
+    <div className="task-editor-overlay bg-overlay backdrop-blur-sm">
       <div ref={dialogRef} className={`task-detail-panel task-detail-panel--${activeTask ? 'edit' : 'create'}`} role="dialog" aria-modal="true" aria-label={activeTask ? tr('tasks:taskModal.editTask') : tr('tasks:taskModal.createTask')}
         onKeyDown={(event) => {
           if (event.key !== 'Tab' || document.querySelector('.filter-select-menu')) return;

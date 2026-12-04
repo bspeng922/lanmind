@@ -18,6 +18,9 @@ const mockDataSettings = (page: Page) =>
       id: 'wiki:unused.png', name: 'unused.png', status: 'unreferenced', source: null,
       storageName: null, sizeBytes: 12, fingerprint: '12:old', wiki: true, restorable: false,
     }, {
+      id: 'wiki:draft.png', name: 'draft.png', status: 'unreferenced', source: null,
+      storageName: null, sizeBytes: 15, fingerprint: '15:old', wiki: true, restorable: false,
+    }, {
       id: 'project:demo:pf-abc', name: 'document.pdf', status: 'missing', source: null,
       storageName: 'pf-abc', sizeBytes: 24, fingerprint: null, wiki: false, restorable: true,
     }];
@@ -53,9 +56,12 @@ const mockDataSettings = (page: Page) =>
             case 'restore_attachment_resource':
               entries = entries.filter(entry => entry.id !== args.id);
               return null;
-            case 'clean_attachment_resources':
-              entries = [];
-              return { removed: 1, skipped: 0, failed: 0 };
+            case 'clean_attachment_resources': {
+              const selection = args.selection as { id: string; fingerprint: string }[];
+              const before = entries.length;
+              entries = entries.filter(entry => !selection.some(item => item.id === entry.id && item.fingerprint === entry.fingerprint));
+              return { removed: before - entries.length, skipped: 0, failed: 0 };
+            }
             case 'list_task_export_history': return history;
             default: return null;
           }
@@ -139,8 +145,43 @@ test('data settings import work items, restore and export archives, and locate a
   const orphan = page.getByRole('checkbox', { name: 'unused.png', exact: true });
   await expect(orphan).toBeEnabled();
   await orphan.press('Space');
-  await page.getByRole('button', { name: 'Clean selected (1)', exact: true }).click();
+  const cleanSelected = page.getByRole('button', { name: 'Clean selected (1)', exact: true });
+  const cleanAll = page.getByRole('button', { name: 'Clean all', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Clean up unreferenced attachments' });
+  const cancel = confirmation.getByRole('button', { name: 'Cancel', exact: true });
+  const accept = confirmation.getByRole('button', { name: 'Move to trash', exact: true });
+  const cleanupCalls = async () => (await getDataSettingsCalls(page)).filter(call => call.command === 'clean_attachment_resources');
+
+  await cleanAll.click();
+  await expect(confirmation).toContainText('these 2 attachments');
+  await expect(cancel).toBeFocused();
+  const overlay = page.locator('.bg-overlay').filter({ has: confirmation });
+  await expect(overlay).toHaveCSS('backdrop-filter', /^blur\(/);
+  await overlay.click({ position: { x: 8, y: 8 } });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(accept).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(cleanAll).toBeFocused();
+  expect(await cleanupCalls()).toHaveLength(0);
+  await expect(orphan).toBeChecked();
+
+  await cleanSelected.click();
+  await expect(confirmation).toContainText('these 1 attachments');
+  await expect(cancel).toBeFocused();
+  expect(await cleanupCalls()).toHaveLength(0);
+  await accept.click();
+  await expect(orphan).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'draft.png', exact: true })).toBeVisible();
+
+  await cleanAll.click();
+  expect(await cleanupCalls()).toHaveLength(1);
+  await accept.click();
   await expect(page.getByText('No attachments need attention in this workspace.')).toBeVisible();
+  expect((await cleanupCalls()).map(call => call.args.selection)).toEqual([
+    [{ id: 'wiki:unused.png', fingerprint: '12:old' }],
+    [{ id: 'wiki:draft.png', fingerprint: '15:old' }],
+  ]);
 
   const calls = await getDataSettingsCalls(page);
   expect(calls.filter(call => call.command === 'export_tasks')).toHaveLength(1);
@@ -155,9 +196,6 @@ test('data settings import work items, restore and export archives, and locate a
     expect.objectContaining({ command: 'reveal_attachment_directory', args: expect.objectContaining({ id: 'project:demo:pf-abc' }) }),
     expect.objectContaining({ command: 'restore_attachment_resource', args: expect.objectContaining({
       id: 'project:demo:pf-abc', replacement: { kind: 'file', path: 'C:/data/document.pdf' },
-    }) }),
-    expect.objectContaining({ command: 'clean_attachment_resources', args: expect.objectContaining({
-      selection: [{ id: 'wiki:unused.png', fingerprint: '12:old' }],
     }) }),
   ]));
 });
@@ -202,6 +240,23 @@ test('data export includes only the checked projects in CSV and JSON', async ({ 
   expect(JSON.parse(String(exports[1].args.content)).tasks.map((task: { projectId: string }) => task.projectId)).toEqual([
     'theme-project-1', 'theme-project-3',
   ]);
+});
+
+test('data cleanup confirms both scopes with a frosted backdrop', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
+  await page.goto('/tests/theme/index.html?view=settings&tab=cleanup&locale=en-US');
+  const overlay = page.locator('.bg-overlay').filter({ has: page.getByRole('heading', { name: 'Security Confirmation' }) });
+  for (const [scope, summary] of [['Current Workspace', 'Current Workspace'], ['All Local Data', 'All Local Workspaces']]) {
+    await page.getByRole('button', { name: scope, exact: true }).click();
+    await page.getByRole('button', { name: /^Clean Selected Data/ }).click();
+    await expect(overlay).toHaveCSS('backdrop-filter', /^blur\(/);
+    await expect(overlay).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
+    await expect(overlay.getByText(summary, { exact: true })).toBeVisible();
+    await overlay.click({ position: { x: 8, y: 8 } });
+    await expect(overlay.getByRole('button', { name: 'Confirm and Purge', exact: true })).toBeDisabled();
+    await overlay.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(overlay).toHaveCount(0);
+  }
 });
 
 test('attachment resources restore a cache over 100 MiB in chunks and can retry after an interrupted transfer', async ({ page }) => {

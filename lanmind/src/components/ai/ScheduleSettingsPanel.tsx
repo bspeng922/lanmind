@@ -344,7 +344,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="settings-dialog glass-panel relative flex max-h-[90vh] w-[740px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover shadow-2xl animate-in zoom-in-95 duration-150">

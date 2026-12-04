@@ -9,7 +9,9 @@ async function openProvider(page: Page) {
 }
 
 test('discovers with the current draft without saving and only marks the active action busy', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
   const provider = await openProvider(page);
+  await expect(provider).toHaveCSS('backdrop-filter', /^blur\(/);
   await provider.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft gateway');
   await provider.getByText('Base URL', { exact: true }).click();
   const address = provider.getByRole('textbox', { name: 'Base URL', exact: true });
@@ -90,6 +92,7 @@ test('an existing provider discovers with edited type and address without updati
   const settings = page.getByRole('dialog', { name: 'Models and Agent settings' });
   await settings.locator('div.group').filter({ hasText: 'Local Ollama' }).getByTitle('Edit provider', { exact: true }).click();
   const provider = page.getByRole('dialog', { name: /^Edit Model Provider:/ });
+  await expect(provider).toHaveCSS('backdrop-filter', /^blur\(/);
   await provider.getByRole('button', { name: 'Provider Type', exact: true }).click();
   await page.getByRole('option', { name: 'Anthropic Compatible (Messages API)', exact: true }).click();
   await provider.getByRole('textbox', { name: 'Base URL', exact: true }).fill('http://edited.invalid/v1');

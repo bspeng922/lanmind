@@ -171,7 +171,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
       onMouseDown={(e) => {
         e.stopPropagation();
         if (dismissOnBackdrop && e.target === e.currentTarget) onClose();

@@ -479,7 +479,7 @@ export const ModelProvidersPanel: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="provider-editor settings-dialog glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">

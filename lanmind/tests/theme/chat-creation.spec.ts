@@ -3,14 +3,22 @@ import { expect, test } from '@playwright/test';
 for (const role of ['owner', 'admin']) {
   for (const embedded of [false, true]) {
     test(`${role} creates the first group in an empty workspace (${embedded ? 'page' : 'modal'})`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
       await page.goto(`/tests/theme/index.html?view=chat-creation&locale=en-US&role=${role}${embedded ? '&embedded' : ''}`);
       const launch = page.getByRole('button', { name: 'Create group', exact: true }).first();
       await expect(launch).toBeVisible();
       await expect(page.locator('.chat-group-item')).toHaveCount(0);
       await launch.click();
-      const form = page.locator('#create-group-form');
+      const dialog = page.getByRole('dialog', { name: 'Create group', exact: true });
+      const overlay = page.locator('.bg-overlay').filter({ has: dialog });
+      await expect(overlay).toHaveCSS('backdrop-filter', /^blur\(/);
+      await expect(overlay).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
+      expect(await overlay.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+      const form = dialog.locator('#create-group-form');
       await expect(form).toBeVisible();
       await form.getByPlaceholder('e.g. Frontend and AI Team').fill('First workspace group');
+      await overlay.click({ position: { x: 8, y: 8 } });
+      await expect(form.getByPlaceholder('e.g. Frontend and AI Team')).toHaveValue('First workspace group');
       await form.getByText('Teammate', { exact: true }).click();
       await expect(form.getByRole('checkbox', { name: 'Select member: Teammate', exact: true })).toBeChecked();
       await page.locator('button[form="create-group-form"]').click();

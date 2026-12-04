@@ -13,6 +13,7 @@ async function addConnection(page: Page) {
 }
 
 test("switches HTTP form and JSON both ways, then saves JSON without exposing its token", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
   const { settingsDialog, dialog } = await addConnection(page);
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Docs");
   await dialog.getByRole("textbox", { name: "URL", exact: true }).fill("https://example.com/mcp");
@@ -32,6 +33,7 @@ test("switches HTTP form and JSON both ways, then saves JSON without exposing it
   expect(saved).toMatchObject({ name: "Imported docs", hasCredential: true, config: { transport: "http", url: "https://example.com/docs" } });
   expect(JSON.stringify(saved)).not.toContain("imported-token");
   await settingsDialog.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(dialog).toHaveCSS('backdrop-filter', /^blur\(/);
   await dialog.getByRole("button", { name: "JSON", exact: true }).click();
   expect(JSON.parse(await json.inputValue()).headers).toBeUndefined();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -47,6 +49,11 @@ test("switches HTTP form and JSON both ways, then saves JSON without exposing it
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(json).toBeHidden();
   expect(await page.evaluate(() => (window as any).__aiFixture.data.extensions.find((e: any) => e.kind === "mcp").hasCredential)).toBe(false);
+  await settingsDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirm = settingsDialog.getByRole('button', { name: 'Confirm deletion', exact: true });
+  await expect(confirm).toHaveCSS('background-color', 'rgb(220, 38, 38)');
+  await confirm.click();
+  await expect(settingsDialog.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
 });
 
 test("keeps invalid JSON visible, blocks saving and rejects unsupported configuration", async ({ page }) => {

@@ -260,7 +260,7 @@ export const FilePreviewModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-3 sm:p-6 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-3 backdrop-blur-sm sm:p-6 animate-in fade-in duration-150"
       onClick={(e) => {
         e.stopPropagation();
         onClose();

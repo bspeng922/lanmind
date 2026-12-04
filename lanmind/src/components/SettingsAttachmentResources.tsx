@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { confirm, open } from '@tauri-apps/plugin-dialog';
+import { open } from '@tauri-apps/plugin-dialog';
 import { FolderOpen, RefreshCw, Trash2 } from 'lucide-react';
 import { localizedError, tr } from '../i18n';
 import type { FileProgress } from '../hooks/useFileProgress';
@@ -9,6 +9,7 @@ import { formatFileSize } from '../utils/fileTransfer';
 import { getWorkspaceContext, sameWorkspace, type WorkspaceContext } from '../utils/workspaceContext';
 import { FileOperationProgress } from './common/FileOperationProgress';
 import { ThemeCheckbox } from './ThemeCheckbox';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import { extractWikiAssetFileName } from './wiki/wikiAssetHelper';
 import { encodeWikiAssetPath, listCachedWikiAssetPaths, readCachedWikiAsset } from './wiki/wikiAssetStore';
 
@@ -16,6 +17,10 @@ type Status = 'missing' | 'pending' | 'unreferenced';
 type Entry = AttachmentResource & { cached: boolean; displayName: string };
 type Scan = { directory: string; entries: Entry[] };
 type Operation = 'scanning' | 'restoring' | 'cleaning';
+type CleanupRequest = {
+  scope: WorkspaceContext;
+  selection: { id: string; fingerprint: string }[];
+};
 
 const statuses: Status[] = ['missing', 'pending', 'unreferenced'];
 const buttonClass = 'theme-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs';
@@ -64,6 +69,7 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
   const [operation, setOperation] = useState<Operation | null>(null);
   const [progress, setProgress] = useState<FileProgress>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [cleanupRequest, setCleanupRequest] = useState<CleanupRequest | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const busy = useRef(false);
@@ -149,21 +155,23 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
   });
 
   const eligible = (scan?.entries ?? []).filter(entry => entry.status === 'unreferenced' && entry.fingerprint);
-  const clean = (entries: Entry[]) => run('cleaning', async scope => {
+  const requestCleanup = (entries: Entry[]) => {
+    const scope = getWorkspaceContext();
+    if (!scope || busy.current) return;
     const selection = entries.flatMap(entry => entry.fingerprint ? [{ id: entry.id, fingerprint: entry.fingerprint }] : []);
-    if (!selection.length) return;
-    const accepted = await confirm(tr('settings:attachmentResources.confirmMessage', { count: selection.length }), {
-      title: tr('settings:attachmentResources.confirmTitle'),
-      kind: 'warning',
-      okLabel: tr('settings:attachmentResources.confirmClean'),
-      cancelLabel: tr('settings:cleanup.cancel'),
+    if (selection.length) setCleanupRequest({ scope, selection });
+  };
+  const confirmCleanup = () => {
+    if (!cleanupRequest) return;
+    setCleanupRequest(null);
+    if (!sameWorkspace(cleanupRequest.scope)) return;
+    void run('cleaning', async scope => {
+      const result = await ApiService.cleanAttachmentResources(scope, protectedWikiTexts(scope), cleanupRequest.selection);
+      if (!sameWorkspace(scope)) return;
+      setNotice(tr('settings:attachmentResources.cleaned', result));
+      await load(scope);
     });
-    if (!accepted || !sameWorkspace(scope)) return;
-    const result = await ApiService.cleanAttachmentResources(scope, protectedWikiTexts(scope), selection);
-    if (!sameWorkspace(scope)) return;
-    setNotice(tr('settings:attachmentResources.cleaned', result));
-    await load(scope);
-  });
+  };
 
   const toggle = (id: string, checked: boolean) => setSelected(previous => {
     const next = new Set(previous);
@@ -207,10 +215,10 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
               <h3 className="text-sm font-semibold text-main">{tr('settings:attachmentResources.' + status, { count: entries.length })}</h3>
               {status === 'unreferenced' && eligible.length > 0 && <div className="flex flex-wrap gap-2">
                 <button type="button" className={buttonClass} disabled={disabled || selected.size === 0}
-                  onClick={() => void clean(eligible.filter(entry => selected.has(entry.id)))}>
+                  onClick={() => requestCleanup(eligible.filter(entry => selected.has(entry.id)))}>
                   {tr('settings:attachmentResources.cleanSelected', { count: selected.size })}
                 </button>
-                <button type="button" className={buttonClass + ' text-danger'} disabled={disabled} onClick={() => void clean(eligible)}>
+                <button type="button" className={buttonClass + ' text-danger'} disabled={disabled} onClick={() => requestCleanup(eligible)}>
                   <Trash2 aria-hidden="true" className="h-4 w-4" />{tr('settings:attachmentResources.cleanAll')}
                 </button>
               </div>}
@@ -257,6 +265,16 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
           </section>
         );
       })}
+      {cleanupRequest && <ConfirmDialog
+        open
+        danger
+        title={tr('settings:attachmentResources.confirmTitle')}
+        message={tr('settings:attachmentResources.confirmMessage', { count: cleanupRequest.selection.length })}
+        confirmLabel={tr('settings:attachmentResources.confirmClean')}
+        cancelLabel={tr('settings:cleanup.cancel')}
+        onConfirm={confirmCleanup}
+        onCancel={() => setCleanupRequest(null)}
+      />}
     </div>
   );
 }

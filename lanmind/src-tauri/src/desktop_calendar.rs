@@ -159,7 +159,7 @@ fn restore_bounds(window: &WebviewWindow, config: &DesktopCalendarConfig) -> Res
 #[cfg(target_os = "windows")]
 fn set_desktop_owner(window: &WebviewWindow) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as _;
-    windows::attach(hwnd)
+    windows::refresh(hwnd)
 }
 
 #[cfg(target_os = "windows")]
@@ -224,18 +224,24 @@ fn apply_window_mode(
 ) -> Result<(), String> {
     let focusable = adjust || interactive;
     #[cfg(target_os = "windows")]
-    {
-        // Tauri style changes can also reposition an owner. Detach before them,
-        // then restore desktop ownership only after the window is passive again.
+    let hwnd = {
         let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as _;
-        windows::detach(hwnd)?;
-    }
+        if focusable {
+            // Detach before Tauri can activate the calendar and raise its owner.
+            windows::detach(hwnd)?;
+        } else {
+            // Tao can call ShowWindow while changing focusability or resizing.
+            windows::protect_z_order(hwnd)?;
+        }
+        hwnd
+    };
     window.set_focusable(focusable).map_err(|e| e.to_string())?;
     window.set_resizable(adjust).map_err(|e| e.to_string())?;
     // On Windows the native desktop anchor handles z-order. Tao's bottom flag
     // would override that anchor in WM_WINDOWPOSCHANGING and hide the calendar
     // behind its owner or move Explorer along with it.
-    window.set_always_on_bottom(!cfg!(target_os = "windows") && !focusable)
+    #[cfg(not(target_os = "windows"))]
+    window.set_always_on_bottom(!focusable)
         .map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     if focusable {
@@ -248,6 +254,9 @@ fn apply_window_mode(
         }
     }
     if !focusable {
+        #[cfg(target_os = "windows")]
+        windows::refresh(hwnd)?;
+        #[cfg(not(target_os = "windows"))]
         set_desktop_owner(window)?;
     }
     Ok(())
@@ -256,12 +265,11 @@ fn apply_window_mode(
 fn show(app: &AppHandle, window: &WebviewWindow) -> Result<bool, String> {
     if crate::app_interface_locked(app) { return Err("请先解锁程序界面".into()); }
     if is_active() {
-        let adjust = is_adjust_mode();
-        let interactive = INTERACTIVE_MODE.load(Ordering::Acquire);
-        apply_window_mode(window, adjust, interactive)?;
-        window.show().map_err(|e| e.to_string())?;
-        if !adjust && !interactive {
+        if !is_adjust_mode() && !INTERACTIVE_MODE.load(Ordering::Acquire) {
             set_desktop_owner(window)?;
+        }
+        if !window.is_visible().map_err(|e| e.to_string())? {
+            window.show().map_err(|e| e.to_string())?;
         }
         return Ok(true);
     }
@@ -269,7 +277,6 @@ fn show(app: &AppHandle, window: &WebviewWindow) -> Result<bool, String> {
     restore_bounds(window, &config)?;
     apply_window_mode(window, false, false)?;
     window.show().map_err(|e| e.to_string())?;
-    set_desktop_owner(window)?;
     ADJUST_MODE.store(false, Ordering::Release);
     INTERACTIVE_MODE.store(false, Ordering::Release);
     ACTIVE.store(true, Ordering::Release);
@@ -341,7 +348,7 @@ pub async fn set_adjust_mode(app: &AppHandle, enabled: bool) -> Result<(), Strin
 
 pub async fn set_interactive_mode(app: &AppHandle, enabled: bool) -> Result<(), String> {
     with_window(app, move |_, window| {
-        if !is_active() {
+        if !is_active() || INTERACTIVE_MODE.load(Ordering::Acquire) == enabled {
             return Ok(());
         }
         apply_window_mode(window, is_adjust_mode(), enabled)?;

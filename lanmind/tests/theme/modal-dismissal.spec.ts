@@ -6,12 +6,14 @@ for (const form of [
   { tab: 'Schedules', open: 'Add schedule', title: 'New Scheduled Task' },
 ]) {
   test(`${form.tab}: backdrop clicks preserve editing and the parent settings dialog`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
     await page.goto('/tests/theme/index.html?view=ai-agent&locale=en-US');
     await page.getByRole('button', { name: 'Models and Agent settings' }).click();
     const settings = page.getByRole('dialog', { name: 'Models and Agent settings', exact: true });
     await settings.getByRole('button', { name: form.tab, exact: true }).click();
     await settings.getByRole('button', { name: form.open, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: form.title, exact: true });
+    await expect(dialog).toHaveCSS('backdrop-filter', /^blur\(/);
     const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
     await name.fill('Unsaved changes');
     await dialog.click({ position: { x: 4, y: 4 } });
@@ -42,6 +44,10 @@ test('provider deletion requires explicit dismissal while history allows a backd
   await schedule.getByRole('textbox', { name: 'Name', exact: true }).fill('Review');
   await schedule.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Read current tasks');
   await schedule.getByRole('button', { name: 'Save', exact: true }).click();
+  await settings.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editing = page.getByRole('dialog', { name: 'Edit Scheduled Task', exact: true });
+  await expect(editing).toHaveCSS('backdrop-filter', /^blur\(/);
+  await editing.getByRole('button', { name: 'Cancel', exact: true }).click();
   await settings.getByRole('button', { name: /History/ }).click();
   const history = page.getByRole('dialog', { name: 'Execution History', exact: true });
   await expect(history).toBeVisible();

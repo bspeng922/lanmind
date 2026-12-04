@@ -69,6 +69,7 @@ export function AgentSettingsPanel({
     setTools([]);
     setError("");
     setNotice("");
+    setDeleting("");
   }, [tab]);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -255,9 +256,12 @@ export function AgentSettingsPanel({
                 {e.config.builtin !== true && (
                   <button
                     type="button"
-                    className="ai-v2-btn"
+                    className={deleting === e.id
+                      ? "rounded-md bg-danger-solid px-2 py-1 text-xs font-semibold text-on-solid hover:brightness-110 disabled:opacity-50"
+                      : "ai-v2-btn"}
                     disabled={busy}
-                    aria-label={tr("ai:v2.delete")}
+                    aria-label={tr(deleting === e.id ? "ai:v2.confirmDelete" : "ai:v2.delete")}
+                    title={tr(deleting === e.id ? "ai:v2.confirmDelete" : "ai:v2.delete")}
                     onClick={() => {
                       if (deleting !== e.id) {
                         setDeleting(e.id);
@@ -324,7 +328,7 @@ export function AgentSettingsPanel({
           role="dialog"
           aria-modal="true"
           aria-labelledby={modalTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="settings-dialog glass-panel relative flex max-h-[90vh] w-[720px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">

@@ -21,7 +21,7 @@ import { getWorkspaceContext, sameWorkspace, scopedStorageKey } from "../../util
 
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { tr, useLocale } from '../../i18n';
-import { WikiConfirmDialog } from './WikiConfirmDialog';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { WikiEmptyState } from './WikiEmptyState';
 import { WikiPageEditor } from './WikiPageEditor';
 import { WikiPageTree } from './WikiPageTree';
@@ -605,7 +605,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
           }}>{tr('wiki:persistence.exportDraft')}</button>
         <button className="ml-4 underline" onClick={() => void reloadAfterConflict()}>{tr('wiki:persistence.reload')}</button>
       </div>}
-      <WikiConfirmDialog
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         danger
         title={tr('wiki:wikiDelete.title')}

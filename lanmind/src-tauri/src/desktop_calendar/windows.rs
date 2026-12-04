@@ -1,10 +1,14 @@
 use std::ptr::null_mut;
-use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, GetShellWindow, GetWindow, GetWindowLongPtrW, SetWindowLongPtrW,
     SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER, HWND_BOTTOM,
-    HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+    HWND_NOTOPMOST, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    SWP_NOZORDER, WINDOWPOS, WM_NCDESTROY, WM_WINDOWPOSCHANGING, WS_EX_TOPMOST,
 };
+
+const DESKTOP_SUBCLASS_ID: usize = 1;
 
 struct DesktopSearch {
     class_name: Vec<u16>,
@@ -46,42 +50,80 @@ fn desktop_host(hwnd: HWND) -> HWND {
     }
 }
 
-fn bind_to_host(hwnd: HWND, host: HWND) -> Result<(), String> {
-    if host.is_null() {
-        // Explorer can be between desktop hosts. The next refresh will try again.
-        return Ok(());
+pub(super) fn protect_z_order(hwnd: HWND) -> Result<(), String> {
+    if unsafe { SetWindowSubclass(hwnd, Some(keep_desktop_z_order), DESKTOP_SUBCLASS_ID, 0) } == 0 {
+        return Err("无法保护桌面日历窗口层级".into());
     }
+    Ok(())
+}
+
+fn bind_to_host(hwnd: HWND, host: HWND) -> Result<(), String> {
     unsafe {
-        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, host as isize);
-        if GetWindow(hwnd, GW_OWNER) != host {
-            return Err("无法设置桌面日历窗口归属".into());
+        // Explorer can be between desktop hosts. Keep the calendar at the
+        // bottom until the next refresh locates the icon host.
+        if !host.is_null() && GetWindow(hwnd, GW_OWNER) != host {
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, host as isize);
+            if GetWindow(hwnd, GW_OWNER) != host {
+                return Err("无法设置桌面日历窗口归属".into());
+            }
         }
     }
     place_on_bottom(hwnd)
 }
 
-fn place_on_bottom(hwnd: HWND) -> Result<(), String> {
-    // Keep the calendar above its desktop owner and below application windows,
-    // without moving Explorer's own windows or activating the calendar.
-    let insert_after = unsafe {
+fn desktop_insert_after(hwnd: HWND) -> Option<HWND> {
+    unsafe {
         let owner = GetWindow(hwnd, GW_OWNER);
         if owner.is_null() {
-            HWND_BOTTOM
-        } else {
-            let previous = GetWindow(owner, GW_HWNDPREV);
-            if previous == hwnd && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST == 0 {
-                return Ok(());
+            return Some(HWND_BOTTOM);
+        }
+        let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+        let mut previous = GetWindow(owner, GW_HWNDPREV);
+        if previous == hwnd {
+            if !topmost {
+                return None;
             }
-            // Inserting after a topmost window would make the calendar topmost.
-            if previous.is_null() || previous == hwnd
-                || GetWindowLongPtrW(previous, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
-            {
-                HWND_NOTOPMOST
+            previous = GetWindow(hwnd, GW_HWNDPREV);
+        }
+        // Insert at the head of the ordinary z-order when only topmost
+        // windows precede Explorer. Inserting after one would promote us.
+        if previous.is_null()
+            || GetWindowLongPtrW(previous, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0
+        {
+            Some(if topmost { HWND_NOTOPMOST } else { HWND_TOP })
+        } else {
+            Some(previous)
+        }
+    }
+}
+
+unsafe extern "system" fn keep_desktop_z_order(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    subclass_id: usize,
+    _data: usize,
+) -> LRESULT {
+    if message == WM_NCDESTROY {
+        RemoveWindowSubclass(hwnd, Some(keep_desktop_z_order), subclass_id);
+    } else if message == WM_WINDOWPOSCHANGING && lparam != 0 {
+        let position = &mut *(lparam as *mut WINDOWPOS);
+        if position.flags & SWP_NOZORDER == 0 {
+            // Prevent the raise before it is displayed. The periodic refresh
+            // still repairs z-order changes made by Explorer to the owner.
+            if let Some(insert_after) = desktop_insert_after(hwnd) {
+                position.hwndInsertAfter = insert_after;
             } else {
-                previous
+                position.flags |= SWP_NOZORDER;
             }
         }
-    };
+    }
+    DefSubclassProc(hwnd, message, wparam, lparam)
+}
+
+fn place_on_bottom(hwnd: HWND) -> Result<(), String> {
+    let Some(insert_after) = desktop_insert_after(hwnd) else { return Ok(()); };
     if unsafe {
         SetWindowPos(hwnd, insert_after, 0, 0, 0, 0,
             SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER)
@@ -91,30 +133,25 @@ fn place_on_bottom(hwnd: HWND) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn attach(hwnd: HWND) -> Result<(), String> {
-    bind_to_host(hwnd, desktop_host(hwnd))
-}
-
 pub(super) fn detach(hwnd: HWND) -> Result<(), String> {
     // An owned window can raise its owner when activated. Detach before allowing
     // editing or resizing so focusing the calendar cannot raise Explorer's desktop
     // over other programs. This changes ownership, never the WebView2 parent.
     unsafe {
-        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
         if !GetWindow(hwnd, GW_OWNER).is_null() {
-            return Err("无法解除桌面日历窗口归属".into());
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
+            if !GetWindow(hwnd, GW_OWNER).is_null() {
+                return Err("无法解除桌面日历窗口归属".into());
+            }
         }
+        RemoveWindowSubclass(hwnd, Some(keep_desktop_z_order), DESKTOP_SUBCLASS_ID);
     }
     Ok(())
 }
 
 pub(super) fn refresh(hwnd: HWND) -> Result<(), String> {
-    let host = desktop_host(hwnd);
-    if !host.is_null() && unsafe { GetWindow(hwnd, GW_OWNER) } != host {
-        return bind_to_host(hwnd, host);
-    }
     // Activation and shell transitions can change z-order without changing owner.
-    place_on_bottom(hwnd)
+    bind_to_host(hwnd, desktop_host(hwnd))
 }
 
 #[cfg(test)]
@@ -127,7 +164,7 @@ mod tests {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
         IsWindowVisible, PeekMessageW, RegisterClassW, TranslateMessage, WindowFromPoint,
-        GWL_STYLE, HWND_TOP, HWND_TOPMOST, MSG, PM_REMOVE, WNDCLASSW,
+        GWL_STYLE, HWND_TOPMOST, MSG, PM_REMOVE, SWP_NOSENDCHANGING, WNDCLASSW,
         WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
 
@@ -136,23 +173,23 @@ mod tests {
         fn drop(&mut self) { unsafe { DestroyWindow(self.0); } }
     }
 
-    fn test_window() -> TestWindow {
+    fn test_window(visible: bool) -> TestWindow {
         // WindowFromPoint deliberately skips STATIC text controls.
         let class_name: Vec<u16> = "BUTTON\0".encode_utf16().collect();
         let title: Vec<u16> = "LanMind calendar input regression test\0".encode_utf16().collect();
         let window = TestWindow(unsafe {
             CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class_name.as_ptr(), title.as_ptr(),
-                WS_POPUP | WS_VISIBLE, 30, 30, 200, 100, null_mut(), null_mut(), null_mut(), std::ptr::null())
+                WS_POPUP | if visible { WS_VISIBLE } else { 0 },
+                30, 30, 200, 100, null_mut(), null_mut(), null_mut(), std::ptr::null())
         });
         assert!(!window.0.is_null());
         window
     }
 
-    fn raise_without_focus(window: &TestWindow) {
-        // Stay above unrelated foreground apps during this isolated native test.
+    fn set_test_z_order(window: &TestWindow, insert_after: HWND, flags: u32) {
         assert_ne!(unsafe {
-            SetWindowPos(window.0, HWND_TOPMOST, 0, 0, 0, 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER)
+            SetWindowPos(window.0, insert_after, 0, 0, 0, 0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | flags)
         }, 0);
     }
 
@@ -200,10 +237,46 @@ mod tests {
     }
 
     #[test]
+    fn passive_calendar_blocks_raises_and_detaches_for_editing() {
+        let host = test_window(false);
+        let calendar = test_window(false);
+        let application = test_window(false);
+        set_test_z_order(&application, HWND_TOP, 0);
+        protect_z_order(calendar.0).unwrap();
+        bind_to_host(calendar.0, host.0).unwrap();
+
+        for target in [HWND_TOP, HWND_TOPMOST] {
+            set_test_z_order(&calendar, target, 0);
+            assert!(is_above(application.0, calendar.0));
+            assert_eq!(unsafe { GetWindow(host.0, GW_HWNDPREV) }, calendar.0);
+            assert_eq!(unsafe { GetWindowLongPtrW(calendar.0, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST, 0);
+        }
+
+        set_test_z_order(&calendar, HWND_TOPMOST, SWP_NOSENDCHANGING);
+        assert!(is_above(calendar.0, application.0));
+        place_on_bottom(calendar.0).unwrap();
+        assert!(is_above(application.0, calendar.0));
+        assert_eq!(unsafe { GetWindow(host.0, GW_HWNDPREV) }, calendar.0);
+        assert_eq!(unsafe { GetWindowLongPtrW(calendar.0, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST, 0);
+
+        detach(calendar.0).unwrap();
+        set_test_z_order(&calendar, HWND_TOP, 0);
+        assert!(is_above(calendar.0, application.0));
+        assert!(unsafe { GetWindow(calendar.0, GW_OWNER) }.is_null());
+        assert!(is_above(application.0, host.0));
+
+        protect_z_order(calendar.0).unwrap();
+        bind_to_host(calendar.0, host.0).unwrap();
+        set_test_z_order(&calendar, HWND_TOP, 0);
+        assert!(is_above(application.0, calendar.0));
+        assert_eq!(unsafe { GetWindow(host.0, GW_HWNDPREV) }, calendar.0);
+    }
+
+    #[test]
     #[ignore = "requires an interactive Windows desktop and briefly displays disposable windows"]
     fn refresh_restores_application_click_target_without_owner_change() {
         let foreground = unsafe { GetForegroundWindow() };
-        let host = test_window();
+        let host = test_window(true);
         // Give the disposable owner the same icon-view child as Explorer. The
         // refresh can then discover its desktop host without touching Explorer.
         let icon_class: Vec<u16> = "SHELLDLL_DefView\0".encode_utf16().collect();
@@ -216,17 +289,21 @@ mod tests {
                 0, 0, 1, 1, host.0, null_mut(), null_mut(), std::ptr::null())
         });
         assert!(!icons.0.is_null());
-        let calendar = test_window();
+        let calendar = test_window(true);
+        protect_z_order(calendar.0).unwrap();
         bind_to_host(calendar.0, host.0).unwrap();
-        attach(calendar.0).unwrap();
+        refresh(calendar.0).unwrap();
         let owner = unsafe { GetWindow(calendar.0, GW_OWNER) };
         assert!(!owner.is_null());
-        let application = test_window();
-        raise_without_focus(&application);
+        let application = test_window(true);
+        set_test_z_order(&application, HWND_TOPMOST, 0);
         assert_click_target(&application);
 
-        // Reproduce a z-order change that the previous owner-only refresh missed.
-        raise_without_focus(&calendar);
+        set_test_z_order(&calendar, HWND_TOPMOST, 0);
+        assert_click_target(&application);
+
+        // Force a change without sending WM_WINDOWPOSCHANGING to exercise the refresh.
+        set_test_z_order(&calendar, HWND_TOPMOST, SWP_NOSENDCHANGING);
         assert_click_target(&calendar);
         assert_eq!(unsafe { GetWindow(calendar.0, GW_OWNER) }, owner);
         refresh(calendar.0).unwrap();
@@ -242,11 +319,12 @@ mod tests {
     fn editing_detaches_owner_and_locking_restores_application_click_target() {
         let foreground = unsafe { GetForegroundWindow() };
         // Use a disposable owner so this test never raises Explorer itself.
-        let host = test_window();
-        let calendar = test_window();
+        let host = test_window(true);
+        let calendar = test_window(true);
+        protect_z_order(calendar.0).unwrap();
         bind_to_host(calendar.0, host.0).unwrap();
-        let application = test_window();
-        raise_without_focus(&application);
+        let application = test_window(true);
+        set_test_z_order(&application, HWND_TOPMOST, 0);
 
         detach(calendar.0).unwrap();
         assert!(unsafe { GetWindow(calendar.0, GW_OWNER) }.is_null());
@@ -257,6 +335,7 @@ mod tests {
         assert!(is_above(application.0, host.0), "editing must not raise the desktop owner");
         assert_eq!(unsafe { GetWindowLongPtrW(calendar.0, GWL_STYLE) } as u32 & WS_CHILD, 0);
 
+        protect_z_order(calendar.0).unwrap();
         bind_to_host(calendar.0, host.0).unwrap();
         assert_eq!(unsafe { GetWindow(calendar.0, GW_OWNER) }, host.0);
         assert_click_target(&application);
@@ -276,7 +355,8 @@ mod tests {
                 WS_POPUP | WS_VISIBLE, 30, 30, 200, 100, null_mut(), null_mut(), null_mut(), std::ptr::null())
         });
         assert!(!window.0.is_null());
-        attach(window.0).unwrap();
+        protect_z_order(window.0).unwrap();
+        refresh(window.0).unwrap();
         let mut desktop = DesktopRestore(0);
         for _ in 0..4 {
             toggle_desktop();

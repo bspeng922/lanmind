@@ -465,7 +465,7 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
           setConfirmation(null);
           if (remove && confirmation) void removeModels(confirmation.models);
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-edge bg-surface p-5 text-main shadow-strong overscroll-contain backdrop:bg-overlay backdrop:overflow-hidden backdrop:overscroll-contain"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-edge bg-surface p-5 text-main shadow-strong overscroll-contain backdrop:bg-overlay backdrop:backdrop-blur-sm backdrop:overflow-hidden backdrop:overscroll-contain"
       >
         <h1 id={`${titleId}-remove`} className="text-sm font-semibold">{tr("ai:testModal.removeModelsTitle")}</h1>
         <p id={`${titleId}-remove-description`} className="mt-2 break-words text-xs leading-relaxed text-sub">{confirmation?.description}</p>

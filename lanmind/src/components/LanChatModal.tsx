@@ -15,6 +15,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isTauri } from '@tauri-apps/api/core';
 import {
   FolderUp,
@@ -514,7 +515,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
     />
   );
 
-  const modalsAndOverlays = (
+  const modalsAndOverlays = createPortal(
     <ChatModalsAndOverlays
       currentUser={currentUser}
       users={users || []}
@@ -585,7 +586,8 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
       onDownloadFile={(m) => void actions.handleDownloadFile(m)}
       previewImage={previewImage}
       onSetPreviewImage={setPreviewImage}
-    />
+    />,
+    document.body
   );
 
   if (embedded) {
@@ -643,7 +645,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 bg-overlay z-50 flex items-center justify-center transition-all ${
+      className={`fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center transition-all ${
         isMaximized ? 'p-0 sm:p-2' : 'p-4'
       }`}
       onClick={(e) => e.stopPropagation()}

@@ -1,5 +1,5 @@
 /* Full task forms. Shared selectors and quick capture retain their own styles. */
-.task-editor-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay); }
+.task-editor-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .task-detail-panel { display: flex; flex-direction: column; width: 100%; min-width: 0; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: hidden; border: 1px solid var(--border-main); border-radius: 14px; background: var(--bg-surface); color: var(--text-main); box-shadow: var(--popover-shadow); font-size: var(--font-size-body); --component-filter-select-trigger-box-shadow: none; }
 .task-detail-panel--create { max-width: 820px; }
 .task-detail-panel--edit { max-width: 1040px; height: min(860px, calc(100vh - 48px)); height: min(860px, calc(100dvh - 48px)); }

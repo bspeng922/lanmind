@@ -45,7 +45,7 @@ function RecycleDialog({ children, onClose, busy, title, dismissOnBackdrop = fal
     document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('keydown', key, true); if (previous?.isConnected) previous.focus(); };
   }, []);
-  return createPortal(<div className="recycle-overlay" data-theme={currentTheme.id} onClick={(e) => { e.stopPropagation(); if (dismissOnBackdrop && e.target === e.currentTarget && !busy) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} tabIndex={-1} className="recycle-dialog"><header><h2>{title}</h2><button type="button" disabled={busy} onClick={onClose} aria-label={tr('tasks:recycle.close')}><X size={18} /></button></header>{children}</div></div>, document.body);
+  return createPortal(<div className="recycle-overlay bg-overlay backdrop-blur-sm" data-theme={currentTheme.id} onClick={(e) => { e.stopPropagation(); if (dismissOnBackdrop && e.target === e.currentTarget && !busy) onClose(); }}><div ref={ref} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} tabIndex={-1} className="recycle-dialog"><header><h2>{title}</h2><button type="button" disabled={busy} onClick={onClose} aria-label={tr('tasks:recycle.close')}><X size={18} /></button></header>{children}</div></div>, document.body);
 }
 
 export const TaskRecycleBin: React.FC<Props> = ({ currentUser, users, projects, initialProjectId, readOnly = false, onChanged, onBack }) => {

@@ -59,7 +59,7 @@ export const WikiImageLightbox: React.FC<WikiImageLightboxProps> = ({
         e.stopPropagation();
         onClose();
       }}
-      className="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-overlay/90 p-6 backdrop-blur-md"
+      className="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-overlay p-6 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}

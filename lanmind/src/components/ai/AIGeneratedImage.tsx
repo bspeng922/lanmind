@@ -91,7 +91,7 @@ export function AIGeneratedImage({ image, onError }: {
       </div>
       {source && !loadFailed && (
         <dialog ref={dialog} aria-label={tr('ai:image.preview')}
-          className="m-auto max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] overflow-auto overscroll-contain rounded-xl border border-edge bg-surface p-3 text-main shadow-popover backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-overlay">
+          className="m-auto max-h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] overflow-auto overscroll-contain rounded-xl border border-edge bg-surface p-3 text-main shadow-popover backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-overlay backdrop:backdrop-blur-sm">
           <form method="dialog" className="mb-2 flex justify-end">
             <button type="submit" autoFocus aria-label={tr('ai:image.closePreview')} className="ai-v2-btn min-h-8 min-w-8">
               <X size={16} aria-hidden="true" />

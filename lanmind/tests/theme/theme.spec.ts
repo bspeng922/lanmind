@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { contrastIssues } from './contrast';
 
 const themes = ['dark', 'light'];
@@ -9,7 +9,8 @@ const open = async (page: Page, view: string, theme = 'light') => {
 
 for (const theme of themes) {
   for (const glassEffect of [false, true]) {
-    test(`${theme}, glass ${glassEffect ? 'on' : 'off'}: quick add overlay matches the project dialog`, async ({ page }) => {
+    test(`${theme}, glass ${glassEffect ? 'on' : 'off'}: task overlays match the project dialog`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-09-14T12:00:00Z'));
       await page.addInitScript(value => localStorage.setItem('lanmind-glass-effect', String(value)), glassEffect);
       await page.goto(`/tests/theme/index.html?view=main&theme=${theme}&locale=en-US`);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -19,18 +20,23 @@ for (const theme of themes) {
       const projectOverlay = page.locator('.bg-overlay').filter({
         has: page.getByRole('heading', { name: 'New project', exact: true }),
       });
+      await expect(projectOverlay).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
+      await expect(projectOverlay).toHaveCSS('backdrop-filter', /^blur\(/);
       const reference = await projectOverlay.evaluate(element => {
         const { backgroundColor, backdropFilter } = getComputedStyle(element);
         return { backgroundColor, backdropFilter };
       });
       await projectOverlay.getByRole('button', { name: 'Cancel', exact: true }).click();
 
+      const expectProjectBackdrop = async (overlay: Locator) => {
+        await expect(overlay).toHaveCSS('background-color', reference.backgroundColor);
+        await expect(overlay).toHaveCSS('backdrop-filter', reference.backdropFilter);
+      };
       const dialog = page.getByRole('dialog', { name: 'Quick add task', exact: true });
       const overlay = page.locator('.bg-overlay').filter({ has: dialog });
       for (const name of ['Quick add task', 'New work item (C)']) {
         await page.getByRole('button', { name, exact: true }).click();
-        await expect(overlay).toHaveCSS('background-color', reference.backgroundColor);
-        await expect(overlay).toHaveCSS('backdrop-filter', reference.backdropFilter);
+        await expectProjectBackdrop(overlay);
         const input = dialog.getByRole('textbox');
         await input.fill('Draft task');
         await overlay.click({ position: { x: 8, y: 8 } });
@@ -38,6 +44,40 @@ for (const theme of themes) {
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
       }
+
+      const checkTaskDialog = async (name: 'Create task' | 'Edit task') => {
+        const taskDialog = page.getByRole('dialog', { name, exact: true });
+        const taskOverlay = page.locator('.task-editor-overlay');
+        await expectProjectBackdrop(taskOverlay);
+        await taskOverlay.click({ position: { x: 8, y: 8 } });
+        await expect(taskDialog).toBeVisible();
+        await taskDialog.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(taskDialog).toHaveCount(0);
+      };
+
+      const sidebar = page.locator('.app-sidebar');
+      await sidebar.getByText('All tasks', { exact: true }).click();
+      await page.locator('.task-list-view').getByRole('button', { name: 'New task', exact: true }).first().click();
+      await checkTaskDialog('Create task');
+
+      await sidebar.getByText('Calendar', { exact: true }).click();
+      const day = page.locator('[data-calendar-date="2026-09-14"]');
+      await day.getByTitle('Create a task on this date', { exact: true }).click();
+      await checkTaskDialog('Create task');
+      await day.locator('[data-calendar-task="task-0"]').click();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      await checkTaskDialog('Edit task');
+
+      await sidebar.getByText('Timeline', { exact: true }).click();
+      await page.locator('.timeline-view').getByRole('button', { name: '整理项目资料', exact: true }).click();
+      await checkTaskDialog('Edit task');
+
+      await sidebar.getByText('Kanban', { exact: true }).click();
+      const kanban = page.locator('.kanban-view');
+      await kanban.getByRole('button', { name: /^Create a task in/ }).first().click();
+      await checkTaskDialog('Create task');
+      await kanban.getByText('整理项目资料', { exact: true }).click();
+      await checkTaskDialog('Edit task');
     });
   }
 

@@ -10,7 +10,7 @@
  *     - L1.5 Content Cards: Task Cards, Kanban Cards, Calendar Days, Settings Cards,
  *       Report Cards, AI Cards/Composer, Wiki Toolbars/Search/Comments, Chat Bubbles/Composer
  *     - Form Controls: Text Inputs, Textareas (excluding borderless document titles), Selects, Buttons
- *     - L2 Floating Panels: Modals (crisp dimmed backdrop scrim without pre-blur), Settings Dialog, Command Palette
+ *     - L2 Floating Panels: Modals, Settings Dialog, Command Palette
  *     - L3 Portals & Menus: Dropdowns, Context Menus, Date Pickers, Popovers, Toasts
  *     - L4 Standalone Widgets: Desktop Calendar (respecting independent custom tones), Notification, Quick Add, Tray
  */
@@ -46,7 +46,6 @@
     --glass-field-border: var(--border-main);
     --glass-field-rim-top: rgba(255, 255, 255, 0.14);
     --glass-field-rim-bottom: rgba(0, 0, 0, 0.25);
-    --glass-overlay-dim: var(--overlay);
     --glass-modal-mist: none;
     --glass-modal-surface: none;
     --glass-modal-bg: rgba(21, 24, 30, 0.84);
@@ -118,7 +117,6 @@
     --glass-field-border: var(--border-main);
     --glass-field-rim-top: rgba(255, 255, 255, 0.94);
     --glass-field-rim-bottom: rgba(17, 19, 24, 0.06);
-    --glass-overlay-dim: var(--overlay);
     --glass-modal-mist: none;
     --glass-modal-surface: none;
     --glass-modal-bg: rgba(248, 249, 251, 0.86);
@@ -201,13 +199,6 @@
     .optical-shell
   ) {
     background-color: transparent;
-  }
-
-  /* Clear modal backdrop scrim without blurring the overlay itself, so dialogs refract real content behind them */
-  :root[data-glass-effect] :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) {
-    background-color: var(--glass-overlay-dim);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 
   /* L1: Chrome, Navigation Topbars, Toolbars & Footers */

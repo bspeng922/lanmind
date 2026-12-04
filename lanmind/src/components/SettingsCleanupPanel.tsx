@@ -503,7 +503,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       {isConfirmModalOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm sm:p-6 overflow-y-auto animate-in fade-in duration-150"
             onClick={(e) => e.stopPropagation()}
           >
           <div className="settings-dialog glass-panel relative w-full max-w-md max-h-[90vh] my-auto overflow-y-auto rounded-2xl border border-edge bg-surface shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">

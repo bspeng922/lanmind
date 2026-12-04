@@ -43,7 +43,7 @@
 .recycle-empty { display:flex; flex-direction:column; align-items:center; gap:12px; padding:70px 12px; color:var(--text-muted); text-align:center; font-size: var(--font-size-meta); }
 .recycle-empty h2 { color:var(--text-sub); font-size: var(--font-size-reading); }
 .recycle-pagination { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:16px; padding:12px 24px; font-size: var(--font-size-meta); border-top:1px solid var(--border-main); font-variant-numeric: tabular-nums; }
-.recycle-overlay { position:fixed; inset:0; z-index:110; display:flex; align-items:center; justify-content:center; padding:16px; background:var(--overlay); backdrop-filter: blur(4px); color:var(--text-main); }
+.recycle-overlay { position:fixed; inset:0; z-index:110; display:flex; align-items:center; justify-content:center; padding:16px; color:var(--text-main); }
 .recycle-dialog { width:100%; max-width:680px; max-height:85vh; max-height:85dvh; overflow:auto; padding:22px; border:1px solid var(--border-main); border-radius:14px; background:var(--bg-elevated); box-shadow:var(--popover-shadow); font-size: var(--font-size-body); }
 .recycle-dialog > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
 .recycle-dialog h2,.recycle-dialog h3 { font-weight:600; }

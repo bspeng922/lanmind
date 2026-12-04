@@ -284,10 +284,11 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 sm:p-5 overflow-hidden animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-sm sm:p-5 overflow-hidden animate-in fade-in duration-150"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="lan-chat-submodal settings-dialog glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label={tr('chat:createGroupModal.createAProjectOrLanGroup')}
+        className="lan-chat-submodal settings-dialog glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Pinned Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-edge/70 px-5 py-3.5">
           <div className="flex items-center space-x-2.5">
