@@ -1,4 +1,6 @@
 {
+  "pluginInvite.accepted": "已接受邀请",
+  "pluginInvite.stale": "邀请已失效",
   "shares": {
     "mine": "我的共享",
     "open": "查看共享文件",

@@ -1,6 +1,8 @@
 //! Local plugin installation and LAN distribution are independent of workspace sync.
 mod chat;
 mod icons;
+pub(crate) mod invite_messages;
+pub(crate) mod notifications;
 pub mod package;
 pub(crate) mod runtime;
 mod shortcut;
@@ -83,6 +85,7 @@ pub struct Runtime {
     permissions: Mutex<HashMap<String, runtime::PermissionRequest>>,
     last_appearance: Mutex<(Value, String)>,
     pending_launch: Mutex<Option<String>>,
+    notifications: notifications::Center,
 }
 impl Runtime {
     pub fn new(root: PathBuf, db: Arc<Mutex<Database>>) -> Result<Arc<Self>> {
@@ -104,6 +107,7 @@ impl Runtime {
             permissions: Mutex::new(HashMap::new()),
             last_appearance: Mutex::new((json!({"id": "dark", "colors": {}}), "zh-CN".into())),
             pending_launch: Mutex::new(None),
+            notifications: notifications::Center::default(),
         });
         // Only disposable staging directories are removed during crash recovery.
         for part in ["staging", "profiles"] {

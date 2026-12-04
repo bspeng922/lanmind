@@ -1,7 +1,7 @@
 {
   "name": "lanmind",
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.5",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -31,7 +31,7 @@
     "check:i18n": "node scripts/i18n-resources.mjs && node scripts/check-i18n.mjs",
     "test:i18n": "tsx --test src/i18n/i18n.test.ts src/utils/quickParseHeuristic.test.ts",
     "plugin:package": "node scripts/package-web-plugin.mjs",
-    "test:plugins": "tsx --test src/plugins/catalog.test.ts && node --test scripts/package-web-plugin.test.mjs scripts/web-plugin-runtime.test.mjs",
+    "test:plugins": "tsx --test src/plugins/catalog.test.ts src/plugins/inviteMessage.test.ts && node --test scripts/package-web-plugin.test.mjs scripts/web-plugin-runtime.test.mjs",
     "lint:strict": "tsc -p tsconfig.strict.json",
     "lint:all": "npm run lint && npm run lint:strict",
     "check:bundles": "node scripts/measure-bundles.mjs --check",

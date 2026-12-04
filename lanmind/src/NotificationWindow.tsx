@@ -147,6 +147,35 @@ export function NotificationWindow() {
   }, [isSnoozeOpen]);
 
   const current = notifications[0];
+  const pluginNotice = current?.kind === 'plugin';
+  const hasPluginActions = pluginNotice && Boolean(current.actions?.length);
+  const [pluginReply, setPluginReply] = useState<{ id: string; pending: boolean; error?: string }>();
+  const replyingRef = useRef<string | null>(null);
+  const removeNotification = useCallback((id: string) => {
+    setNotifications(items => items.filter(item => item.id !== id));
+  }, []);
+
+  const respondToPlugin = useCallback(async (id: string, actionId: string | null) => {
+    if (replyingRef.current) return;
+    replyingRef.current = id;
+    setPluginReply({ id, pending: true });
+    try {
+      await invoke('respond_plugin_notification', { id, actionId });
+      removeNotification(id);
+      setPluginReply(undefined);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('PLUGIN_NOTIFICATION_STALE')) {
+        removeNotification(id);
+        setPluginReply(undefined);
+      } else {
+        setPluginReply({ id, pending: false, error: tr('common:notificationWindow.pluginActionFailed') });
+      }
+    } finally {
+      replyingRef.current = null;
+    }
+  }, [removeNotification]);
+
   const hadNotifications = useRef(false);
 
   useEffect(() => {
@@ -172,6 +201,12 @@ export function NotificationWindow() {
     setIsSnoozeOpen(false);
     setNotifications((prev) => prev.slice(1));
   }, []);
+  const dismissCurrent = useRef(dismiss);
+  useEffect(() => {
+    dismissCurrent.current = current?.kind === 'plugin'
+      ? () => void respondToPlugin(current.id, null)
+      : dismiss;
+  }, [current, dismiss, respondToPlugin]);
 
   const handleSnooze = useCallback(
     async (minutes: number) => {
@@ -217,6 +252,7 @@ export function NotificationWindow() {
 
   const handleNotification = useCallback(async (payload: DesktopNotification) => {
     if (!payload || !payload.id) return;
+    if (payload.expiresAt !== undefined && payload.expiresAt <= Date.now()) return;
     if (!featureEnabled('chat') && (payload.kind === 'message' || payload.feature === 'chat')) return;
     let scope = getWorkspaceContext();
     if (isTauriEnv() && !scope) {
@@ -241,10 +277,11 @@ export function NotificationWindow() {
       setThemeId(requestedTheme);
     }
     const testReminder = isTestReminder(payload);
-    if (testReminder) setIsSnoozeOpen(false);
+    if (testReminder || payload.kind === 'plugin') setIsSnoozeOpen(false);
     setNotifications((prev) => {
       if (prev.some((n) => n.id === payload.id)) return prev;
       if (testReminder) return [payload, ...prev.filter((item) => !isTestReminder(item)).slice(0, 49)];
+      if (payload.kind === 'plugin' && payload.actions?.length) return [payload, ...prev.slice(0, 49)];
       if (prev.length === 50 && isTestReminder(prev[0])) return [prev[0], ...prev.slice(2), payload];
       return [...prev, payload].slice(-50);
     });
@@ -264,6 +301,7 @@ export function NotificationWindow() {
     let unlistenWindowShow: (() => void) | undefined;
     let unlistenShow: (() => void) | undefined;
     let unlistenDismiss: (() => void) | undefined;
+    let unlistenDismissById: (() => void) | undefined;
 
     const setupListeners = async () => {
       try {
@@ -274,24 +312,30 @@ export function NotificationWindow() {
       // Register both scopes before notifying Rust that the window is ready.
       // This closes the startup race where queued reminders were emitted while
       // the hidden WebView was still installing its event listener.
-      const [disposeWindowShow, disposeShow, disposeDismiss] = await Promise.all([
+      const [disposeWindowShow, disposeShow, disposeDismiss, disposeDismissById] = await Promise.all([
         appWindow.listen<DesktopNotification>('notification://show', (event) => {
           if (!disposed) handleNotification(event.payload);
         }),
         listen<DesktopNotification>('notification://show', (event) => {
           if (!disposed) handleNotification(event.payload);
         }),
-        listen('notification://dismiss-current', dismiss),
+        listen('notification://dismiss-current', () => dismissCurrent.current()),
+        appWindow.listen<string>('notification://dismiss-by-id', ({ payload }) => {
+          seenNotificationIds.current.add(payload);
+          removeNotification(payload);
+        }),
       ]);
       if (disposed) {
         disposeWindowShow();
         disposeShow();
         disposeDismiss();
+        disposeDismissById();
         return;
       }
       unlistenWindowShow = disposeWindowShow;
       unlistenShow = disposeShow;
       unlistenDismiss = disposeDismiss;
+      unlistenDismissById = disposeDismissById;
 
       try {
         await invoke('notification_window_ready');
@@ -319,8 +363,9 @@ export function NotificationWindow() {
       unlistenWindowShow?.();
       unlistenShow?.();
       unlistenDismiss?.();
+      unlistenDismissById?.();
     };
-  }, [dismiss, handleNotification]);
+  }, [handleNotification, removeNotification]);
 
   // Periodic fallback check when in desktop environment to ensure zero event loss
   useEffect(() => {
@@ -367,7 +412,13 @@ export function NotificationWindow() {
 
   // Auto-dismiss countdown timer
   useEffect(() => {
-    if (!current || !notificationSettings.autoDismiss) {
+    if (!current?.expiresAt) return;
+    const timer = window.setTimeout(() => removeNotification(current.id), Math.max(0, current.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [current?.id, current?.expiresAt, removeNotification]);
+
+  useEffect(() => {
+    if (!current || hasPluginActions || !notificationSettings.autoDismiss) {
       setProgress(100);
       return;
     }
@@ -382,12 +433,12 @@ export function NotificationWindow() {
       setProgress((remainingMs / durationMs) * 100);
       if (remainingMs === 0) {
         clearInterval(timer);
-        dismiss();
+        dismissCurrent.current();
       }
     }, TICK_INTERVAL_MS);
 
     return () => clearInterval(timer);
-  }, [current?.id, notificationSettings.autoDismiss, notificationSettings.durationSeconds, dismiss]);
+  }, [current?.id, hasPluginActions, notificationSettings.autoDismiss, notificationSettings.durationSeconds]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -491,7 +542,7 @@ export function NotificationWindow() {
           {/* Right Header: Snooze Dropdown + Close Button */}
           <div className="flex items-center gap-1.5">
             {/* Snooze Dropdown */}
-            <div ref={snoozeRef} className="relative z-40">
+            {!pluginNotice && <div ref={snoozeRef} className="relative z-40">
               <button
                 type="button"
                 onClick={() => setIsSnoozeOpen((prev) => !prev)}
@@ -524,12 +575,13 @@ export function NotificationWindow() {
                   ))}
                 </UiGlass>
               )}
-            </div>
+            </div>}
 
             {/* Close button */}
             <button
               type="button"
-              onClick={dismiss}
+              onClick={() => dismissCurrent.current()}
+              disabled={pluginNotice && pluginReply?.pending}
               className="flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-hover"
               style={{ color: 'var(--text-sub)' }}
               title={tr("common:notificationWindow.dismissNotification")}
@@ -559,7 +611,12 @@ export function NotificationWindow() {
             />
           </div>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1" aria-live={pluginNotice ? 'polite' : undefined} aria-atomic={pluginNotice || undefined}>
+            {pluginNotice && current.source && (
+              <p className="mb-1 truncate text-[11px] text-sub" title={current.source}>
+                {current.sender ? `${current.source} · ${current.sender}` : current.source}
+              </p>
+            )}
             {/* Primary Headline / Task Title */}
             <h1
               className="line-clamp-2 text-[13px] font-semibold leading-snug"
@@ -587,7 +644,7 @@ export function NotificationWindow() {
 
               {detail && (
                 <p
-                  className="line-clamp-1 text-xs"
+                  className={pluginNotice ? 'whitespace-pre-wrap break-words text-xs' : 'line-clamp-1 text-xs'}
                   style={{ color: 'var(--text-sub)' }}
                   title={detail}
                 >
@@ -601,10 +658,16 @@ export function NotificationWindow() {
         {/* Bottom Section: Action Bar & Integrated Progress Bar */}
         <div className="relative z-10 flex flex-col pt-0.5">
           {/* Footer Actions Row */}
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
             {/* Left: Pause / Countdown status */}
             <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-sub)' }}>
-              {!notificationSettings.autoDismiss ? (
+              {pluginReply?.id === current.id && pluginReply.error ? (
+                <span role="status">{pluginReply.error}</span>
+              ) : hasPluginActions ? (
+                <span role="status">{pluginReply?.pending
+                  ? tr('common:notificationWindow.pluginActionPending')
+                  : tr('common:notificationWindow.pluginActionsAvailable')}</span>
+              ) : !notificationSettings.autoDismiss ? (
                 <span className="flex items-center gap-1 opacity-85 font-medium" title={tr("common:notificationWindow.manualDismissalIsEnabled")}>
                   <Clock className="h-3.5 w-3.5 opacity-70" />
                   <span>{tr("common:notificationWindow.waitingForDismissal")}</span>
@@ -623,7 +686,25 @@ export function NotificationWindow() {
             </div>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
+              {pluginNotice ? (hasPluginActions ? current.actions?.map((action, index) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => void respondToPlugin(current.id, action.id)}
+                  disabled={pluginReply?.pending}
+                  className={index === (current.actions?.length ?? 0) - 1
+                    ? 'theme-btn-primary rounded-lg px-3 py-1.5 text-xs font-semibold shadow-soft'
+                    : 'ui-cancel-button rounded-lg px-3 py-1.5 text-xs font-medium'}
+                >
+                  {action.label}
+                </button>
+              )) : (
+                <button type="button" className="ui-cancel-button rounded-lg px-3 py-1.5 text-xs"
+                  onClick={() => dismissCurrent.current()} disabled={pluginReply?.pending}>
+                  {tr("common:notificationWindow.dismiss")}
+                </button>
+              )) : <>
               <button
                 type="button"
                 onClick={dismiss}
@@ -638,11 +719,12 @@ export function NotificationWindow() {
                 <span>{tr("common:notificationWindow.viewTask")}</span>
                 <ArrowRight className="h-3 w-3" />
               </button>
+              </>}
             </div>
           </div>
 
           {/* Elegant Countdown Progress Bar */}
-          {notificationSettings.autoDismiss && (
+          {!hasPluginActions && notificationSettings.autoDismiss && (
             <div className="mt-2.5 w-full">
               <div
                 className="relative h-[3.5px] w-full overflow-hidden rounded-full"

@@ -22,6 +22,20 @@
     states: Object.freeze({ list: () => call('states.list') }),
     wiki: Object.freeze({ list: (args = {}) => call('wiki.list', args), get: args => call('wiki.get', typeof args === 'string' ? { pageId: args } : args), create: args => call('wiki.create', args), update: args => call('wiki.update', args) }),
     ai: Object.freeze({ chat: args => call('ai.chat', args) }),
+    notifications: Object.freeze({
+      show: content => call('notifications.show', content),
+      dismiss: id => call('notifications.dismiss', { id }),
+      takeActions: () => call('notifications.takeActions'),
+    }),
+    lanSessions: Object.freeze({
+      peers: () => call('lanSessions.peers'),
+      state: () => call('lanSessions.state'),
+      invite: peerId => call('lanSessions.invite', { peerId }),
+      cancel: id => call('lanSessions.cancel', { id }),
+      append: (id, index, data, complete = false) => call('lanSessions.append', { id, index, data, complete }),
+      end: id => call('lanSessions.end', { id }),
+      leave: id => call('lanSessions.leave', { id }),
+    }),
   });
   Object.defineProperty(window, 'LanMind', { value: api, writable: false, configurable: false });
   document.addEventListener('DOMContentLoaded', () => { void apply().catch(() => {}); }, { once: true });

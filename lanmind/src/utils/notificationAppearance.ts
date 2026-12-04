@@ -12,7 +12,7 @@ import { AlarmClock, Bell, CheckCircle2, MessageSquare } from 'lucide-react';
 import { tr } from '../i18n';
 import type { ThemeId, ThemePreference } from '../types';
 
-export type NotificationKind = 'assignment' | 'message' | 'reminder';
+export type NotificationKind = 'assignment' | 'message' | 'reminder' | 'plugin';
 
 export interface DesktopNotification {
   feature?: 'chat';
@@ -23,6 +23,10 @@ export interface DesktopNotification {
   title: string;
   body: string;
   createdAt: string;
+  expiresAt?: number;
+  source?: string;
+  sender?: string;
+  actions?: { id: string; label: string }[];
   themeId?: ThemeId;
   themePreference?: ThemePreference;
 }
@@ -41,6 +45,12 @@ export interface NotificationAppearance {
 
 export function getNotificationAppearance(kind: NotificationKind): NotificationAppearance {
   switch (kind) {
+    case 'plugin':
+      return {
+        ...getNotificationAppearance('reminder'),
+        Icon: Bell,
+        badgeLabel: tr('common:notificationWindow.plugin'),
+      };
     case 'reminder':
       return {
         Icon: AlarmClock,

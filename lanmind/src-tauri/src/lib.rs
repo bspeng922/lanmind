@@ -1423,6 +1423,11 @@ fn publish_app_lock_status(app: &AppHandle, status: &app_lock::AppLockStatus) {
                 } else if let Some(window) = app.get_webview_window(&label) { let _ = window.show(); }
             }
             plugins::flush_pending_launch(app);
+            if let Ok(scope) = state.db.lock().map_err(|_| ()).and_then(|db| db.workspace_context().map_err(|_| ())) {
+                for notice in plugins::notifications::pending(app, &scope) {
+                    let _ = present_notification_window(app, &notice);
+                }
+            }
         }
     }
     let _ = app.emit(app_lock::STATE_EVENT, status);
@@ -1694,7 +1699,15 @@ fn present_notification_window(app: &AppHandle, notification: &Value) -> Result<
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
         if app_interface_locked(&app_handle) { return; }
-        let valid=app_handle.try_state::<AppState>().is_some_and(|s| s.db.lock().ok().is_some_and(|db| db.workspace_context().is_ok_and(|ctx| payload["workspaceId"].as_str()==Some(&ctx.workspace_id) && payload["workspaceRevision"].as_u64()==Some(ctx.revision))));
+        let valid = app_handle.try_state::<AppState>().and_then(|state| {
+            state.db.lock().ok().and_then(|db| db.workspace_context().ok())
+        }).is_some_and(|scope| {
+            payload["workspaceId"].as_str() == Some(&scope.workspace_id)
+                && payload["workspaceRevision"].as_u64() == Some(scope.revision)
+                && (payload["kind"] != "plugin" || payload["id"].as_str().is_some_and(|id| {
+                    plugins::notifications::is_active(&app_handle, id, &scope)
+                }))
+        });
         if !valid { return; }
         if let Some(w) = app_handle.get_webview_window("notification") {
             let _ = w.emit("notification://show", &payload);
@@ -1756,7 +1769,10 @@ fn get_pending_notifications(app: AppHandle, state: State<AppState>, workspace_c
         .lock()
         .map_err(|_| "提醒队列暂时不可用".to_string())?;
     state.notification_ready.store(true, Ordering::Release);
-    Ok(std::mem::take(&mut *pending))
+    let mut notices = std::mem::take(&mut *pending);
+    drop(pending);
+    notices.extend(plugins::notifications::pending(&app, &workspace_context));
+    Ok(notices)
 }
 
 #[tauri::command]
@@ -5372,6 +5388,7 @@ pub fn run() {
             main_window_ready,
             reveal_main_window,
             show_notification_window,
+            plugins::notifications::respond_plugin_notification,
             reveal_notification_window,
             get_pending_notifications,
             notification_window_ready,

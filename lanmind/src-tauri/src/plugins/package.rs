@@ -16,7 +16,7 @@ pub const MAX_PACKAGE: u64 = 100 * 1024 * 1024;
 pub const MAX_UNPACKED: u64 = 300 * 1024 * 1024;
 const MAX_METADATA: u64 = 256 * 1024;
 pub const SIGNING_CONTEXT: &[u8] = b"lanmind-web-plugin-v1\0";
-pub const CAPABILITIES: [&str; 5] = ["tasks.read", "tasks.write", "wiki.read", "wiki.write", "ai.chat"];
+pub const CAPABILITIES: [&str; 6] = ["tasks.read", "tasks.write", "wiki.read", "wiki.write", "ai.chat", "notifications"];
 pub type Result<T> = std::result::Result<T, String>;
 pub fn fail(code: &str) -> String {
     format!("PLUGIN_{code}")
@@ -34,6 +34,44 @@ pub fn valid_hash(value: &str) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
+pub(crate) fn valid_notification_text(value: &str, limit: usize) -> bool {
+    !value.trim().is_empty()
+        && value.chars().take(limit + 1).count() <= limit
+        && !value.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InviteText {
+    pub title: String,
+    pub body: String,
+    pub accept_label: String,
+    pub decline_label: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanSession {
+    pub protocol: u16,
+    pub invitation: BTreeMap<String, InviteText>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub send_chat_message: bool,
+}
+
+impl LanSession {
+    fn valid(&self, default_locale: &str) -> bool {
+        self.protocol != 0 && self.invitation.len() <= 8
+            && self.invitation.contains_key(default_locale)
+            && self.invitation.iter().all(|(locale, text)| {
+                !locale.is_empty() && locale.len() <= 30
+                    && valid_notification_text(&text.title, 80)
+                    && valid_notification_text(&text.body, 280)
+                    && valid_notification_text(&text.accept_label, 24)
+                    && valid_notification_text(&text.decline_label, 24)
+            })
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
@@ -48,6 +86,8 @@ pub struct Manifest {
     pub sdk_version: u32,
     pub entry: String,
     pub capabilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lan_session: Option<LanSession>,
     #[serde(default)]
     pub files: BTreeMap<String, String>,
 }
@@ -65,6 +105,10 @@ impl Manifest {
             .or_else(|| self.name.get(&self.default_locale))
             .cloned()
             .unwrap_or_else(|| self.id.clone())
+    }
+    pub fn invitation(&self, locale: &str) -> Option<&InviteText> {
+        let invitation = &self.lan_session.as_ref()?.invitation;
+        invitation.get(locale).or_else(|| invitation.get(&self.default_locale))
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -180,6 +224,7 @@ fn validate_metadata(metadata: &SignedMetadata, publisher_id: String) -> Result<
         || !m.files.contains_key(&m.entry)
         || !m.entry.ends_with(".html")
         || m.files.len() > 5000
+        || m.lan_session.as_ref().is_some_and(|session| !session.valid(&m.default_locale))
         || m.capabilities
             .iter()
             .any(|c| !CAPABILITIES.contains(&c.as_str()) || !caps.insert(c))

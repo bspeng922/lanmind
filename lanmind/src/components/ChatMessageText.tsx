@@ -10,7 +10,11 @@
  *   />
  */
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { tr } from '../i18n';
+import { parsePluginInviteMessage } from '../plugins/inviteMessage';
+import { invoke } from '../services/api';
 import { TaskReferenceText } from './TaskReferenceText';
 
 interface ChatMessageTextProps {
@@ -18,13 +22,65 @@ interface ChatMessageTextProps {
   currentUserId: string;
   currentUserNickname?: string;
   currentUserUsername?: string;
+  messageId: string;
+  canAcceptInvite: boolean;
+}
+
+function PluginInviteText({ invite, messageId, canAccept }: {
+  invite: NonNullable<ReturnType<typeof parsePluginInviteMessage>>;
+  messageId: string;
+  canAccept: boolean;
+}) {
+  const [status, setStatus] = useState<'idle' | 'pending' | 'accepted' | 'stale' | 'failed'>('idle');
+  const sending = useRef(false);
+  const accept = async () => {
+    if (sending.current || status === 'accepted' || status === 'stale') return;
+    sending.current = true;
+    setStatus('pending');
+    try {
+      await invoke('respond_plugin_notification', { id: invite.id, actionId: 'accept', messageId });
+      setStatus('accepted');
+    } catch (error) {
+      setStatus(String(error).includes('PLUGIN_NOTIFICATION_STALE') ? 'stale' : 'failed');
+    } finally {
+      sending.current = false;
+    }
+  };
+  const waiting = status === 'pending';
+  const completed = status === 'accepted' || status === 'stale';
+  return (
+    <span className="whitespace-pre-wrap">
+      {invite.text}
+      {canAccept && isTauri() && (
+        <>
+          <br />
+          {completed ? (
+            <span role="status" className="text-xs opacity-90">
+              {tr(status === 'accepted' ? 'chat:pluginInvite.accepted' : 'chat:pluginInvite.stale')}
+            </span>
+          ) : (
+            <button type="button"
+              className="rounded py-0.5 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:opacity-60"
+              aria-disabled={waiting} onClick={() => void accept()}>
+              {waiting ? tr('common:notificationWindow.pluginActionPending') : invite.label}
+            </button>
+          )}
+          {status === 'failed' && <span role="status" className="ml-2 text-xs">{tr('common:notificationWindow.pluginActionFailed')}</span>}
+        </>
+      )}
+    </span>
+  );
 }
 
 export const ChatMessageText: React.FC<ChatMessageTextProps> = ({
   content,
   currentUserNickname,
   currentUserUsername,
+  messageId,
+  canAcceptInvite,
 }) => {
+  const invite = parsePluginInviteMessage(messageId, content);
+  if (invite) return <PluginInviteText key={messageId} invite={invite} messageId={messageId} canAccept={canAcceptInvite} />;
   if (!content || !content.includes('@')) {
     return <TaskReferenceText value={content} />;
   }

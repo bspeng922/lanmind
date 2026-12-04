@@ -17,6 +17,7 @@ async function openNotificationWindow(page: Page, autoDismiss = true, sender = f
     const controls = {
       commands: [] as string[],
       sent: [] as any[],
+      replies: [] as any[],
       pending: [] as any[],
       visible: false,
       featureReadFailures,
@@ -62,6 +63,7 @@ async function openNotificationWindow(page: Page, autoDismiss = true, sender = f
         if (command === 'get_chat_unread_summaries' || command === 'get_task_assignment_notifications') return [];
         if (command === 'get_local_directory') return { units: [], members: [] };
         if (command === 'show_notification_window') { controls.sent.push(args.notification); return; }
+        if (command === 'respond_plugin_notification') { controls.replies.push(args); return; }
         if (command === 'get_app_lock_status' || command === 'record_app_activity') {
           return { revision: 1, enabled: false, locked: false, passwordConfigured: false, idleMinutes: 10 };
         }
@@ -105,6 +107,24 @@ test('pending notifications reveal the native window again after it has been hid
   }));
   await expect(page.getByRole('heading', { name: '补取的新消息', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).__notificationFixture.visible)).toBe(true);
+});
+
+test('plugin notifications display supplied copy and return the chosen action', async ({ page }) => {
+  await openNotificationWindow(page);
+  await page.evaluate(() => (window as any).__notificationFixture.emit('notification://show', {
+    id: 'plugin-1', kind: 'plugin', title: '插件提供的标题', body: '插件提供的正文',
+    source: '测试插件', sender: '测试节点', createdAt: new Date().toISOString(),
+    expiresAt: Date.now() + 60_000, workspaceId: 'notification-workspace', workspaceRevision: 1,
+    actions: [{ id: 'decline', label: '稍后再来' }, { id: 'accept', label: '马上参加' }],
+  }));
+  await expect(page.getByRole('heading', { name: '插件提供的标题' })).toBeVisible();
+  await expect(page.getByText('插件提供的正文')).toBeVisible();
+  await expect(page.getByRole('button', { name: '稍后再来' })).toBeVisible();
+  await page.getByRole('button', { name: '马上参加' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__notificationFixture.replies)).toMatchObject([
+    { id: 'plugin-1', actionId: 'accept' },
+  ]);
+  await expect.poll(() => hideCount(page)).toBe(1);
 });
 
 test('a pending message reveals a hidden window while an earlier notification is still queued', async ({ page }) => {

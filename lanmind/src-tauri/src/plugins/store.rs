@@ -48,10 +48,28 @@ impl Database {
             .collect()
     }
     pub(crate) fn installed_plugin(&self, key: &str) -> Result<Installed> {
-        self.installed_plugins()?
-            .into_iter()
-            .find(|p| p.plugin_key == key)
-            .ok_or_else(|| fail("NOT_INSTALLED"))
+        let record: String = self.conn
+            .query_row("SELECT record_json FROM plugin_installs WHERE plugin_key=?", [key], |r| r.get(0))
+            .optional().map_err(|_| fail("STORAGE"))?.ok_or_else(|| fail("NOT_INSTALLED"))?;
+        serde_json::from_str(&record).map_err(|_| fail("STORAGE"))
+    }
+    pub(crate) fn enabled_lan_plugins(&self, limit: usize) -> Result<Vec<(String, u16)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT plugin_key, json_extract(record_json, '$.manifest.lanSession.protocol'),
+                    json_extract(record_json, '$.manifest.minHostVersion')
+             FROM plugin_installs
+             WHERE json_extract(record_json, '$.enabled') = 1
+               AND json_extract(record_json, '$.available') = 1
+               AND json_extract(record_json, '$.manifest.sdkVersion') = 1
+               AND json_extract(record_json, '$.manifest.lanSession.protocol') BETWEEN 1 AND 65535
+             ORDER BY plugin_key",
+        ).map_err(|_| fail("STORAGE"))?;
+        let host = semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|_| fail("STATE"))?;
+        let records = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get::<_, String>(2)?)))
+            .map_err(|_| fail("STORAGE"))?;
+        Ok(records.filter_map(std::result::Result::ok).filter_map(|(key, protocol, minimum)| {
+            semver::Version::parse(&minimum).ok().filter(|minimum| minimum <= &host).map(|_| (key, protocol))
+        }).take(limit).collect())
     }
     pub(crate) fn save_plugin(&self, plugin: &Installed) -> Result<()> {
         self.conn.execute("INSERT INTO plugin_installs VALUES(?,?) ON CONFLICT(plugin_key) DO UPDATE SET record_json=excluded.record_json",params![plugin.plugin_key,serde_json::to_string(plugin).map_err(|_| fail("STORAGE"))?]).map_err(|_| fail("STORAGE"))?;

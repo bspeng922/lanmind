@@ -53,6 +53,8 @@ GitHub 的 Code → Download ZIP 或 Source code 归档可以直接导入：插�
 | `wiki.create({ title, content, parentId?, projectId? })` | `wiki.read`、`wiki.write` | `{ page }`。`content` 使用 Markdown，最多 500,000 字符 |
 | `wiki.update({ pageId, expectedVersion, title?, content? })` | `wiki.read`、`wiki.write` | `{ page }`。至少传入标题或正文，宿主检查页面锁和版本 |
 | `ai.chat({ messages, maxOutputTokens? })` | `ai.chat` | `{ text, finishReason, usage? }`。使用当前工作区的默认聊天模型，生成完成后返回文本 |
+| `notifications.show({ title, body, actions? })` | `notifications` | 显示桌面通知，返回通知 ID |
+| `notifications.dismiss(id)` / `notifications.takeActions()` | `notifications` | 撤下自身通知 / 取出当前插件的 `{ notificationId, actionId }` 回应列表 |
 
 列表的 `offset` 从 `0` 开始，单页默认 100 条、最多 200 条，可按 `offset + items.length` 继续读取。发生 `PLUGIN_VERSION_CONFLICT` 时，先重新读取，再请用户确认是否提交修改。
 
@@ -88,6 +90,30 @@ const { text, finishReason, usage } = await window.LanMind.ai.chat({
 - `finishReason` 是模型返回的结束原因，例如 `stop` 或 `length`。`usage` 只包含模型服务报告的 Token 字段：`inputTokens`、`outputTokens`、`cachedInputTokens`、`cacheWriteInputTokens`、`totalTokens`。服务未报告可识别字段时省略 `usage`。
 - 每个插件窗口同时处理一项请求。并发调用返回 `PLUGIN_BUSY`，AI 模块停用返回 `PLUGIN_FEATURE_DISABLED`，默认模型不可用返回 `PLUGIN_AI_MODEL_UNAVAILABLE`，模型请求失败返回 `PLUGIN_AI_PROVIDER`。关闭会话会终止宿主等待响应。
 - 宿主将请求中的文本发送给用户配置的模型服务。API 地址和凭据由宿主管理。接口仅进行文本对话，插件需要自行保留历史。请求不会写入主应用的 AI 对话列表。
+
+### 桌面通知
+
+插件声明 `notifications` 并获得授权后，可调用 `window.LanMind.notifications`。通知标题、正文和按钮均为插件提供的纯文本，弹窗同时显示宿主识别的插件名称。标题最多 80 字符，正文最多 280 字符，最多两个按钮。每个按钮包含唯一的 `id`、最多 24 字符的 `label`，以及可选的 `openPlugin`。通知最多保留两分钟。含操作按钮的通知等待用户回应，无操作按钮的通知沿用桌面自动关闭设置。
+
+```js
+await window.LanMind.notifications.show({
+  title: "处理完成",
+  body: "可以打开插件查看结果。",
+  actions: [{ id: "result", label: "查看结果", openPlugin: true }],
+});
+```
+
+插件启动时及收到 `lanmind:notification-action` 事件时，调用 `notifications.takeActions()` 读取用户触发的操作。操作按插件、安装版本和工作区隔离。带 `openPlugin` 的操作会打开或聚焦对应插件。
+
+### 局域网会话
+
+清单可选的 `lanSession` 对象包含整数 `protocol`（1 至 65535）、按语言提供的 `invitation`，以及可选的 `sendChatMessage`。每份 `invitation` 文案含 `title`、`body`、`acceptLabel`、`declineLabel`，至少包含插件的默认语言。
+
+`window.LanMind.lanSessions` 提供 `peers()`、`invite(peerId)`、`state()`、`cancel(id)`、`append(id, index, data, complete?)`、`end(id)` 和 `leave(id)`。只发现运行同一插件身份和会话协议的已启用节点。接收方无需打开插件，宿主用其已安装插件的清单显示邀请。接受后打开双方对应插件，已打开的窗口收到 `lanmind:lan-session` 事件。邀请在两分钟后失效。
+
+每个插件同时进行一个双人会话。会话使用发起方顺序记录双方轮流提交的 JSON，索引从 0 开始，单条最多 512 字节。插件校验与解释会话数据，宿主负责网络身份、顺序与生命周期。关闭插件窗口后重新打开可读取当前会话。
+
+开启 `sendChatMessage` 时，发起邀请会同时向可私聊的同工作区成员发送一条使用现有聊天同步的消息。点击消息中的接受操作和桌面弹窗会回应同一邀请。跨工作区可通过桌面通知回应。
 
 ### 权限
 

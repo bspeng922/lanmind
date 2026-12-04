@@ -482,6 +482,7 @@ mod tests {
                 sdk_version: 1,
                 entry: "index.html".into(),
                 capabilities: vec![],
+                lan_session: None,
                 files,
             },
             metadata: SignedMetadata {

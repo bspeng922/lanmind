@@ -12,16 +12,22 @@ use std::time::{Duration, Instant};
 pub(super) const MEMBERSHIP: u8 = 1;
 pub(super) const MESSAGE: u8 = 2;
 pub(super) const SYNC_DATA: u8 = 3;
+pub(super) const PLUGIN_SESSION: u8 = 4;
 const HEADER_SIZE: usize = 8;
 const MAX_BODY: usize = 2 * 1024 * 1024 - HEADER_SIZE;
+const MAX_PLUGIN_SESSION_BODY: usize = 192 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 fn prefix(kind: u8) -> [u8; 4] {
     [b'L', b'M', PROTOCOL_VERSION, kind]
 }
 
+fn max_body(kind: u8) -> usize {
+    if kind == PLUGIN_SESSION { MAX_PLUGIN_SESSION_BODY } else { MAX_BODY }
+}
+
 fn write_frame(writer: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()> {
-    if body.is_empty() || body.len() > MAX_BODY {
+    if body.is_empty() || body.len() > max_body(kind) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid LAN frame size",
@@ -36,14 +42,14 @@ fn read_frame(reader: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
     let mut header = [0; HEADER_SIZE];
     reader.read_exact(&mut header)?;
     let kind = header[3];
-    if header[..4] != prefix(kind) || !matches!(kind, MEMBERSHIP | MESSAGE | SYNC_DATA) {
+    if header[..4] != prefix(kind) || !matches!(kind, MEMBERSHIP | MESSAGE | SYNC_DATA | PLUGIN_SESSION) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid LAN frame header",
         ));
     }
     let length = u32::from_be_bytes(header[4..].try_into().unwrap()) as usize;
-    if !(1..=MAX_BODY).contains(&length) {
+    if !(1..=max_body(kind)).contains(&length) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "invalid LAN frame size",
@@ -90,7 +96,7 @@ pub(super) fn read(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
     read_with_timeout(stream, TIMEOUT)
 }
 
-fn read_with_timeout(stream: &mut TcpStream, timeout: Duration) -> Result<(u8, Vec<u8>), String> {
+pub(super) fn read_with_timeout(stream: &mut TcpStream, timeout: Duration) -> Result<(u8, Vec<u8>), String> {
     read_frame(&mut DeadlineIo {
         stream,
         deadline: Instant::now() + timeout,

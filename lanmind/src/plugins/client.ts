@@ -3,11 +3,16 @@ import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { tr } from '../i18n';
 
-export type PluginCapability = 'tasks.read' | 'tasks.write' | 'wiki.read' | 'wiki.write' | 'ai.chat';
+export type PluginCapability = 'tasks.read' | 'tasks.write' | 'wiki.read' | 'wiki.write' | 'ai.chat' | 'notifications';
 export interface PluginManifest {
   schemaVersion: 2; runtime: 'web'; id: string; version: string;
   name: Record<string, string>; description: Record<string, string>; defaultLocale: string;
   minHostVersion: string; sdkVersion: number; entry: string; capabilities: PluginCapability[]; files: Record<string, string>;
+  lanSession?: {
+    protocol: number;
+    sendChatMessage?: boolean;
+    invitation: Record<string, { title: string; body: string; acceptLabel: string; declineLabel: string }>;
+  };
 }
 export interface SignedMetadata { manifest: string; publicKey: string; signature: string }
 export interface PluginImportPreview { pluginKey: string; manifest: PluginManifest; signed: boolean; sha256: string; sizeBytes: number }

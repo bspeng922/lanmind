@@ -1,4 +1,6 @@
 {
+  "pluginInvite.accepted": "Invitation accepted",
+  "pluginInvite.stale": "Invitation is no longer available",
   "shares": {
     "mine": "My shares",
     "open": "View shared files",

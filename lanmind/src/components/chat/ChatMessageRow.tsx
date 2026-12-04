@@ -164,6 +164,8 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
             <div className="select-text cursor-text" data-selectable="true">
               <ChatMessageText
                 content={msg.content}
+                messageId={msg.id}
+                canAcceptInvite={!isSelf && msg.receiverId === currentUser.id && !msg.groupId}
                 currentUserId={currentUser.id}
                 currentUserNickname={currentUser.nickname}
                 currentUserUsername={currentUser.username}

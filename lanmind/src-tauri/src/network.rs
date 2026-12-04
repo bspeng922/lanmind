@@ -33,6 +33,8 @@ pub(crate) mod shared_files;
 mod frame;
 #[path = "network_sync.rs"]
 mod sync;
+#[path = "plugins/lan_sessions.rs"]
+pub(crate) mod plugin_sessions;
 
 const DISCOVERY_PORT: u16 = 45991;
 const DISCOVERY_MULTICAST_ADDRESS: Ipv4Addr = Ipv4Addr::new(239, 255, 45, 91);
@@ -60,6 +62,7 @@ pub struct NetworkRuntime {
     workers: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>>,
     sync_peers: Arc<Mutex<HashSet<String>>>,
     membership_recipients: Arc<Mutex<HashSet<String>>>,
+    plugin_sessions: Arc<Mutex<plugin_sessions::Rooms>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -81,6 +84,10 @@ struct DiscoveryPacket {
     encryption_public: String,
     #[serde(default)]
     signature: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    plugin_session_signature: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    plugin_sessions: Vec<String>,
 }
 
 impl DiscoveryPacket {
@@ -207,6 +214,7 @@ pub fn start(
         workers: Arc::new(Mutex::new(Vec::new())),
         sync_peers: Arc::new(Mutex::new(HashSet::new())),
         membership_recipients: Arc::new(Mutex::new(HashSet::new())),
+        plugin_sessions: Arc::default(),
     };
 
     let server_db = db.clone();
@@ -322,9 +330,21 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                 signing_public: keys.0,
                 encryption_public: keys.1,
                 signature: String::new(),
+                plugin_session_signature: String::new(),
+                plugin_sessions: Vec::new(),
             };
+            let unlocked = app.try_state::<crate::AppState>().is_some_and(|state| {
+                state.app_lock.status().is_ok_and(|status| !status.locked)
+            });
             if let Ok(database) = db.lock() {
                 packet.signature = packet.body().and_then(|body| database.sign_device_message(&body)).unwrap_or_default();
+                if unlocked && !packet.signature.is_empty() {
+                    packet.plugin_sessions = plugin_sessions::advertisements(&database);
+                    if !packet.plugin_sessions.is_empty() {
+                        packet.plugin_session_signature = plugin_sessions::discovery_body(&packet.signature, &packet.plugin_sessions)
+                            .and_then(|body| database.sign_device_message(&body)).unwrap_or_default();
+                    }
+                }
             }
             let bytes = serde_json::to_vec(&packet).unwrap_or_default();
             if let Some(sender) = &sender {
@@ -388,6 +408,10 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                             );
                         }
                         let peer_info = PeerInfo {
+                            workspace_id: peer.workspace_id.clone(),
+                            plugin_sessions: plugin_sessions::verified_advertisements(
+                                &peer.signing_public, &peer.signature, &peer.plugin_session_signature, peer.plugin_sessions,
+                            ),
                             device_id: peer.node_id.clone(),
                             user_id: peer.user_id.clone(),
                             display_name: peer.display_name.clone(),
@@ -450,6 +474,10 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
         if let Ok(packet) = serde_json::from_slice::<crate::workspace_membership::MembershipPacket>(&body) {
             let _ = crate::receive_workspace_membership(&runtime.app, &packet);
         }
+        return;
+    }
+    if kind == frame::PLUGIN_SESSION {
+        plugin_sessions::receive(&runtime, &db, stream, &body);
         return;
     }
     if kind != frame::MESSAGE { return; }

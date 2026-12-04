@@ -828,7 +828,8 @@
       "tasks.write": "Create and modify tasks",
       "wiki.read": "Read documents",
       "wiki.write": "Create and modify documents",
-      "ai.chat": "Send plugin-provided text to your configured AI provider for chat. Requests may incur usage charges."
+      "ai.chat": "Send plugin-provided text to your configured AI provider for chat. Requests may incur usage charges.",
+      "notifications": "Show desktop notifications and receive their actions"
     },
     "jobs": {
       "queued": "Queued",

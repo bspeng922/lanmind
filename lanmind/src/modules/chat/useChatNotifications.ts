@@ -5,6 +5,7 @@ import type { LanChatMessage, LanGroupAnnouncement, User } from '../../types';
 import { getWorkspaceContext } from '../../utils/workspaceContext';
 import { isUserMentioned } from '../../utils/chatMentions';
 import { tr } from '../../i18n';
+import { parsePluginInviteMessage } from '../../plugins/inviteMessage';
 import { featureEnabled, useFeatures } from '../state';
 
 type Notify = (title: string, body: string, kind: 'message' | 'reminder', feature?: 'chat') => Promise<boolean>;
@@ -25,6 +26,7 @@ export function useChatNotifications(user: User, refreshUnread: () => Promise<vo
       const message = event.payload;
       if (!currentScope(message) || message.senderId === user.id) return;
       void refreshUnread();
+      if (message.type === 'text' && parsePluginInviteMessage(message.id, message.content)) return;
       const mentioned = isUserMentioned(message, user.id, user.nickname, user.username);
       const title = mentioned ? tr('common:app.userMentionedYou', { value0: message.senderName }) : tr('common:app.newMessageFrom', { value0: message.senderName });
       const body = message.type === 'vault_share' ? tr('vault:shareCard') : message.type === 'text' ? message.content : message.fileName || tr('common:app.fileReceived');

@@ -48,6 +48,9 @@ pub fn method_capabilities(method: &str) -> Result<Vec<&'static str>> {
         "wiki.list" | "wiki.get" => vec!["wiki.read"],
         "wiki.create" | "wiki.update" => vec!["wiki.read", "wiki.write"],
         "ai.chat" => vec!["ai.chat"],
+        "notifications.show" | "notifications.dismiss" | "notifications.takeActions" => vec!["notifications"],
+        "lanSessions.peers" | "lanSessions.state" | "lanSessions.invite" | "lanSessions.cancel"
+        | "lanSessions.append" | "lanSessions.end" | "lanSessions.leave" => vec![],
         _ => return Err(fail("METHOD")),
     })
 }
@@ -94,6 +97,39 @@ fn validate_session(db: &Database, session: &Session) -> Result<Installed> {
     Ok(p)
 }
 impl Runtime {
+    pub(crate) fn activate(
+        self: &Arc<Self>, app: &AppHandle, key: &str, scope: &WorkspaceContext, open: bool, event: &'static str,
+    ) {
+        let app_handle = app.clone();
+        let runtime = self.clone();
+        let key = key.to_owned();
+        let scope = scope.clone();
+        let _ = app.run_on_main_thread(move || {
+            if crate::app_interface_locked(&app_handle)
+                || !runtime.db.lock().is_ok_and(|db| db.validate_workspace_context(&scope).is_ok())
+            {
+                return;
+            }
+            let label = runtime.sessions.lock().ok().and_then(|sessions| {
+                sessions.iter().find(|(_, session)| session.plugin_key == key && session.scope == scope)
+                    .map(|(label, _)| label.clone())
+            });
+            if let Some(window) = label.and_then(|label| app_handle.get_webview_window(&label)) {
+                if open {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                let _ = window.eval(format!("window.dispatchEvent(new Event('{event}'));"));
+            } else if open {
+                let (theme, locale) = runtime.current_appearance(&app_handle);
+                if let Err(error) = runtime.open(&app_handle, &key, theme, &locale) {
+                    eprintln!("failed to open plugin from notification {key}: {error}");
+                }
+            }
+        });
+    }
+
     fn session(&self, label: &str) -> Result<Session> {
         self.sessions
             .lock()
@@ -772,6 +808,16 @@ pub async fn plugin_bridge(
     }
     let state = app.state::<AppState>();
     let rt = state.file_server.plugins.clone();
+    if method.starts_with("lanSessions.") {
+        let session = rt.session(&label)?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            let plugin = {
+                let db = rt.db.lock().map_err(|_| fail("STORAGE"))?;
+                validate_authorized(&db, &session, &required)?
+            };
+            crate::network::plugin_sessions::invoke(&app, &session.scope, &plugin, &method, payload)
+        }).await.map_err(|_| fail("STATE"))?;
+    }
     {
         let mut sessions = rt.sessions.lock().map_err(|_| fail("STATE"))?;
         let session = sessions.get_mut(&label).ok_or_else(|| fail("SESSION"))?;
@@ -791,6 +837,11 @@ pub async fn plugin_bridge(
     }
     let session = rt.session(&label)?;
     let db = rt.db.lock().map_err(|_| fail("STORAGE"))?;
+    if method.starts_with("notifications.") {
+        let plugin = validate_authorized(&db, &session, &required)?;
+        drop(db);
+        return super::notifications::invoke(&rt, &app, &plugin, &session.scope, &session.locale, &method, payload);
+    }
     let result = execute_authorized(
         &db,
         &session,

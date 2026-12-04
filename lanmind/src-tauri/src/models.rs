@@ -792,6 +792,10 @@ pub struct ChatMessagePage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PeerInfo {
+    #[serde(skip)]
+    pub plugin_sessions: Vec<String>,
+    #[serde(skip)]
+    pub workspace_id: String,
     pub device_id: String,
     pub user_id: String,
     pub display_name: String,
