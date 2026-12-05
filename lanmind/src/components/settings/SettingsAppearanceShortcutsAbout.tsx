@@ -27,7 +27,8 @@ import { tr } from '../../i18n';
 import { localizeMessage } from '../../i18n/messages';
 import type { ThemeConfig, ThemePreference } from '../../types';
 import type { AppIconConfig, AppIconId } from '../../utils/appIcon';
-import { DEFAULT_SHORTCUTS, type ShortcutItem } from '../ShortcutModal';
+import { formatShortcutKey } from '../../utils/platform';
+import { DEFAULT_SHORTCUTS, type ShortcutItem } from '../../app/shortcuts';
 import { UiSwitch } from '../ui/UiSwitch';
 
 const GlassEffectSetting = () => {
@@ -198,8 +199,9 @@ export const SettingsThemeTab: React.FC<SettingsThemeTabProps> = ({
 );
 
 interface SettingsShortcutsTabProps {
-  localShortcuts: ShortcutItem[];
+  shortcuts: ShortcutItem[];
   recordingId: string | null;
+  saving: boolean;
   shortcutSavedSuccess: boolean;
   shortcutSaveError: string;
   onStartRecord: (id: string) => void;
@@ -207,8 +209,9 @@ interface SettingsShortcutsTabProps {
 }
 
 export const SettingsShortcutsTab: React.FC<SettingsShortcutsTabProps> = ({
-  localShortcuts,
+  shortcuts,
   recordingId,
+  saving,
   shortcutSavedSuccess,
   shortcutSaveError,
   onStartRecord,
@@ -220,16 +223,12 @@ export const SettingsShortcutsTab: React.FC<SettingsShortcutsTabProps> = ({
         <Keyboard className="w-4 h-4 text-warning" /> {tr('settings:settingsModal.globalKeyboardShortcuts')}
       </h3>
       <p className="text-xs text-sub mt-1">
-        {tr('settings:settingsModal.selectAShortcutButtonAndPressA')}
-        <span className="text-warning font-mono">{tr('settings:settingsModal.ctrlAltKey')}</span>{' '}
-        {tr('settings:settingsModal.or')}
-        <span className="text-warning font-mono">{tr('settings:settingsModal.altKey')}</span>
-        {tr('settings:settingsModal.toAvoidCommonSystemAndApplicationShortcuts')}
+        {tr('settings:settingsModal.globalKeyboardShortcutDescription')}
       </p>
     </div>
 
     <div className="space-y-2.5 pt-1">
-      {localShortcuts.map((item) => {
+      {shortcuts.map((item) => {
         const isRecording = recordingId === item.id;
         return (
           <div
@@ -250,16 +249,19 @@ export const SettingsShortcutsTab: React.FC<SettingsShortcutsTabProps> = ({
             <button
               type="button"
               data-shortcut-recording={isRecording ? 'true' : undefined}
-              onClick={() => onStartRecord(item.id)}
+              disabled={saving}
+              onClick={(e) => {
+                e.currentTarget.focus();
+                onStartRecord(item.id);
+              }}
               onKeyDown={isRecording ? (e) => onRecordKeyDown(e, item.id) : undefined}
-              autoFocus={isRecording}
               className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all min-w-[100px] text-center ${
                 isRecording
                   ? 'motion-safe:animate-pulse border-warning/60 bg-warning/30 font-bold text-main'
                   : 'theme-btn-secondary hover:border-warning/40 text-warning'
               }`}
             >
-              {isRecording ? tr('settings:settingsModal.pressAShortcut') : item.keyLabel}
+              {isRecording ? tr('settings:settingsModal.pressAShortcut') : formatShortcutKey(item.keyLabel)}
             </button>
           </div>
         );

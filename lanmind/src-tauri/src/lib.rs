@@ -101,8 +101,7 @@ pub struct AppState {
     lock_hidden_windows: Mutex<Vec<String>>,
     network: Mutex<NetworkRuntime>,
     file_server: Arc<file_server::FileServer>,
-    shortcut_actions: Arc<Mutex<HashMap<u32, String>>>,
-    shortcut_bindings: Arc<Mutex<Vec<GlobalShortcutBinding>>>,
+    shortcuts: Mutex<HashMap<u32, (Shortcut, String)>>,
     notification_ready: AtomicBool,
     pending_notifications: Mutex<Vec<Value>>,
     tray_blinking: Arc<AtomicBool>,
@@ -116,7 +115,7 @@ static QUICK_ADD_WINDOW_READY: AtomicBool = AtomicBool::new(false);
 static STARTED_BY_AUTOSTART: AtomicBool = AtomicBool::new(false);
 static STARTED_BY_PLUGIN_SHORTCUT: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Deserialize, PartialEq, Eq)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GlobalShortcutBinding {
     action: String,
@@ -4619,6 +4618,7 @@ fn normalize_accelerator(raw: &str) -> String {
         .filter(|part| !part.is_empty())
         .map(|part| match part {
             "Ctrl" => "CommandOrControl",
+            "Control" => "Control",
             "," => "Comma",
             "." => "Period",
             "/" => "Slash",
@@ -4637,91 +4637,76 @@ fn normalize_accelerator(raw: &str) -> String {
 }
 
 #[tauri::command]
-fn set_global_shortcuts(
+async fn set_global_shortcuts(
     app: AppHandle,
-    state: State<AppState>,
     bindings: Vec<GlobalShortcutBinding>,
 ) -> Result<(), String> {
-    let previous_bindings = state
-        .shortcut_bindings
-        .lock()
-        .map_err(|_| "系统快捷键状态暂时不可用".to_string())?
-        .clone();
-    let bindings: Vec<_> = bindings
-        .into_iter()
-        .map(|mut binding| {
-            binding.accelerator = normalize_accelerator(&binding.accelerator);
-            binding
-        })
-        .collect();
-    if bindings == previous_bindings {
-        return Ok(());
-    }
-    let requested_bindings = bindings.clone();
-    let mut parsed = Vec::with_capacity(bindings.len());
-    let mut shortcut_ids = HashMap::new();
+    let mut requested = HashMap::new();
     for binding in bindings {
-        if binding.action.trim().is_empty() || binding.accelerator.trim().is_empty() {
+        let accelerator = normalize_accelerator(&binding.accelerator);
+        if binding.action.trim().is_empty() || accelerator.is_empty() {
             return Err("快捷键名称和按键组合不能为空".into());
         }
-        let shortcut = binding
-            .accelerator
+        let shortcut = accelerator
             .parse::<Shortcut>()
             .map_err(|error| format!("快捷键 {} 无效: {error}", binding.accelerator))?;
-        if shortcut_ids
-            .insert(shortcut.id(), binding.accelerator.clone())
-            .is_some()
-        {
+        if requested.insert(shortcut.id(), (shortcut, binding.action)).is_some() {
             return Err(format!("快捷键 {} 与其他操作重复", binding.accelerator));
         }
-        parsed.push((binding, shortcut));
     }
 
-    app.global_shortcut()
-        .unregister_all()
-        .map_err(|error| format!("无法更新系统快捷键: {error}"))?;
-    state
-        .shortcut_actions
-        .lock()
-        .map_err(|_| "系统快捷键状态暂时不可用".to_string())?
-        .clear();
+    let main_app = app.clone();
+    let (reply, response) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = reply.send(replace_global_shortcuts(&main_app, requested));
+    })
+    .map_err(|error| error.to_string())?;
+    response.await.map_err(|error| error.to_string())?
+}
 
-    let mut actions = HashMap::new();
-    for (binding, shortcut) in parsed {
-        if let Err(error) = app.global_shortcut().register(shortcut) {
-            let _ = app.global_shortcut().unregister_all();
-            let mut restored_actions = HashMap::new();
-            let mut restored_bindings = Vec::new();
-            for previous in &previous_bindings {
-                if let Ok(previous_shortcut) = previous.accelerator.parse::<Shortcut>() {
-                    if app.global_shortcut().register(previous_shortcut).is_ok() {
-                        restored_actions.insert(previous_shortcut.id(), previous.action.clone());
-                        restored_bindings.push(previous.clone());
-                    }
-                }
+fn replace_global_shortcuts(
+    app: &AppHandle,
+    requested: HashMap<u32, (Shortcut, String)>,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let previous = state.shortcuts.lock().map_err(|error| error.to_string())?.clone();
+    let manager = app.global_shortcut();
+    let mut active = previous.clone();
+    let update = (|| {
+        // Keep the current hotkey registered while checking whether its replacement is available.
+        for (&id, (shortcut, action)) in &requested {
+            if !previous.contains_key(&id) {
+                manager.register(*shortcut).map_err(|error| {
+                    format!("无法注册系统快捷键 {shortcut}，可能已被其他程序占用: {error}")
+                })?;
+                active.insert(id, (*shortcut, action.clone()));
             }
-            if let Ok(mut current_actions) = state.shortcut_actions.lock() {
-                *current_actions = restored_actions;
-            }
-            if let Ok(mut current_bindings) = state.shortcut_bindings.lock() {
-                *current_bindings = restored_bindings;
-            }
-            return Err(format!(
-                "无法注册系统快捷键 {}，可能已被其他程序占用: {error}",
-                binding.accelerator
-            ));
         }
-        actions.insert(shortcut.id(), binding.action);
+        for (&id, (shortcut, _)) in &previous {
+            if !requested.contains_key(&id) {
+                manager.unregister(*shortcut).map_err(|error| {
+                    format!("无法撤销系统快捷键 {shortcut}: {error}")
+                })?;
+                active.remove(&id);
+            }
+        }
+        Ok::<(), String>(())
+    })();
+
+    if update.is_err() {
+        active.retain(|id, (shortcut, _)| {
+            previous.contains_key(id) || manager.unregister(*shortcut).is_err()
+        });
+        for (id, (shortcut, action)) in previous {
+            if !active.contains_key(&id) && manager.register(shortcut).is_ok() {
+                active.insert(id, (shortcut, action));
+            }
+        }
+    } else {
+        active = requested;
     }
-    *state
-        .shortcut_actions
-        .lock()
-        .map_err(|_| "系统快捷键状态暂时不可用".to_string())? = actions;
-    *state
-        .shortcut_bindings
-        .lock()
-        .map_err(|_| "系统快捷键状态暂时不可用".to_string())? = requested_bindings;
-    Ok(())
+    *state.shortcuts.lock().map_err(|error| error.to_string())? = active;
+    update
 }
 
 #[tauri::command]
@@ -4897,10 +4882,10 @@ pub fn run() {
                     }
                     let action = app.try_state::<AppState>().and_then(|state| {
                         state
-                            .shortcut_actions
+                            .shortcuts
                             .lock()
                             .ok()
-                            .and_then(|actions| actions.get(&shortcut.id()).cloned())
+                            .and_then(|shortcuts| shortcuts.get(&shortcut.id()).map(|(_, action)| action.clone()))
                     });
                     if let Some(action) = action {
                         if app_interface_locked(app) { show_main_window(app); return; }
@@ -4974,26 +4959,13 @@ pub fn run() {
                     eprintln!("Web 服务启动失败: {error}");
                 }
             });
-            let shortcut_actions = Arc::new(Mutex::new(HashMap::new()));
-            let shortcut_bindings = Arc::new(Mutex::new(Vec::new()));
-            for (action, accelerator) in [("quickAdd", "Ctrl+Shift+Space")] {
-                let accelerator = normalize_accelerator(accelerator);
-                let Ok(shortcut) = accelerator.parse::<Shortcut>() else {
-                    continue;
-                };
-                if app.global_shortcut().register(shortcut).is_ok() {
-                    shortcut_actions
-                        .lock()
-                        .map_err(|_| "系统快捷键初始化失败".to_string())?
-                        .insert(shortcut.id(), action.to_string());
-                    shortcut_bindings
-                        .lock()
-                        .map_err(|_| "系统快捷键初始化失败".to_string())?
-                        .push(GlobalShortcutBinding {
-                            action: action.to_string(),
-                            accelerator,
-                        });
+            let mut shortcuts = HashMap::new();
+            let default_shortcut = "CommandOrControl+Shift+Space".parse::<Shortcut>()?;
+            match app.global_shortcut().register(default_shortcut) {
+                Ok(()) => {
+                    shortcuts.insert(default_shortcut.id(), (default_shortcut, "quickAdd".into()));
                 }
+                Err(error) => eprintln!("Failed to register Quick Add shortcut: {error}"),
             }
             let file_server = tauri::async_runtime::block_on(async {
                 file_server::FileServer::start(storage_root, data_dir.join("plugins"), 45995, db.clone()).await
@@ -5019,8 +4991,7 @@ pub fn run() {
                 lock_hidden_windows: Mutex::new(Vec::new()),
                 network: Mutex::new(network),
                 file_server,
-                shortcut_actions,
-                shortcut_bindings,
+                shortcuts: Mutex::new(shortcuts),
                 notification_ready: AtomicBool::new(false),
                 pending_notifications: Mutex::new(Vec::new()),
                 tray_blinking: Arc::new(AtomicBool::new(false)),

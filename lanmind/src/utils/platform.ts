@@ -68,13 +68,14 @@ export function isLinux(): boolean {
 
 /**
  * Formats keyboard shortcut strings for the user's OS.
- * Converts 'Ctrl' or 'CommandOrControl' to '⌘' on macOS.
+ * Renders the platform's Command/Control shorthand and explicit modifiers.
  */
 export function formatShortcutKey(shortcut: string, isMac: boolean = isMacOS()): string {
   if (!shortcut) return '';
   if (isMac) {
     return shortcut
-      .replace(/\b(CommandOrControl|Ctrl|Control)\b/gi, '⌘')
+      .replace(/\b(CommandOrControl|Ctrl|Command)\b/gi, '⌘')
+      .replace(/\bControl\b/gi, '⌃')
       .replace(/\bAlt\b/gi, '⌥')
       .replace(/\bShift\b/gi, '⇧');
   }

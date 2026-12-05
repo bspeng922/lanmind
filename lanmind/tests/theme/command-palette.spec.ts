@@ -167,8 +167,8 @@ test('command palette input has no blue focus ring, quick add shortcut works, an
   await expect(nav.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: 'Forward', exact: true })).toBeEnabled();
 
-  // Ctrl+Shift+Space opens Quick Add in-app
-  await page.keyboard.press('Control+Shift+Space');
+  // The platform's default shortcut opens Quick Add in-app.
+  await page.keyboard.press('ControlOrMeta+Shift+Space');
   await expect(page.getByRole('textbox').first()).toBeVisible();
 });
 
@@ -219,7 +219,7 @@ test('quick add scrolls the hourly preview and submits the edited batch together
   await page.setViewportSize({ width: 850, height: 620 });
   await page.goto('/tests/theme/index.html?view=command-palette&locale=en-US');
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
-  await page.keyboard.press('Control+Shift+Space');
+  await page.keyboard.press('ControlOrMeta+Shift+Space');
   const dialog = page.getByRole('dialog', { name: 'Quick add task' });
   const input = dialog.getByRole('textbox', { name: 'Quick add task' });
   await expect(dialog.getByRole('button', { name: 'Create task', exact: true })).toBeDisabled();
@@ -349,7 +349,7 @@ test('a saved app shortcut leaves text editing shortcuts available in forms', as
   const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
   await prompt.fill('Original text');
   await expect(prompt).toHaveCSS('user-select', 'text');
-  await prompt.press('Control+a');
+  await prompt.press('ControlOrMeta+a');
   await page.keyboard.type('Updated text');
   await expect(prompt).toHaveValue('Updated text');
   await expect(ai).toHaveAttribute('aria-current', 'page');
@@ -357,4 +357,77 @@ test('a saved app shortcut leaves text editing shortcuts available in forms', as
   await ai.focus();
   await page.keyboard.press('Control+a');
   await expect(navigation.getByRole('button', { name: 'All tasks', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+test('macOS saves Control and Command shortcuts separately and retains the last successful binding', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+    const currentUser = { id: 'local-user@desktop', username: 'tester', nickname: 'Tester', deviceId: 'test', role: 'admin' };
+    const scope = { workspaceId: 'fixture', userId: currentUser.id, revision: 1 };
+    const registrations: string[] = [];
+    Object.assign(window, {
+      isTauri: true,
+      shortcutRegistrations: registrations,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(command: string, args: { action?: string; bindings?: { accelerator: string }[] } = {}) {
+          switch (command) {
+            case 'get_app_lock_status': return { enabled: false, locked: false, idleMinutes: 5, passwordConfigured: false, revision: 0 };
+            case 'get_bootstrap': return { currentUser, workspaceId: scope.workspaceId, workspaceName: 'Fixture', deviceId: currentUser.deviceId };
+            case 'get_workspace_context': return scope;
+            case 'get_locale_settings': return { preference: 'en-US', locale: 'en-US' };
+            case 'get_chat_unread_summaries':
+            case 'get_task_assignment_notifications': return [];
+            case 'plugin_api':
+              if (args.action === 'pendingPermissions') return [];
+              if (args.action === 'list') return { installed: [], sharing: false, jobs: [] };
+              return null;
+            case 'set_global_shortcuts': {
+              const accelerator = args.bindings?.[0]?.accelerator ?? '';
+              registrations.push(accelerator);
+              if (accelerator === 'Command + Alt + Y') throw new Error('Shortcut is already in use');
+              return null;
+            }
+            default: return null;
+          }
+        },
+      },
+    });
+  });
+
+  const openShortcuts = async () => {
+    await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await page.getByRole('dialog', { name: 'Command palette' }).getByRole('button', { name: /^Open Settings/ }).click();
+    await page.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).click();
+  };
+  const lastRegistration = () => page.evaluate(() => (window as Window & {
+    shortcutRegistrations?: string[];
+  }).shortcutRegistrations?.at(-1));
+  const control = page.getByRole('button', { name: '⌃ + ⌥ + Y', exact: true });
+
+  await page.goto('/tests/theme/index.html?view=command-palette&locale=en-US');
+  await openShortcuts();
+  await expect.poll(lastRegistration).toBe('Command + Shift + Space');
+  await page.getByRole('button', { name: '⌘ + ⇧ + Space', exact: true }).dispatchEvent('click');
+  const recording = page.getByRole('button', { name: 'Press a shortcut...' });
+  await expect(recording).toBeFocused();
+  await recording.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 229 });
+  await expect(recording).toBeFocused();
+  await page.keyboard.press('Control+Alt+y');
+  await expect(control).toBeVisible();
+  await expect.poll(lastRegistration).toBe('Control + Alt + Y');
+
+  await control.click();
+  await page.keyboard.press('Meta+Alt+y');
+  await expect(page.getByText('Shortcut is already in use')).toBeVisible();
+  await expect.poll(lastRegistration).toBe('Command + Alt + Y');
+  await expect(control).toBeVisible();
+
+  await page.reload();
+  await openShortcuts();
+  await expect(control).toBeVisible();
+  await expect.poll(lastRegistration).toBe('Control + Alt + Y');
 });

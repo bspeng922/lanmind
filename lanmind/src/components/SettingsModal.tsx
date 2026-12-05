@@ -62,7 +62,7 @@ import { SettingsAttachmentResources } from './SettingsAttachmentResources';
 import { SettingsCleanupPanel } from './SettingsCleanupPanel';
 import { SettingsExportPanel } from './SettingsExportPanel';
 import { SettingsImportPanel } from './SettingsImportPanel';
-import { DEFAULT_SHORTCUTS, type ShortcutItem } from './ShortcutModal';
+import { DEFAULT_SHORTCUTS, recordShortcut, type ShortcutItem } from '../app/shortcuts';
 import { FeatureManagementPanel } from './settings/FeatureManagementPanel';
 import {
   SettingsAboutTab,
@@ -154,8 +154,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [testNotificationResult]);
 
-  const [localShortcuts, setLocalShortcuts] = useState<ShortcutItem[]>(shortcuts);
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [savingShortcuts, setSavingShortcuts] = useState(false);
   const [shortcutSavedSuccess, setShortcutSavedSuccess] = useState(false);
   const [shortcutSaveError, setShortcutSaveError] = useState('');
 
@@ -181,7 +181,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
       setActiveTab(defaultTab === 'llm' ? 'models' : defaultTab);
-      setLocalShortcuts(shortcuts);
       setRecordingId(null);
       setShortcutSaveError('');
       svc.refreshOnOpen();
@@ -190,10 +189,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     prevIsOpenRef.current = isOpen;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, defaultTab]);
-
-  useEffect(() => {
-    if (!recordingId) setLocalShortcuts(shortcuts);
-  }, [shortcuts, recordingId]);
 
   useEffect(() => {
     if (!isOpen || embedded || recordingId) return;
@@ -293,6 +288,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const saveShortcutsList = async (list: ShortcutItem[]) => {
+    setSavingShortcuts(true);
+    setShortcutSavedSuccess(false);
     setShortcutSaveError('');
     try {
       await onSaveShortcuts(list);
@@ -300,46 +297,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setTimeout(() => setShortcutSavedSuccess(false), 1500);
     } catch (error) {
       setShortcutSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingShortcuts(false);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent, id: string) => {
+    const recorded = recordShortcut(e.nativeEvent);
+    if (!recorded) return;
     e.preventDefault();
     e.stopPropagation();
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
-
-    const ctrlKey = e.ctrlKey || e.metaKey;
-    const altKey = e.altKey;
-    const shiftKey = e.shiftKey;
-    const code = e.code;
-
-    const parts: string[] = [];
-    if (ctrlKey) parts.push('Ctrl');
-    if (altKey) parts.push('Alt');
-    if (shiftKey) parts.push('Shift');
-
-    let keyDisplay = e.key.toUpperCase();
-    if (code === 'Space') keyDisplay = 'Space';
-    else if (code.startsWith('Key')) keyDisplay = code.replace('Key', '');
-    else if (code.startsWith('Digit')) keyDisplay = code.replace('Digit', '');
-    else if (code.startsWith('Numpad')) keyDisplay = code.replace('Numpad', 'Num');
-    else if (keyDisplay === 'PROCESS' || keyDisplay === 'UNIDENTIFIED') {
-      if (code.startsWith('Key')) keyDisplay = code.replace('Key', '');
-      else if (code.startsWith('Digit')) keyDisplay = code.replace('Digit', '');
-      else keyDisplay = code;
-    }
-
-    parts.push(keyDisplay);
-    const updated = localShortcuts.map((item) =>
-      item.id === id ? { ...item, ctrlKey, altKey, shiftKey, code, keyLabel: parts.join(' + ') } : item,
-    );
-    setLocalShortcuts(updated);
     setRecordingId(null);
-    void saveShortcutsList(updated);
+    void saveShortcutsList(shortcuts.map((item) => item.id === id ? { ...item, ...recorded } : item));
   };
 
   const handleResetDefaults = () => {
-    setLocalShortcuts(DEFAULT_SHORTCUTS);
+    setRecordingId(null);
     void saveShortcutsList(DEFAULT_SHORTCUTS);
   };
 
@@ -463,6 +436,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={handleResetDefaults}
+            disabled={savingShortcuts}
             className="flex items-center gap-1.5 rounded-lg border border-subtle bg-surface px-3 py-1.5 text-sub transition-colors hover:bg-hover hover:text-main"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -540,8 +514,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       )}
       {activeTab === 'shortcuts' && (
         <SettingsShortcutsTab
-          localShortcuts={localShortcuts}
+          shortcuts={shortcuts}
           recordingId={recordingId}
+          saving={savingShortcuts}
           shortcutSavedSuccess={shortcutSavedSuccess}
           shortcutSaveError={shortcutSaveError}
           onStartRecord={setRecordingId}

@@ -11,7 +11,8 @@ test('formats Windows shortcuts correctly', () => {
 test('formats macOS shortcuts with native symbol glyphs', () => {
   assert.equal(formatShortcutKey('Ctrl+Shift+F', true), '⌘+⇧+F');
   assert.equal(formatShortcutKey('CommandOrControl+Alt+K', true), '⌘+⌥+K');
-  assert.equal(formatShortcutKey('Control+Space', true), '⌘+Space');
+  assert.equal(formatShortcutKey('Control+Space', true), '⌃+Space');
+  assert.equal(formatShortcutKey('Command+Shift+Space', true), '⌘+⇧+Space');
 });
 
 test('handles empty input gracefully', () => {

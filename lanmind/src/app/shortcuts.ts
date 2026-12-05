@@ -4,32 +4,38 @@
  * CALLING SPEC:
  *   loadSavedShortcuts() -> ShortcutItem[]
  *   globalShortcutBindings(items) -> Array<{ action: string; accelerator: string }>
- *   validateShortcutConflicts(items) -> void (throws on duplicate signature)
+ *   validateShortcutConflicts(items) -> void (throws when shortcuts overlap)
  *   matchesShortcutEvent(event, item) -> boolean
  */
 import { tr } from '../i18n';
+import { isComposingKeyboardEvent } from '../utils/keyboard';
+import { isMacOS } from '../utils/platform';
 
 export interface ShortcutItem {
   id: string;
   name: string;
   description: string;
   ctrlKey: boolean;
+  metaKey?: boolean;
   altKey: boolean;
   shiftKey: boolean;
   code: string;
   keyLabel: string;
 }
 
+const macPlatform = isMacOS();
+
 export const DEFAULT_SHORTCUTS: ShortcutItem[] = [
   {
     id: 'quickAdd',
     get name() { return tr('settings:shortcutModal.quickAddTask'); },
     get description() { return tr('settings:shortcutModal.openQuickCaptureEvenWhenTheApp'); },
-    ctrlKey: true,
+    ctrlKey: !macPlatform,
+    metaKey: macPlatform || undefined,
     altKey: false,
     shiftKey: true,
     code: 'Space',
-    keyLabel: 'Ctrl + Shift + Space',
+    keyLabel: macPlatform ? 'Command + Shift + Space' : 'Ctrl + Shift + Space',
   },
   {
     id: 'toggleRightPanel',
@@ -176,23 +182,47 @@ export const loadSavedShortcuts = (): ShortcutItem[] => {
       if (!stored) return fallback;
       const isLegacyQuickAdd =
         stored.id === 'quickAdd' &&
+        stored.metaKey === undefined &&
         stored.code === 'Space' &&
         stored.altKey &&
         !stored.ctrlKey &&
         !stored.shiftKey;
-      return isLegacyQuickAdd
-        ? fallback
-        : {
-          ...fallback,
-          ...stored,
-          name: fallback.name,
-          description: fallback.description,
-        };
+      if (isLegacyQuickAdd) return fallback;
+      const shortcut = { ...fallback, ...stored, name: fallback.name, description: fallback.description };
+      // Older macOS settings stored Command as the platform-neutral "Ctrl" modifier.
+      if (macPlatform && stored.id === 'quickAdd' && stored.metaKey === undefined) {
+        shortcut.ctrlKey = false;
+        shortcut.metaKey = stored.ctrlKey;
+        shortcut.keyLabel = shortcut.keyLabel.replace(/\bCtrl\b/g, 'Command');
+      }
+      return shortcut;
     });
   } catch {
     return DEFAULT_SHORTCUTS;
   }
 };
+
+export function recordShortcut(event: KeyboardEvent) {
+  if (isComposingKeyboardEvent(event) || !event.code ||
+      ['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) {
+    return null;
+  }
+
+  const mac = isMacOS();
+  const ctrlKey = event.ctrlKey || (!mac && event.metaKey);
+  const metaKey = mac ? event.metaKey : undefined;
+  const { altKey, shiftKey, code } = event;
+  const parts: string[] = [];
+  if (ctrlKey) parts.push(mac ? 'Control' : 'Ctrl');
+  if (metaKey) parts.push('Command');
+  if (altKey) parts.push('Alt');
+  if (shiftKey) parts.push('Shift');
+  const key = /^(Key[A-Z]|Digit[0-9])$/.test(code)
+    ? code.replace(/^(Key|Digit)/, '')
+    : code;
+  parts.push(key);
+  return { ctrlKey, metaKey, altKey, shiftKey, code, keyLabel: parts.join(' + ') };
+}
 
 export const globalShortcutBindings = (items: ShortcutItem[]) =>
   items
@@ -202,24 +232,32 @@ export const globalShortcutBindings = (items: ShortcutItem[]) =>
       accelerator: item.keyLabel,
     }));
 
-const shortcutSignature = (item: ShortcutItem): string =>
-  `${item.ctrlKey ? '1' : '0'}:${item.altKey ? '1' : '0'}:${item.shiftKey ? '1' : '0'}:${item.code}`;
+function matchesShortcutModifiers(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey'>, item: ShortcutItem): boolean {
+  if (item.metaKey !== undefined) {
+    return event.ctrlKey === item.ctrlKey && event.metaKey === item.metaKey;
+  }
+  return (event.ctrlKey || event.metaKey) === item.ctrlKey;
+}
 
 export const validateShortcutConflicts = (items: ShortcutItem[]): void => {
-  const seen = new Map<string, string>();
-  for (const item of items) {
-    const sig = shortcutSignature(item);
-    const existing = seen.get(sig);
-    if (existing) {
+  const modifierPairs = [
+    { ctrlKey: false, metaKey: false }, { ctrlKey: true, metaKey: false },
+    { ctrlKey: false, metaKey: true }, { ctrlKey: true, metaKey: true },
+  ];
+  for (const [index, item] of items.entries()) {
+    if (items.slice(0, index).some((previous) =>
+      previous.code === item.code && previous.altKey === item.altKey &&
+      previous.shiftKey === item.shiftKey && modifierPairs.some((event) =>
+        matchesShortcutModifiers(event, previous) && matchesShortcutModifiers(event, item),
+      ),
+    )) {
       throw new Error(`快捷键 ${item.keyLabel} 与其他操作重复`);
     }
-    seen.set(sig, item.id);
   }
 };
 
 export const matchesShortcutEvent = (event: KeyboardEvent, item: ShortcutItem): boolean => {
-  const ctrlOrMeta = event.ctrlKey || event.metaKey;
-  if (ctrlOrMeta !== item.ctrlKey) return false;
+  if (!matchesShortcutModifiers(event, item)) return false;
   if (event.altKey !== item.altKey) return false;
   if (event.shiftKey !== item.shiftKey) return false;
   if (item.code) {

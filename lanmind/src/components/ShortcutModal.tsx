@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Keyboard, RotateCcw, Check, Command, Sparkles, AlertCircle, Loader2 } from 'lucide-react';
 import { formatShortcutKey, isMacOS } from '../utils/platform';
 
-import { DEFAULT_SHORTCUTS, type ShortcutItem } from '../app/shortcuts';
+import { DEFAULT_SHORTCUTS, recordShortcut, type ShortcutItem } from '../app/shortcuts';
 export { DEFAULT_SHORTCUTS, type ShortcutItem };
 
 interface ShortcutModalProps {
@@ -36,55 +36,12 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Key combo recorder listener
   const handleKeyDown = (e: React.KeyboardEvent, id: string) => {
+    const recorded = recordShortcut(e.nativeEvent);
+    if (!recorded) return;
     e.preventDefault();
     e.stopPropagation();
-
-    // Ignore single modifier key presses like Ctrl or Alt alone
-    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
-      return;
-    }
-
-    const ctrlKey = e.ctrlKey || e.metaKey;
-    const altKey = e.altKey;
-    const shiftKey = e.shiftKey;
-    const code = e.code;
-
-    // Format label
-    const parts: string[] = [];
-    if (ctrlKey) parts.push('Ctrl');
-    if (altKey) parts.push('Alt');
-    if (shiftKey) parts.push('Shift');
-
-    let keyDisplay = e.key.toUpperCase();
-    if (code === 'Space') keyDisplay = 'Space';
-    else if (code.startsWith('Key')) keyDisplay = code.replace('Key', '');
-    else if (code.startsWith('Digit')) keyDisplay = code.replace('Digit', '');
-    else if (code.startsWith('Numpad')) keyDisplay = code.replace('Numpad', 'Num');
-    else if (keyDisplay === 'PROCESS' || keyDisplay === 'UNIDENTIFIED') {
-      if (code.startsWith('Key')) keyDisplay = code.replace('Key', '');
-      else if (code.startsWith('Digit')) keyDisplay = code.replace('Digit', '');
-      else keyDisplay = code;
-    }
-
-    parts.push(keyDisplay);
-    const keyLabel = parts.join(' + ');
-
-    setLocalList((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              ctrlKey,
-              altKey,
-              shiftKey,
-              code,
-              keyLabel,
-            }
-          : item
-      )
-    );
+    setLocalList((prev) => prev.map((item) => item.id === id ? { ...item, ...recorded } : item));
     setRecordingId(null);
   };
 
@@ -160,9 +117,12 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
                 <button
                   type="button"
                   data-shortcut-recording={isRecording ? 'true' : undefined}
-                  onClick={() => setRecordingId(item.id)}
+                  disabled={saving}
+                  onClick={(e) => {
+                    e.currentTarget.focus();
+                    setRecordingId(item.id);
+                  }}
                   onKeyDown={isRecording ? (e) => handleKeyDown(e, item.id) : undefined}
-                  autoFocus={isRecording}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all min-w-[100px] text-center ${
                     isRecording
                       ? 'bg-warning-solid text-on-warning border-warning motion-safe:animate-pulse shadow-panel'
