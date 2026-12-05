@@ -64,9 +64,26 @@ class ReleaseChecks(unittest.TestCase):
                 release.check_credentials(optional=True)
 
     def test_optional_verify_release_allows_missing_team_id(self):
-        with redirect_stdout(io.StringIO()) as output:
-            release.verify_release(Path("dummy"), CONFIG, "", optional=True)
-        self.assertIn("skipping", output.getvalue())
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            bundle = Path(directory)
+            self.app(bundle)
+            (bundle / "dmg").mkdir()
+            (bundle / "dmg" / "LanMind.dmg").write_bytes(b"test image")
+
+            def command(*args):
+                if args[:2] == ("hdiutil", "attach"):
+                    mount = args[-2]
+                    (mount / "Applications").symlink_to("/Applications")
+                    (mount / "LanMind.app").symlink_to(bundle / "macos" / "LanMind.app")
+                elif args[:2] == ("hdiutil", "detach"):
+                    (args[-1] / "Applications").unlink()
+                    (args[-1] / "LanMind.app").unlink()
+                return self.command(*args)
+
+            with patch.object(release, "run_command", side_effect=command) as commands:
+                release.verify_release(bundle, CONFIG, "", optional=True)
+            self.assertEqual([call.args[0] for call in commands.call_args_list],
+                             ["codesign", "hdiutil", "hdiutil", "codesign", "hdiutil"])
 
     def test_adhoc_certificate_wrong_team_and_invalid_export_are_rejected(self):
         for name, value in [("APPLE_SIGNING_IDENTITY", "-"), ("APPLE_TEAM_ID", "OTHER12345"), ("APPLE_CERTIFICATE", "not base64!")]:
@@ -110,9 +127,17 @@ class ReleaseChecks(unittest.TestCase):
             (bundle / "dmg" / "LanMind.dmg").write_bytes(b"test image")
             mount = bundle / "mount"
             mount.mkdir()
+            link = mount / "Applications"
+            link.symlink_to("/Applications")
+
+            def command(*args):
+                if args[:2] == ("hdiutil", "detach"):
+                    link.unlink()
+                return self.command(*args)
+
             with patch.object(release.tempfile, "mkdtemp", return_value=str(mount)):
                 with patch.object(release, "verify_app", side_effect=[None, release.VerificationError("damaged packaged app")]):
-                    with patch.object(release, "run_command", side_effect=self.command) as commands:
+                    with patch.object(release, "run_command", side_effect=command) as commands:
                         with self.assertRaisesRegex(release.VerificationError, "damaged packaged app"):
                             release.verify_release(bundle, CONFIG, TEAM)
                         self.assertTrue(any(call.args[:2] == ("hdiutil", "detach") for call in commands.call_args_list))

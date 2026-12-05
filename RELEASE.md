@@ -55,9 +55,9 @@ cargo test --locked --lib
 
 ## GitHub Actions 发布
 
-[release.yml](.github/workflows/release.yml) 接收 `v*` Tag，检查可选 Apple 凭据并创建 Release 草稿，再构建 Windows 和 Ubuntu 24.04 两个矩阵任务。所有任务成功后一起公开产物；任一任务失败则保留草稿。macOS 矩阵当前停用，需从源码构建。当前工作流只运行打包校验脚本的测试，不执行完整应用单元测试、Playwright 和原生手工验收，以上检查需要事先完成。
+[release.yml](.github/workflows/release.yml) 接收 `v*` Tag，检查可选 Apple 凭据并创建 Release 草稿，再构建 Windows、Ubuntu 24.04、macOS Apple 芯片和 macOS Intel 安装包。所有构建和打包校验通过后才会公开 Release 草稿。完整应用单元测试、Playwright 和原生手工验收需在发布前完成。
 
-恢复 macOS 矩阵前可按规范配置六项 GitHub Actions Secrets（`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`）。现有校验脚本在完全未配置时允许跳过，部分配置时会拒绝继续；恢复打包后，应明确决定签名、公证和校验要求。
+macOS 构建会检查 DMG 完整性、安装链接及镜像内的应用签名。配置全部六项 GitHub Actions Secrets（`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`）后，还会验证 Developer ID 签名及应用的 Apple 公证。完全未配置时使用临时签名，产物未经 Apple 公证。只配置部分凭据会导致凭据检查失败。
 
 完成版本更新、审查和提交后，为已经确认的发布提交创建新 Tag：
 
@@ -67,7 +67,7 @@ git tag v<version> <release-commit>
 git push origin v<version>
 ```
 
-推送 Tag 会触发发布流程。确认两个矩阵任务及 `publish-release` 完成，逐项核对 Release 说明、安装包版本、文件数量和下载文件的 SHA-256。`workflow_dispatch` 也必须选择与工程版本一致的版本 Tag，不接受分支引用。失败后可在同一 Tag 重试其草稿，已公开的 Release 不允许重新上传覆盖，修复应使用新版本。
+推送 Tag 会触发发布流程。确认各平台构建及 `publish-release` 完成，逐项核对 Release 说明、安装包版本、文件数量和下载文件的 SHA-256。`workflow_dispatch` 必须选择与工程版本一致的版本 Tag。失败后可在同一 Tag 重试草稿。已公开的 Release 需要通过新版本交付修复。
 
 ## 本地打包与产物
 

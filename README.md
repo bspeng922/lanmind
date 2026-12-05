@@ -210,7 +210,7 @@
 | **Linux (x86_64)** | `LanMind_0.2.4_amd64.deb` | 适用于 Ubuntu / Debian 发行版 |
 | **Linux (x86_64)** | `LanMind_0.2.4_amd64.AppImage` | 免安装便携运行 |
 | **Linux (x86_64)** | `LanMind-0.2.4-1.x86_64.rpm` | 适用于 Fedora / RHEL 系发行版 |
-| **macOS** | 从源码构建（`.dmg` / `.app`） | CI 当前默认不提供 macOS 预编译产物，需本机源码构建 |
+| **macOS（Apple 芯片 / Intel）** | 从源码构建（`.dmg` / `.app`） | v0.2.4 需本机源码构建。发布工作流支持构建两种架构的 DMG，见[发布指南](RELEASE.md) |
 
 > 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail release builds that lack Developer ID signing or a notarized app."""
+"""Verify macOS release images, bundled apps, and configured Developer ID signing."""
 
 import argparse
 import base64
@@ -89,18 +89,17 @@ def verify_app(app, config, team):
         raise VerificationError(f"Unexpected bundle identifier in {app}")
     if info.get("CFBundleShortVersionString") != config["version"]:
         raise VerificationError(f"Unexpected application version in {app}")
+    if not team:
+        run_command("codesign", "--verify", "--deep", "--strict", app)
+        return
     verify_signature(app, team, hardened=True)
     run_command("xcrun", "stapler", "validate", app)
     run_command("spctl", "--assess", "--type", "execute", "--verbose=4", app)
 
 
 def verify_release(bundle, config, team, *, optional: bool = False):
-    if not team or not team.strip():
-        if optional:
-            print("APPLE_TEAM_ID is not configured; skipping macOS Developer ID signature and notarization verification.")
-            return
-        raise VerificationError("Set APPLE_TEAM_ID to the expected 10-character Apple Developer Team ID")
-    if not re.fullmatch(r"[A-Z0-9]{10}", team):
+    team = (team or "").strip()
+    if not (optional and not team) and not re.fullmatch(r"[A-Z0-9]{10}", team):
         raise VerificationError("Set APPLE_TEAM_ID to the expected 10-character Apple Developer Team ID")
     app_name = config["productName"] + ".app"
     verify_app(bundle / "macos" / app_name, config, team)
@@ -108,13 +107,16 @@ def verify_release(bundle, config, team, *, optional: bool = False):
     if len(images) != 1:
         raise VerificationError(f"Expected one DMG in {bundle / 'dmg'}, found {len(images)}; use a clean build directory")
     image = images[0]
-    verify_signature(image, team, hardened=False)
+    if team:
+        verify_signature(image, team, hardened=False)
     run_command("hdiutil", "verify", image)
     mount = Path(tempfile.mkdtemp(prefix="lanmind-release-"))
     mounted = False
     try:
         run_command("hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, image)
         mounted = True
+        if not (mount / "Applications").is_symlink() or (mount / "Applications").readlink() != Path("/Applications"):
+            raise VerificationError("DMG is missing the /Applications installation link")
         # Validate the delivered copy as well as the original build output.
         verify_app(mount / app_name, config, team)
     finally:
@@ -122,7 +124,11 @@ def verify_release(bundle, config, team, *, optional: bool = False):
             run_command("hdiutil", "detach", mount)
         # Never recursively clean a volume if detaching it failed.
         mount.rmdir()
-    print("Verified Developer ID signatures, Hardened Runtime, app notarization tickets, Gatekeeper, and DMG contents.")
+    print("Verified DMG contents and app integrity.")
+    if team:
+        print("Verified Developer ID signatures, Hardened Runtime, app notarization tickets, and Gatekeeper.")
+    else:
+        print("APPLE_TEAM_ID is not configured; Developer ID signing and notarization were not checked.")
 
 
 def main():
