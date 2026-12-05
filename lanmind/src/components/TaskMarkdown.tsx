@@ -17,6 +17,7 @@ export const TaskMarkdown: React.FC<{ value: string; attachments?: TaskAttachmen
       return file?.dataUrl && file.type.startsWith('image/') ? image({ ...token, href: file.dataUrl }) : tr("tasks:taskMarkdown.spanImageAttachmentUnavailableSpan");
     };
     const fragment = DOMPurify.sanitize(marked.parse(value || '', { gfm: true, breaks: true, renderer }) as string, { RETURN_DOM_FRAGMENT: true, ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|lanmind):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i });
+    if (!fragment) return '';
     fragment.querySelectorAll('a[href]').forEach((anchor) => {
       if (taskIdFromLink(anchor.getAttribute('href') || '')) {
         anchor.classList.add('task-reference');

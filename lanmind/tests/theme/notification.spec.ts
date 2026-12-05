@@ -13,6 +13,7 @@ async function openNotificationWindow(page: Page, autoDismiss = true, sender = f
     localStorage.setItem('lanmind_notification_sound_enabled', 'false');
     const callbacks = new Map<number, (value: unknown) => void>();
     const listeners = new Map<number, { event: string; handler: number }>();
+    const workspace = { id: 'notification-workspace', name: '测试工作区', ownerId: 'user', ownerName: 'Test User' };
     let nextId = 0;
     const controls = {
       commands: [] as string[],
@@ -59,7 +60,8 @@ async function openNotificationWindow(page: Page, autoDismiss = true, sender = f
         }
         if (command === 'get_workspace_context') return { workspaceId: 'notification-workspace', userId: 'user', revision: 1 };
         if (command === 'get_bootstrap') return { currentUser: { id: 'user', username: 'test-user', nickname: 'Test User', deviceId: 'test-device', role: 'admin', isOnline: true }, workspaceId: 'notification-workspace' };
-        if (command === 'get_workspace') return { id: 'notification-workspace', name: '测试工作区' };
+        if (command === 'get_workspace') return workspace;
+        if (command === 'get_workspaces') return [workspace];
         if (command === 'get_chat_unread_summaries' || command === 'get_task_assignment_notifications') return [];
         if (command === 'get_local_directory') return { units: [], members: [] };
         if (command === 'show_notification_window') { controls.sent.push(args.notification); return; }
