@@ -330,7 +330,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
             {tr("reports:lLMReportStudio.chooseAPeriodAndProjectReviewThe")}
           </p>
         </div>
-        <div className="report-studio-tabs flex h-9 shrink-0 items-center rounded-lg bg-muted p-1 whitespace-nowrap">
+        <div className="report-studio-tabs flex shrink-0 items-center rounded-lg bg-muted p-1">
           <button
             type="button"
             onClick={() => {
@@ -338,10 +338,10 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
               setReportError('');
             }}
             data-active={activeTab === 'report'}
-            className="report-studio-tab flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap"
+            className="report-studio-tab flex items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
           >
             <FileText className="h-3.5 w-3.5 shrink-0" />
-            <span className="shrink-0 whitespace-nowrap">{tr("reports:lLMReportStudio.workReports")}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tr("reports:lLMReportStudio.workReports")}</span>
           </button>
           <button
             type="button"
@@ -350,10 +350,10 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
               setReportError('');
             }}
             data-active={activeTab === 'ppt'}
-            className="report-studio-tab flex h-7 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors whitespace-nowrap"
+            className="report-studio-tab flex items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
           >
             <Presentation className="h-3.5 w-3.5 shrink-0" />
-            <span className="shrink-0 whitespace-nowrap">{tr("reports:lLMReportStudio.presentation")}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tr("reports:lLMReportStudio.presentation")}</span>
           </button>
         </div>
       </header>
@@ -374,9 +374,9 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   onClick={() => changeReportType(item.id)}
                   data-active={reportType === item.id}
                   title={item.label}
-                  className="report-studio-period flex h-8 items-center justify-center rounded px-1 text-center text-xs font-medium transition-colors"
+                  className="report-studio-period flex min-w-0 items-center justify-center rounded px-1 text-center text-xs font-medium transition-colors"
                 >
-                  <span className="truncate">{item.label}</span>
+                  <span className="min-w-0">{item.label}</span>
                 </button>
               ))}
             </div>
@@ -396,9 +396,9 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     onClick={() => changePeriodPreset(item.id)}
                     data-active={periodPreset === item.id}
                     title={item.label}
-                    className="report-studio-period flex h-8 items-center justify-center rounded px-1.5 text-center text-xs font-medium transition-colors"
+                    className="report-studio-period flex min-w-0 items-center justify-center rounded px-1.5 text-center text-xs font-medium transition-colors"
                   >
-                    <span className="truncate">{item.label}</span>
+                    <span className="min-w-0">{item.label}</span>
                   </button>
                 ))}
               </div>

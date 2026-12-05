@@ -464,6 +464,7 @@ function TaskFormFixture() {
 function Controls() {
   const { setThemeId, themePreference } = useTheme();
   const [checked, setChecked] = useState(false);
+  const [calendarChecked, setCalendarChecked] = useState(false);
   const [date, setDate] = useState('2026-09-14');
   return <div className="mx-auto max-w-3xl space-y-6 p-8">
     <h1 className="text-main text-xl font-semibold">共用控件</h1>
@@ -472,7 +473,9 @@ function Controls() {
     <input aria-label="测试输入框" className="w-full rounded-lg border px-3 py-2" placeholder="请输入内容" />
     <ThemeSelect ariaLabel={themePreference === 'system' ? '跟随系统' : themePreference === 'dark' ? '深蓝星空' : '钛白明亮'} value={themePreference} onChange={(id) => setThemeId(id as typeof themePreference)} options={[{ value:'system', label:'跟随系统' }, { value:'light', label:'钛白明亮' }, { value:'dark', label:'深蓝星空' }]} />
     <ThemeCheckbox checked={checked} onChange={setChecked} label="显示已完成" />
-    <label className="flex items-center gap-2 text-main"><input type="checkbox" className="desktop-cal-task-checkbox" aria-label="日历任务完成状态" />日历任务完成状态</label>
+    <div className="desktop-cal-day-popover" data-theme="light">
+      <ThemeCheckbox checked={calendarChecked} onChange={setCalendarChecked} className="desktop-cal-checkbox" label="日历任务完成状态" />
+    </div>
     <ThemeDatePicker value={date} onChange={setDate} />
     <div className="flex gap-4"><span className="text-info">信息</span><span className="text-success">成功</span><span className="text-warning">警告</span><span className="text-danger">错误</span><span className="text-quiet">辅助文字</span></div>
     <div data-testid="nested-theme" data-theme="dark" className="rounded-lg bg-surface p-4 text-main"><p>独立深色容器</p><div className="chat-bubble-self rounded p-3">自身主题的消息气泡</div><div className="desktop-cal-cell p-3">独立桌面日历</div></div>

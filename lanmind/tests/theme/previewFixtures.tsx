@@ -360,12 +360,13 @@ export function PreviewVaultFixture() {
 }
 
 export function WikiPreviewFixture() {
-  const [ready, setReady] = useState(false);
+  const [seed, setSeed] = useState<ReturnType<typeof createPreviewSeedData> | null>(null);
   useEffect(() => {
     const seed = createPreviewSeedData();
-    const key = getWikiStorageKey('preview');
+    const scope = { workspaceId: PREVIEW_WORKSPACE_ID, userId: seed.currentUser.id, revision: 1 };
+    setWorkspaceContext(scope);
     localStorage.setItem(
-      key,
+      getWikiStorageKey(PREVIEW_WORKSPACE_ID, scope),
       JSON.stringify({
         version: 2,
         selectedId: 'doc-arch',
@@ -373,13 +374,13 @@ export function WikiPreviewFixture() {
         documents: seed.wikiDocuments,
       }),
     );
-    setReady(true);
+    setSeed(seed);
   }, []);
 
-  if (!ready) return null;
+  if (!seed) return null;
   return (
     <div className="flex h-screen w-screen flex-col bg-canvas text-main">
-      <WikiView workspaceId="preview" />
+      <WikiView workspaceId={PREVIEW_WORKSPACE_ID} currentUser={seed.currentUser} users={seed.users} />
     </div>
   );
 }

@@ -124,10 +124,14 @@ test('light controls preserve default, hover, focus, contrast and nested theme',
   await expect(nested.locator('.chat-bubble-self')).toHaveCSS('color','rgb(255, 255, 255)');
   await expect(nested.locator('.desktop-cal-cell')).toHaveCSS('border-right-color','rgba(255, 255, 255, 0.14)');
   const calendarCheckbox = page.getByRole('checkbox',{name:'日历任务完成状态'});
-  await calendarCheckbox.check();
-  await expect(calendarCheckbox).toHaveCSS('background-color','rgb(21, 128, 61)');
-  await calendarCheckbox.uncheck();
-  await expect(calendarCheckbox).toHaveCSS('background-color', /rgba\(248, 249, 251, 0\.9\)|color\(srgb 0\.972549 0\.976471 0\.984314 \/ 0\.9\)/);
+  const calendarBox = page.locator('.desktop-cal-checkbox .theme-checkbox-box');
+  await calendarCheckbox.press('Space');
+  await expect(calendarCheckbox).toBeChecked();
+  await expect(calendarBox).toHaveCSS('background-color','rgba(59, 130, 246, 0.62)');
+  await calendarCheckbox.press('Space');
+  await expect(calendarCheckbox).not.toBeChecked();
+  await page.getByRole('heading', { name: '共用控件' }).hover();
+  await expect(calendarBox).toHaveCSS('background-color','rgba(255, 255, 255, 0.55)');
   await page.screenshot({path:info.outputPath('controls.png')});
   expect(await contrastIssues(page)).toEqual([]);
 });

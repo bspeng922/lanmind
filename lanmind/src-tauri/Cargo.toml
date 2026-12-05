@@ -32,7 +32,7 @@ cap-fs-ext = "3"
 same-file = "1"
 boa_engine = "0.20"
 serde-saphyr = { version = "2.1", default-features = false, features = ["deserialize"] }
-calamine = "0.38"
+calamine = "0.39"
 pdf-extract = "0.12"
 quick-xml = "0.41"
 jsonschema = { version = "0.33", default-features = false }

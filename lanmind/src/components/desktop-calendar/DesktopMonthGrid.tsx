@@ -275,7 +275,7 @@ export function DesktopMonthGrid({
                     data-desktop-cal-date={cell.dateStr}
                     onDoubleClick={() => onOpenNewTask(cell.dateStr)}
                     className={`desktop-cal-cell group/cell relative flex min-h-0 min-w-0 flex-col p-1 border-r border-b transition-colors ${
-                      isLight ? 'border-black/5 hover:bg-black/5' : 'border-white/5 hover:bg-white/5'
+                      isLight ? 'hover:bg-black/5' : 'hover:bg-white/5'
                     } ${
                       !cell.isCurrentMonth
                         ? 'desktop-cal-cell-outside opacity-40'

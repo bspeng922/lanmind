@@ -39,7 +39,7 @@ for (const [theme, width] of [['light', 1440], ['dark', 390]] as const) {
     const canvas = page.locator('[data-wiki-edit-canvas]');
     await expect(canvas).toBeVisible();
     const before = await canvas.boundingBox();
-    const trigger = page.getByRole('button', { name: 'Discussion', exact: true });
+    const trigger = page.getByRole('button', { name: /^Open discussion \(\d+\)$/ });
     await expect(trigger).toHaveText('');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('dialog', { name: 'Discussion', exact: true })).toHaveCount(0);

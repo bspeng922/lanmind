@@ -22,10 +22,11 @@ test('filter dropdowns extend outside the panel without adding panel scrollbars'
   await panel.getByRole('button', { name: '项目标签', exact: true }).click();
   const dropdown = page.getByRole('listbox', { name: '项目标签', exact: true });
   await expect(dropdown).toBeVisible();
-  expect(await dropdown.evaluate((node) => node.parentElement === document.body)).toBe(true);
-  expect(await dropdown.evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe('none');
+  const overlay = page.locator('body > .filter-select-menu[data-portal]').filter({ has: dropdown });
+  await expect(overlay).toHaveCSS('position', 'fixed');
+  await expect(overlay).toHaveCSS('scrollbar-width', 'none');
   expect(await panel.evaluate((node) => ({ height: node.clientHeight, scrollHeight: node.scrollHeight }))).toEqual(before);
-  const rect = await dropdown.boundingBox();
+  const rect = await overlay.boundingBox();
   const panelRect = await panel.boundingBox();
   expect(rect!.y < panelRect!.y || rect!.y + rect!.height > panelRect!.y + panelRect!.height).toBe(true);
   await dropdown.getByRole('option', { name: '#验收', exact: true }).click();
@@ -89,12 +90,14 @@ test('subtasks stay under their parent across filters, pins and project views', 
 
 test('task and project more menus close on outside clicks and Escape', async ({ page }) => {
   await openProject(page);
-  await page.getByRole('button', { name: '更多操作', exact: true }).first().click();
+  const taskCard = page.locator('.theme-glow-card').filter({ has: page.getByRole('button', { name: '整理项目资料', exact: true }) });
+  const taskActions = taskCard.getByRole('button', { name: '更多操作', exact: true });
+  await taskActions.click();
   const taskMenu = page.getByRole('menu', { name: /整理项目资料更多操作/ });
   await expect(taskMenu).toBeVisible();
   await page.locator('.project-toolbar h2').click();
   await expect(taskMenu).not.toBeVisible();
-  await page.getByRole('button', { name: '更多操作', exact: true }).first().click();
+  await taskActions.click();
   await page.keyboard.press('Escape');
   await expect(taskMenu).not.toBeVisible();
   await page.getByRole('button', { name: '更多项目操作', exact: true }).click();

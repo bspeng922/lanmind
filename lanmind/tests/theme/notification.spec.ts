@@ -217,17 +217,24 @@ test('notification card and snooze menu follow global liquid glass toggles acros
   const innerCard = page.locator('.notification-inner-card');
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS('backdrop-filter', 'none');
+  const plainInnerColor = await innerCard.evaluate(el => getComputedStyle(el).backgroundColor);
 
   await page.evaluate(() => (window as any).__notificationFixture.emit('theme://glass-effect-changed', { enabled: true }));
   await expect(page.locator('html')).toHaveAttribute('data-glass-effect', '');
   await expect(card).toHaveCSS('backdrop-filter', /url\("#(lanmind-liquid-refract|glisse-backdrop-\d+)"\)/);
   await expect(card).toHaveCSS('backdrop-filter', /blur\(/);
-  await expect(innerCard).toHaveCSS('backdrop-filter', /blur\(/);
+  // Glisse uses the outer card's backdrop for nested glass.
+  await expect(innerCard).toHaveClass(/\blg-glass\b/);
+  await expect(innerCard).not.toHaveCSS('background-color', plainInnerColor);
 
   await page.getByRole('button', { name: '稍后提醒', exact: true }).click();
-  await expect(page.locator('.notification-snooze-menu')).toHaveCSS('backdrop-filter', /blur\(/);
+  const snoozeMenu = page.locator('.notification-snooze-menu');
+  await expect(snoozeMenu).toBeVisible();
+  await expect(snoozeMenu).toHaveClass(/\blg-glass\b/);
 
   await page.evaluate(() => (window as any).__notificationFixture.emit('theme://glass-effect-changed', { enabled: false }));
   await expect(page.locator('html')).not.toHaveAttribute('data-glass-effect');
   await expect(card).toHaveCSS('backdrop-filter', 'none');
+  await expect(innerCard).not.toHaveClass(/\blg-glass\b/);
+  await expect(snoozeMenu).not.toHaveClass(/\blg-glass\b/);
 });

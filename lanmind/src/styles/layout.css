@@ -173,6 +173,7 @@
   overscroll-behavior: contain;
 }
 .settings-navigation button { min-block-size: var(--control-size-lg); font-size: var(--font-size-body); }
+.settings-navigation button span { overflow-wrap: anywhere; }
 .settings-nav-label { padding: var(--space-2); font-size: var(--font-size-caption); letter-spacing: .04em; }
 .settings-content-scroll { padding: var(--space-5); overscroll-behavior: contain; scrollbar-gutter: stable; }
 .settings-content { inline-size: 100%; max-inline-size: var(--content-width); margin-inline: auto; }
@@ -282,11 +283,12 @@
 /* Keep dialogs outside the query container: older engines can establish a
  * containing block for fixed descendants when applying size containment. */
 .vault-content-region { container: vault-workspace / inline-size; }
-.vault-header > :first-child { flex-basis: 14rem; }
 .vault-folders { inline-size: 12rem; }
-.vault-record-list { flex: 0 0 20rem; }
+.vault-record-list { display: flex; flex: 0 0 20rem; }
+.vault-record-items { flex: 1; overflow-y: auto; }
+.vault-record-empty { display: flex; }
 .vault-record-back { display: none; }
-.vault-record-detail { overscroll-behavior: contain; }
+.vault-record-detail { flex: 1; overscroll-behavior: contain; }
 .vault-list-heading { flex-wrap: wrap; }
 .vault-list-heading > :first-child { flex: 1 1 7rem; }
 .vault-record-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-2); }
@@ -296,7 +298,7 @@
   .settings-navigation { display: flex; inline-size: 100%; gap: var(--space-2); overflow-x: auto; overflow-y: hidden; border-inline-end: 0; border-block-end: 1px solid var(--border-main); padding: var(--space-2); }
   .settings-nav-group, .settings-nav-items { display: contents; }
   .settings-nav-label { display: none; }
-  .settings-navigation button { inline-size: auto; white-space: nowrap; }
+  .settings-navigation button { inline-size: auto; flex-shrink: 0; white-space: nowrap; }
   .settings-navigation button span { white-space: nowrap; }
   .settings-content-scroll { padding: var(--space-4); }
   .settings-footer { padding-inline: var(--space-4); }

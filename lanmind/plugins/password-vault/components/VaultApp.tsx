@@ -344,13 +344,13 @@ function Unlocked({
   return (
     <div className="vault-workspace flex h-full w-full min-w-0 flex-col overflow-hidden bg-canvas text-main" data-vault>
       <header className="vault-header flex flex-wrap flex-shrink-0 items-center justify-between gap-3 border-b border-edge px-5 py-3.5 bg-canvas">
-        <div className="flex flex-1 items-center gap-3 min-w-0">
+        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent border border-accent/20 shrink-0">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-bold tracking-tight text-main truncate">{tr('vault:title')}</h1>
-            <p className="text-meta text-sub truncate mt-0.5">{tr('vault:subtitle')}</p>
+            <h1 className="text-sm font-bold tracking-tight text-main [overflow-wrap:anywhere]">{tr('vault:title')}</h1>
+            <p className="mt-0.5 text-meta text-sub [overflow-wrap:anywhere]">{tr('vault:subtitle')}</p>
           </div>
         </div>
 
@@ -493,7 +493,7 @@ function Unlocked({
 
           <section
             data-entry-open={Boolean(entry) || undefined}
-            className="vault-record-list sidebar-scroll sidebar-scroll-region flex flex-col min-w-0 border-r border-edge bg-canvas/30"
+            className="vault-record-list sidebar-scroll sidebar-scroll-region flex-col min-w-0 border-r border-edge bg-canvas/30"
           >
             <div className="vault-list-toolbar space-y-3 border-b border-edge p-3.5 bg-canvas/60">
               <div className="vault-list-heading flex items-center justify-between gap-2">
@@ -564,7 +564,7 @@ function Unlocked({
               </div>
             </div>
 
-            <div className="vault-record-items sidebar-scroll min-h-0 flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+            <div className="vault-record-items sidebar-scroll min-h-0 p-2 space-y-1 custom-scrollbar">
               {visible.length === 0 ? (
                 <p className="px-4 py-12 text-center text-xs text-quiet">{tr('vault:empty')}</p>
               ) : (
@@ -574,11 +574,13 @@ function Unlocked({
           </section>
 
           {entry ? (
-            <div className="vault-record-detail min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-canvas custom-scrollbar">
-              <Button className="vault-record-back mb-4" onClick={() => setEntry(null)}>
-                <ArrowLeft className="h-3.5 w-3.5" />
-                {tr('vault:all')}
-              </Button>
+            <div className="vault-record-detail min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-canvas custom-scrollbar">
+              <div className="vault-record-back mb-4">
+                <Button onClick={() => setEntry(null)}>
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  {tr('vault:all')}
+                </Button>
+              </div>
 
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-edge pb-5">
                 <div className="min-w-0 flex-[1_1_10rem]">
@@ -696,7 +698,7 @@ function Unlocked({
               </div>
             </div>
           ) : (
-            <div className="vault-record-empty flex min-w-0 flex-1 flex-col items-center justify-center p-8 text-center bg-canvas">
+            <div className="vault-record-empty min-w-0 flex-1 flex-col items-center justify-center p-8 text-center bg-canvas">
               <div className="h-16 w-16 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center text-accent mb-4 shadow-soft">
                 <ShieldCheck className="h-8 w-8" />
               </div>

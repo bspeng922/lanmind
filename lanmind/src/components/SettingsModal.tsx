@@ -443,7 +443,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="min-w-0 truncate">{item.label}</span>
+                      <span className="min-w-0">{item.label}</span>
                     </button>
                   );
                 })}
