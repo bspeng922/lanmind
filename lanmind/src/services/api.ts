@@ -8,6 +8,7 @@ import { tr } from "../i18n/core";
 import { Channel, Resource, invoke as tauriInvoke, isTauri } from '@tauri-apps/api/core';
 import type { ReportFileProgress, FileProgress } from '../hooks/useFileProgress';
 import { blobToDataUrl } from '../utils/fileTransfer';
+import { normalizeDesktopCalendarOpacity } from '../utils/desktopCalendar';
 import { localizedError } from '../i18n/messages';
 import { currentLocale } from '../i18n/core';
 import type { LocaleState } from '../i18n/preferences';
@@ -1221,7 +1222,7 @@ export class ApiService {
 
   static async setDesktopCalendarOpacity(opacity: number): Promise<void> {
     if (!desktop()) return;
-    return invoke('set_desktop_calendar_opacity', { opacity: Math.max(0, Math.min(90, Math.round(opacity))) });
+    return invoke('set_desktop_calendar_opacity', { opacity: normalizeDesktopCalendarOpacity(opacity) });
   }
 
   static async setDesktopCalendarShowCompleted(showCompleted: boolean): Promise<void> {

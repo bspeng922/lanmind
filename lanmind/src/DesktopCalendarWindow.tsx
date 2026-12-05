@@ -9,7 +9,7 @@
  *   - Dual View Modes: Full 42-cell Month Matrix & Compact 3-Day Agenda Stream.
  *   - Double-clicking opens quick AI-assisted task note modal.
  *   - Pin / Adjust Mode for dragging window and resizing.
- *   - Background tone, custom hex color & opacity slider (0% - 90%).
+ *   - Background tone, custom hex color & opacity slider (0% - 100%).
  */
 
 import { useTaskToday } from './utils/taskLayout';
@@ -224,6 +224,16 @@ function DesktopCalendarContent() {
         }
       }
     }).catch(() => { });
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = listen<number>('desktop-calendar://opacity-changed', ({ payload }) => {
+      const normalized = normalizeDesktopCalendarOpacity(payload);
+      setOpacity(normalized);
+      localStorage.setItem('lanmind_desktop_cal_opacity', String(normalized));
+    });
+    return () => { void unlisten.then((dispose) => dispose()).catch(() => {}); };
   }, []);
 
   const handleOpacityChange = useCallback((val: number) => {

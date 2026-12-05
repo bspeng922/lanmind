@@ -84,7 +84,7 @@ export function normalizeDesktopCalendarOpacity(
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
   // If historical value was stored as a 0-1 float (e.g. 0.85), convert to 0-100 percentage:
-  const normalized = (parsed > 0 && parsed <= 1) ? Math.round(parsed * 100) : Math.round(parsed);
+  const normalized = (parsed > 0 && parsed < 1) ? Math.round(parsed * 100) : Math.round(parsed);
   return Math.max(
     DESKTOP_CALENDAR_MIN_OPACITY,
     Math.min(DESKTOP_CALENDAR_MAX_OPACITY, normalized),

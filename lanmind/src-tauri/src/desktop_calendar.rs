@@ -387,7 +387,7 @@ pub async fn set_bounds(
 
 pub async fn set_opacity(app: &AppHandle, opacity: u32) -> Result<(), String> {
     with_window(app, move |app, _| {
-        let opacity = opacity.min(90);
+        let opacity = opacity.min(100);
         let mut config = load_config(app);
         config.opacity = Some(opacity);
         save_config(app, &config)?;
