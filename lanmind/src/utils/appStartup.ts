@@ -15,7 +15,21 @@ export function createAppStartup({ desktop = isTauri(), reveal = revealMainWindo
   let starting: Promise<number> | undefined;
   let finishing: Promise<void> | undefined;
   const start = () => starting ??= (async () => {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await new Promise<void>((resolve) => {
+      let secondFrame = 0;
+      const firstFrame = requestAnimationFrame(() => {
+        secondFrame = requestAnimationFrame(() => {
+          window.clearTimeout(timeout);
+          resolve();
+        });
+      });
+      // A hidden WKWebView may defer animation frames until its window is shown.
+      const timeout = window.setTimeout(() => {
+        cancelAnimationFrame(firstFrame);
+        cancelAnimationFrame(secondFrame);
+        resolve();
+      }, 100);
+    });
     if (desktop) await reveal();
     return performance.now();
   })();
