@@ -70,6 +70,7 @@ interface WorkspaceOverview {
 }
 
 export interface NetworkPeer {
+  workspaceId: string;
   deviceId: string;
   userId: string;
   displayName: string;
@@ -77,10 +78,14 @@ export interface NetworkPeer {
   lastSeen: string;
 }
 
+export type InitialSyncStatus = 'waiting' | 'syncing' | 'complete';
+
 export interface NetworkStatus {
   nodeId: string;
   workspaceId: string;
   listeningPort: number;
+  workspaceRevision: number;
+  initialSync: InitialSyncStatus;
   peers: NetworkPeer[];
 }
 
@@ -332,8 +337,8 @@ export class ApiService {
   }
 
   /** 审批/管理工作区成员角色。仅 owner 与 admin 可调用。 */
-  static async reviewWorkspaceMembership(requestId: string, approve: boolean, role: string | undefined, currentUserId: string): Promise<WorkspaceMember> {
-    if (desktop()) return invoke('review_workspace_membership', { requestId, approve, role: role || null, currentUserId });
+  static async reviewWorkspaceMembership(requestId: string, approve: boolean, role: string | undefined, currentUserId: string, workspaceName?: string): Promise<WorkspaceMember> {
+    if (desktop()) return invoke('review_workspace_membership', { requestId, approve, role: role || null, currentUserId, workspaceName });
     throw localizedError(tr("common:api.thisFeatureRequiresTheDesktopApp"));
   }
 
@@ -348,8 +353,8 @@ export class ApiService {
   }
 
   /** 向工作区中添加已有局域网成员 */
-  static async addWorkspaceMember(userId: string, role: string, currentUserId: string): Promise<WorkspaceMember> {
-    return this.reviewWorkspaceMembership(userId, true, role, currentUserId);
+  static async addWorkspaceMember(userId: string, role: string, currentUserId: string, workspaceName?: string): Promise<WorkspaceMember> {
+    return this.reviewWorkspaceMembership(userId, true, role, currentUserId, workspaceName);
   }
 
   /**

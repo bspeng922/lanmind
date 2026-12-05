@@ -1461,7 +1461,7 @@ impl Database {
             let is_admin = self
                 .workspace_members(&workspace.id)?
                 .iter()
-                .any(|member| member.user_id == operator && member.role == "admin");
+                .any(|member| member.user_id == operator && member.role == "admin" && member.status == "member");
             if !is_admin {
                 return Err("只有工作区所有者或管理员可以修改工作区".into());
             }
@@ -1553,6 +1553,22 @@ impl Database {
         operator: &str,
     ) -> Result<WorkspaceMember, String> {
         self.workspace_transaction("manage_workspace_membership", || self.review_workspace_membership_inner(user_id, approve, role, operator))
+    }
+
+    pub(crate) fn invite_workspace_member(
+        &self, user_id: &str, role: Option<&str>, operator: &str, name: &str,
+    ) -> Result<WorkspaceMember, String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 120 {
+            return Err("工作区名称须为 1 到 120 个字符".into());
+        }
+        self.workspace_transaction("invite_workspace_member", || {
+            let member = self.review_workspace_membership_inner(user_id, true, role, operator)?;
+            if self.workspace_record()?.name != name {
+                self.update_workspace_record(json!({ "name": name }), operator)?;
+            }
+            Ok(member)
+        })
     }
 
     fn review_workspace_membership_inner(&self, user_id: &str, approve: bool, role: Option<&str>, operator: &str) -> Result<WorkspaceMember, String> {
@@ -2664,6 +2680,13 @@ impl Database {
         self.web_config()
     }
 
+    pub(crate) fn user_display_name(&self, user_id: &str) -> Result<Option<String>, String> {
+        self.conn.query_row(
+            "SELECT COALESCE(NULLIF(TRIM(nickname), ''), username) FROM users WHERE id=?",
+            [user_id], |row| row.get(0),
+        ).optional().map_err(|error| error.to_string())
+    }
+
     pub fn users(&self) -> Result<Vec<User>, String> {
         let mut stmt = self.conn.prepare("SELECT id,username,device_id,nickname,role,ip,is_online,last_active,avatar FROM users ORDER BY nickname").map_err(|e| e.to_string())?;
         let rows = stmt
@@ -2945,7 +2968,8 @@ impl Database {
             .filter_map(|value| value.as_str().map(str::to_owned));
         let lead_id = map
             .remove("leadId")
-            .and_then(|value| value.as_str().map(str::to_owned));
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .filter(|id| !id.trim().is_empty());
         let visibility = map
             .remove("visibility")
             .and_then(|value| value.as_str().map(str::to_owned))
@@ -2967,17 +2991,17 @@ impl Database {
         let mut members = vec![operator.to_string()];
         members.extend(requested_members);
         if let Some(ref lead) = lead_id {
-            if !lead.trim().is_empty() {
-                members.push(lead.clone());
-                admins.push(lead.clone());
-            }
+            members.push(lead.clone());
+            admins.push(lead.clone());
         }
-        admins.extend(admins.clone());
         admins.sort();
         admins.dedup();
         members.extend(admins.iter().cloned());
         members.sort();
         members.dedup();
+        for member in &members {
+            self.require_workspace_member(member)?;
+        }
         let id = map
             .remove("id")
             .and_then(|v| v.as_str().map(str::to_owned))
@@ -3058,6 +3082,16 @@ impl Database {
         let mut current = serde_json::to_value(&project).map_err(|e| e.to_string())?;
         merge_json(&mut current, updates);
         let mut normalized: Project = serde_json::from_value(current.clone()).map_err(|e| e.to_string())?;
+        normalized.lead_id = normalized.lead_id.filter(|id| !id.trim().is_empty());
+        for member in normalized.members.iter().filter(|id| !project.members.contains(id)) {
+            self.require_workspace_member(member)?;
+        }
+        for admin in normalized.admins.iter().filter(|id| !project.admins.contains(id)) {
+            self.require_workspace_member(admin)?;
+        }
+        if let Some(lead) = normalized.lead_id.as_deref().filter(|lead| Some(*lead) != project.lead_id.as_deref()) {
+            self.require_workspace_member(lead)?;
+        }
         if project.admins.iter().any(|admin| admin == operator) && project.created_by != operator {
             if !normalized.members.iter().any(|member| member == operator)
                 || !normalized.admins.iter().any(|admin| admin == operator)
@@ -3107,6 +3141,7 @@ impl Database {
         if target_user_id == operator {
             return Err("不能将项目转让给自己".into());
         }
+        self.require_workspace_member(target_user_id)?;
         if !project.members.iter().any(|member| member == target_user_id) {
             project.members.push(target_user_id.to_string());
         }
@@ -6406,6 +6441,9 @@ impl Database {
         if group.created_by != operator {
             return Err("群组创建者与当前会话身份不一致".into());
         }
+        for member in &group.member_ids {
+            self.require_workspace_member(member)?;
+        }
         if let Some(project_id) = group.project_id.as_deref() {
             let project = self
                 .projects(None)?
@@ -6490,6 +6528,14 @@ impl Database {
         }
 
         let previous_member_ids = group.member_ids.clone();
+        for member in member_ids.iter().filter(|id| !id.trim().is_empty() && !previous_member_ids.contains(id)) {
+            self.require_workspace_member(member)?;
+        }
+        if let Some(admins) = &admin_ids {
+            for admin in admins.iter().filter(|id| !id.trim().is_empty() && !group.admin_ids.contains(id)) {
+                self.require_workspace_member(admin)?;
+            }
+        }
         group.member_ids = member_ids
             .into_iter()
             .filter(|id| !id.trim().is_empty())
@@ -6595,6 +6641,7 @@ impl Database {
         if target_user_id == operator {
             return Err("不能将群组转让给自己".into());
         }
+        self.require_workspace_member(target_user_id)?;
 
         if let Some(project_id) = group.project_id.as_deref() {
             let project = self
@@ -8084,10 +8131,27 @@ mod tests {
     }
 
     #[test]
-    fn creating_a_project_keeps_selected_lan_members() {
+    fn collaboration_targets_must_be_admitted_workspace_members() {
         let db = database();
         let operator = db.current_user_id().expect("current user should exist");
         let member = "selected-member@test-device";
+        let requested = json!({ "name": "Project", "members": [member], "admins": [member], "leadId": member });
+        let group = json!({ "name": "Chat", "createdBy": operator, "memberIds": [member] });
+        db.upsert_user(&test_user(member, "user")).unwrap();
+        assert!(db.create_project(requested.clone(), &operator).is_err());
+        assert!(db.save_chat_group(group.clone(), &operator).is_err());
+        let other = db.create_project(json!({"name":"Other"}), &operator).unwrap();
+        let chat = db.save_chat_group(json!({"name":"Other","createdBy":operator,"memberIds":[]}), &operator).unwrap();
+        db.conn.execute(
+            "INSERT INTO workspace_members VALUES(active_workspace_id(),?,'member','pending','',NULL,NULL)",
+            [member],
+        ).unwrap();
+        assert!(db.create_project(requested, &operator).is_err());
+        assert!(db.update_project(&other.id, json!({"leadId":member}), &operator).is_err());
+        assert!(db.transfer_project(&other.id, member, &operator).is_err());
+        assert!(db.update_chat_group_members(&chat.id, vec![member.into()], None, &operator).is_err());
+        db.review_workspace_membership(member, true, Some("member"), &operator).unwrap();
+        assert!(db.save_chat_group(group, &operator).is_ok());
         let project = db
             .create_project(
                 json!({

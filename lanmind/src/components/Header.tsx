@@ -26,6 +26,8 @@ import {
   scheduleWindowControlFocusReset,
 } from '../utils/windowControlFocus';
 
+import type { InitialSyncStatus } from '../services/api';
+
 interface HeaderProps {
   onOpenQuickAdd: () => void;
   onOpenCommandPalette?: () => void;
@@ -48,6 +50,7 @@ interface HeaderProps {
   /** 当前工作区。为空时切换器只显示占位名称。 */
   workspace?: Workspace | null;
   workspaceMembers?: WorkspaceMember[];
+  initialSync?: InitialSyncStatus;
   currentUserId?: string;
   onOpenWorkspaceSettings?: () => void;
 }
@@ -73,6 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateForward,
   workspace = null,
   workspaceMembers = [],
+  initialSync,
   currentUserId,
   onOpenWorkspaceSettings,
 }) => {
@@ -276,6 +280,7 @@ export const Header: React.FC<HeaderProps> = ({
           <WorkspaceSwitcher
             workspace={workspace}
             members={workspaceMembers}
+            initialSync={initialSync}
             currentUserId={currentUserId}
             onOpenWorkspaceSettings={onOpenWorkspaceSettings}
           />

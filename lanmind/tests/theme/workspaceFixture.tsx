@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { WikiView } from '../../src/components/wiki/WikiView';
 import { setWorkspaceContext } from '../../src/utils/workspaceContext';
-import { ApiService } from '../../src/services/api';
+import { ApiService, type InitialSyncStatus } from '../../src/services/api';
 import { WorkspaceModal } from '../../src/components/workspace/WorkspaceModal';
 import { WorkspaceSwitcher } from '../../src/components/workspace/WorkspaceSwitcher';
 import { mockIPC } from '@tauri-apps/api/mocks';
@@ -75,7 +75,7 @@ export function WorkspaceDissolutionFixture() {
 export function WorkspaceManagementFixture() {
   const params = new URLSearchParams(location.search);
   const role = (params.get('role') || 'owner') as WorkspaceMember['role'];
-  const initial: Workspace = { id: 'workspace-a', name: 'Design Team', slug: 'design-team', ownerId: role === 'owner' ? user.id : 'other-owner', timezone: 'Asia/Tokyo', createdAt: '', updatedAt: '' };
+  const initial: Workspace = { id: 'workspace-a', name: params.has('defaultName') ? '我的工作区' : 'Design Team', slug: 'design-team', ownerId: role === 'owner' ? user.id : 'other-owner', timezone: 'Asia/Tokyo', createdAt: '', updatedAt: '' };
   const nativeContext = useRef({ workspaceId: initial.id, userId: user.id, revision: 1 });
   useState(() => { if (params.has('nativeSwitchFailure')) setWorkspaceContext(nativeContext.current); });
   const bob: User = { ...user, id: 'bob', username: 'bob', nickname: 'Bob', deviceId: 'offline-device', isOnline: false };
@@ -87,6 +87,7 @@ export function WorkspaceManagementFixture() {
   const [switchCalls, setSwitchCalls] = useState(0);
   const [createRequest, setCreateRequest] = useState('');
   const [memberRequest, setMemberRequest] = useState('');
+  const [initialSync, setInitialSync] = useState<InitialSyncStatus>('waiting');
   const [failCreate, setFailCreate] = useState(params.has('failCreate'));
   const [failSwitch, setFailSwitch] = useState(params.has('failSwitch'));
   nativeHandler = (command, args) => {
@@ -124,21 +125,27 @@ export function WorkspaceManagementFixture() {
     return next;
   };
   if (params.has('nativeSwitchFailure')) ApiService.switchWorkspace = nativeSwitchWorkspace;
-  ApiService.addWorkspaceMember = async (userId, memberRole, operator) => {
-    setMemberRequest(JSON.stringify({ userId, role: memberRole, operator }));
+  ApiService.addWorkspaceMember = async (userId, memberRole, operator, workspaceName) => {
+    setMemberRequest(JSON.stringify({ userId, role: memberRole, operator, workspaceName }));
+    if (workspaceName) setWorkspace(previous => ({ ...previous, name: workspaceName }));
     const member: WorkspaceMember = { workspaceId: initial.id, userId, role: memberRole as WorkspaceMember['role'], status: 'member', requestedAt: '' };
     setMembers(previous => [...previous, member]);
     return member;
   };
   const receive = async () => {
-    const added = { ...initial, id: 'received-workspace', name: 'Research Team' };
+    const added = { ...initial, id: 'received-workspace', ownerId: 'bob', ownerName: 'Bob',
+      name: params.has('receivedDefault') ? '我的工作区' : 'Research Team' };
     setWorkspaces(previous => [...previous.filter(item => item.id !== added.id), added]);
-    await emit('workspace://changed', { action: 'added', workspace: added });
+    await emit('workspace://changed', { action: 'added', workspace: added, inviterName: 'Morgan' });
   };
   return <div className="min-h-screen bg-canvas p-4 text-main">
-    <WorkspaceSwitcher workspace={workspace} members={members} currentUserId={user.id} onOpenWorkspaceSettings={() => setSettingsOpen(true)} />
+    <WorkspaceSwitcher workspace={workspace} members={members} initialSync={initialSync} currentUserId={user.id} onOpenWorkspaceSettings={() => setSettingsOpen(true)} />
     <button onClick={() => { setFailCreate(false); setFailSwitch(false); }}>Allow retry</button>
     <button onClick={() => void receive()}>Receive workspace</button>
+    {params.has('receivedDefault') && <>
+      <button onClick={() => setInitialSync('syncing')}>Start Sync</button>
+      <button onClick={() => setInitialSync('complete')}>Complete Sync</button>
+    </>}
     <output data-testid="active-workspace">{workspace.name}</output>
     <output data-testid="create-calls">{createCalls}</output>
     <output data-testid="switch-calls">{switchCalls}</output>

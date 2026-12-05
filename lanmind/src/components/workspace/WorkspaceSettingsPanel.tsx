@@ -48,6 +48,8 @@ import { WorkspaceOrgTree } from './org/WorkspaceOrgTree';
 import { WorkspaceOrgMemberList } from './org/WorkspaceOrgMemberList';
 import { OrgUnitTreeSelect } from './org/OrgUnitTreeSelect';
 
+import { isDefaultWorkspaceName } from '../../utils/workspacePresentation';
+
 interface WorkspaceSettingsPanelProps {
   workspace: Workspace | null;
   users: User[];
@@ -92,6 +94,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   // 添加成员弹窗状态
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
   const [selectedAddUserId, setSelectedAddUserId] = useState('');
+  const [invitationWorkspaceName, setInvitationWorkspaceName] = useState('');
   const [selectedAddRole, setSelectedAddRole] = useState<WorkspaceRole>('member');
   const [selectedAddUnitId, setSelectedAddUnitId] = useState('');
   const [isAddingMember, setIsAddingMember] = useState(false);
@@ -139,13 +142,13 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   useEffect(() => {
     let disposed = false;
     setKnownCandidates([]);
-    if (canManage) {
+    if (canManage && showAddMemberModal) {
       void ApiService.getWorkspaceMemberCandidates(currentUser.id).then(list => {
         if (!disposed) setKnownCandidates(list);
       }).catch(() => {});
     }
     return () => { disposed = true; };
-  }, [canManage, workspace?.id, currentUser.id]);
+  }, [canManage, showAddMemberModal, workspace?.id, currentUser.id]);
 
   const isDirty =
     Boolean(workspace) &&
@@ -332,15 +335,16 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   // 添加成员进入工作区
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAddUserId || isAddingMember || !canManage) return;
+    if (!invitee || isAddingMember || !canManage || (showInviteName && !invitationWorkspaceName.trim())) return;
+    const workspaceName = showInviteName ? invitationWorkspaceName.trim() : undefined;
     setIsAddingMember(true);
     try {
-      await ApiService.addWorkspaceMember(selectedAddUserId, selectedAddRole, currentUser.id);
+      await ApiService.addWorkspaceMember(invitee.id, selectedAddRole, currentUser.id, workspaceName);
 
       // 若指定了所属部门
       if (selectedAddUnitId) {
-        const nextMembers = (localDirectory.members || []).filter((m) => m.userId !== selectedAddUserId);
-        nextMembers.push({ orgUnitId: selectedAddUnitId, userId: selectedAddUserId });
+        const nextMembers = (localDirectory.members || []).filter((m) => m.userId !== invitee.id);
+        nextMembers.push({ orgUnitId: selectedAddUnitId, userId: invitee.id });
         const nextDir: LocalDirectory = { ...localDirectory, members: nextMembers };
         onLocalDirectoryChange?.(nextDir);
         await ApiService.saveLocalDirectory(nextDir);
@@ -359,12 +363,13 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
     }
   };
 
-  // 候选未加入工作区的用户
-  const candidateUsers = useMemo(() => {
-    const candidates = new Map<string, User>(knownCandidates.map(user => [user.id, user]));
-    for (const user of users) candidates.set(user.id, user);
-    return [...candidates.values()].filter((u) => !members.some((m) => m.userId === u.id && m.status === 'member'));
-  }, [users, knownCandidates, members]);
+  const admittedMembers = useMemo(() => members.filter(member => member.status === 'member'), [members]);
+  const candidateUsers = useMemo(
+    () => knownCandidates.filter(user => !admittedMembers.some(member => member.userId === user.id)),
+    [knownCandidates, admittedMembers],
+  );
+  const invitee = selectedAddUserId ? candidateUsers.find(user => user.id === selectedAddUserId) : candidateUsers[0];
+  const showInviteName = Boolean(workspace && isDefaultWorkspaceName(workspace.name));
 
   const candidateUserOptions: ThemeSelectOption[] = useMemo(
     () =>
@@ -452,7 +457,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
             <span>{tr(label)}</span>
             {id === 'users' && (
               <span className="rounded-full bg-canvas px-1.5 py-0.2 text-caption text-quiet font-mono border border-edge" aria-hidden="true">
-                {members.length}
+                {admittedMembers.length}
               </span>
             )}
           </button>
@@ -582,7 +587,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
               {/* 工作区资源概览卡片 */}
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-edge/60 text-center">
                 <div className="rounded-xl bg-card p-2 border border-edge/50">
-                  <div className="text-xs font-mono font-bold text-main">{members.length}</div>
+                  <div className="text-xs font-mono font-bold text-main">{admittedMembers.length}</div>
                   <div className="text-caption text-quiet">{tr('settings:workspaceSettings.statMembers')}</div>
                 </div>
                 <div className="rounded-xl bg-card p-2 border border-edge/50">
@@ -627,7 +632,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
             <WorkspaceOrgTree
               units={localDirectory.units || []}
               members={localDirectory.members || []}
-              totalMembersCount={members.length}
+              totalMembersCount={admittedMembers.length}
               selectedUnitId={selectedUnitId}
               onSelectUnit={(unitId) => setSelectedUnitId(unitId)}
               canManage={canManage}
@@ -640,7 +645,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
           {/* 右侧部门成员管理列表 (占剩余空间) */}
           <div className="workspace-organization-members min-w-0 p-4 flex flex-col bg-surface">
             <WorkspaceOrgMemberList
-              members={members}
+              members={admittedMembers}
               users={users}
               currentUser={currentUser}
               selectedUnitId={selectedUnitId}
@@ -651,7 +656,8 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
               onOrgChange={(userId, unitId) => void handleMemberOrgChange(userId, unitId)}
               onRemoveMember={(userId, name) => void handleRemoveMember(userId, name)}
               onOpenAddMember={() => {
-                setSelectedAddUserId(candidateUsers[0]?.id || '');
+                setSelectedAddUserId('');
+                setInvitationWorkspaceName(workspace?.name ?? '');
                 setSelectedAddRole('member');
                 // 如果当前正好选中了某个部门，默认预选该部门
                 setSelectedAddUnitId(selectedUnitId && selectedUnitId !== '__unassigned__' ? selectedUnitId : '');
@@ -685,6 +691,20 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
 
             <form onSubmit={handleAddMember} className="space-y-3.5">
               <p className="text-xs leading-5 text-sub">{tr('settings:workspaceSettings.managedMembershipHint')}</p>
+              {showInviteName && (
+                <div>
+                  <label htmlFor={`${tabsId}-invite-name`} className="mb-1 block text-xs font-semibold text-sub">
+                    {tr('settings:workspaceSettings.invitationWorkspaceName')}
+                  </label>
+                  <input id={`${tabsId}-invite-name`} required maxLength={120} value={invitationWorkspaceName}
+                    onChange={event => setInvitationWorkspaceName(event.target.value)}
+                    aria-describedby={`${tabsId}-invite-name-hint`}
+                    className="h-8 w-full rounded-lg border border-edge bg-canvas px-2.5 text-xs" />
+                  <p id={`${tabsId}-invite-name-hint`} className="mt-1 text-xs text-quiet">
+                    {tr('settings:workspaceSettings.invitationWorkspaceNameHint')}
+                  </p>
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-semibold text-sub">
                   {tr('settings:workspaceSettings.selectUserToAdd')}
@@ -694,7 +714,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 ) : (
                   <ThemeSelect
                     portal
-                    value={selectedAddUserId}
+                    value={invitee?.id ?? ''}
                     options={candidateUserOptions}
                     onChange={(val) => setSelectedAddUserId(val)}
                     ariaLabel="选择用户"
@@ -736,7 +756,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={!selectedAddUserId || isAddingMember}
+                  disabled={!invitee || isAddingMember || (showInviteName && !invitationWorkspaceName.trim())}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:opacity-90 disabled:opacity-50"
                 >
                   {isAddingMember && <Loader2 className="h-3 w-3 motion-safe:animate-spin" />}

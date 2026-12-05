@@ -92,8 +92,8 @@ function MainApp({ initialUser }: { initialUser: User }) {
     riskCount,
     assignmentNotifications,
     setAssignmentNotifications,
-    lanUsers,
     workspaceLanUsers,
+    initialSync,
     archivedProjectIds,
     refreshAllData,
   } = useAppData(initialUser, selectedProjectId);
@@ -176,8 +176,8 @@ function MainApp({ initialUser }: { initialUser: User }) {
     return undefined;
   });
   const [unreadSummaries, setUnreadSummaries] = useState<ChatUnreadSummary[]>([]);
-  const lanUsersRef = useRef(lanUsers);
-  lanUsersRef.current = lanUsers;
+  const lanUsersRef = useRef(workspaceLanUsers);
+  lanUsersRef.current = workspaceLanUsers;
   const unreadSummariesRef = useRef(unreadSummaries);
   unreadSummariesRef.current = unreadSummaries;
 
@@ -521,6 +521,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
       workspace={workspace}
       workspaceMembers={workspaceMembers}
       currentUserId={currentUser.id}
+      initialSync={initialSync}
       onOpenWorkspaceSettings={() => setIsWorkspaceModalOpen(true)}
     />
   );
@@ -584,7 +585,6 @@ function MainApp({ initialUser }: { initialUser: User }) {
           workspace={workspace}
           setWorkspace={setWorkspace}
           workspaceMembers={workspaceMembers}
-          lanUsers={lanUsers}
           workspaceLanUsers={workspaceLanUsers}
           localDirectory={localDirectory}
           setLocalDirectory={setLocalDirectory}
@@ -659,7 +659,6 @@ function MainApp({ initialUser }: { initialUser: User }) {
         currentUser={currentUser}
         setCurrentUser={setCurrentUser}
         users={users}
-        lanUsers={lanUsers}
         workspaceLanUsers={workspaceLanUsers}
         projects={projects}
         tasks={tasks}

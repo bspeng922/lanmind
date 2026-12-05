@@ -3,7 +3,7 @@
  *
  * CALLING SPEC:
  *   const data = useAppData(initialUser, selectedProjectId);
- *   Provides tasks, projects, users, lanUsers, workspaceLanUsers, states, workspace, syncVersion,
+ *   Provides tasks, projects, users, workspaceLanUsers, states, workspace, syncVersion,
  *   riskCount, assignmentNotifications, and refreshAllData().
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,8 +19,9 @@ import type {
   Workspace,
   WorkspaceMember,
 } from '../types';
-import { ApiService, type NetworkPeer, type NetworkStatus, TASKS_CHANGED_EVENT } from '../services/api';
+import { ApiService, type NetworkStatus, TASKS_CHANGED_EVENT } from '../services/api';
 import { coalesceRefresh, visiblePolling } from '../utils/refresh';
+import { getWorkspaceContext } from '../utils/workspaceContext';
 
 function sameSerialized<T>(previous: T, next: T): boolean {
   if (Object.is(previous, next)) return true;
@@ -35,7 +36,7 @@ function sameSerialized<T>(previous: T, next: T): boolean {
 export function useAppData(initialUser: User, selectedProjectId: string | null) {
   const [users, setUsers] = useState<User[]>([]);
   const [localDirectory, setLocalDirectory] = useState<LocalDirectory>({ units: [], members: [] });
-  const [networkPeers, setNetworkPeers] = useState<NetworkPeer[]>([]);
+  const [networkStatus, setNetworkStatus] = useState<NetworkStatus | null>(null);
   const [currentUser, setCurrentUser] = useState<User>(initialUser);
   const [projects, setProjects] = useState<Project[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -52,11 +53,19 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
   const [assignmentNotifications, setAssignmentNotifications] = useState<TaskAssignmentNotification[]>([]);
   const refreshRequestId = useRef(0);
 
-  const lanUsers = useMemo(() => {
+  const scope = getWorkspaceContext();
+  const activeNetwork = networkStatus?.workspaceId === workspace?.id && networkStatus?.workspaceRevision === scope?.revision
+    ? networkStatus : null;
+  const workspaceLanUsers = useMemo(() => {
+    const memberIds = new Set(workspaceMembers
+      .filter(member => member.status === 'member' && member.workspaceId === workspace?.id)
+      .map(member => member.userId));
     const merged = new Map<string, User>(
-      users.map((user) => [user.id, { ...user, isOnline: user.id === currentUser.id }] as const),
+      users.filter(user => memberIds.has(user.id))
+        .map(user => [user.id, { ...user, isOnline: user.id === currentUser.id }] as const),
     );
-    for (const peer of networkPeers) {
+    for (const peer of activeNetwork?.peers ?? []) {
+      if (peer.workspaceId !== workspace?.id || !memberIds.has(peer.userId) || peer.userId === currentUser.id) continue;
       const existing = merged.get(peer.userId);
       merged.set(peer.userId, {
         id: peer.userId,
@@ -71,17 +80,7 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
       });
     }
     return Array.from(merged.values());
-  }, [currentUser.id, networkPeers, users]);
-
-  const workspaceUserIds = useMemo(
-    () => new Set(workspaceMembers.map((m) => m.userId)),
-    [workspaceMembers],
-  );
-
-  const workspaceLanUsers = useMemo(() => {
-    if (workspaceMembers.length === 0) return [];
-    return lanUsers.filter((u) => u.id === currentUser.id || workspaceUserIds.has(u.id));
-  }, [lanUsers, workspaceMembers, workspaceUserIds, currentUser.id]);
+  }, [activeNetwork, currentUser.id, users, workspace?.id, workspaceMembers]);
 
   const archivedProjectIds = useMemo(
     () => new Set(projects.filter((p) => p.isArchived).map((p) => p.id)),
@@ -159,12 +158,20 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
     let disposed = false;
     let unlisten: (() => void) | undefined;
 
+    const updateNetworkStatus = (status: NetworkStatus) => {
+      const scope = getWorkspaceContext();
+      if (disposed || !scope || status.workspaceId !== scope.workspaceId || status.workspaceRevision !== scope.revision) return;
+      setNetworkStatus(previous => {
+        const next = previous?.workspaceRevision === status.workspaceRevision && previous.initialSync === 'complete'
+          ? { ...status, initialSync: 'complete' as const }
+          : status;
+        return sameSerialized(previous, next) ? previous : next;
+      });
+    };
     const refreshNetworkPeers = async () => {
       try {
         const status = await ApiService.getNetworkStatus();
-        if (!disposed && status) {
-          setNetworkPeers((prev) => (sameSerialized(prev, status.peers) ? prev : status.peers));
-        }
+        if (status) updateNetworkStatus(status);
       } catch (error) {
         console.error('Failed to load LAN presence', error);
       }
@@ -172,11 +179,7 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
 
     void refreshNetworkPeers();
     const stopPolling = visiblePolling(refreshNetworkPeers, 3000);
-    listen<NetworkStatus>('presence://changed', (event) => {
-      if (!disposed) {
-        setNetworkPeers((prev) => (sameSerialized(prev, event.payload.peers) ? prev : event.payload.peers));
-      }
-    }).then((dispose) => {
+    listen<NetworkStatus>('presence://changed', (event) => updateNetworkStatus(event.payload)).then((dispose) => {
       if (disposed) dispose();
       else unlisten = dispose;
     });
@@ -243,8 +246,8 @@ export function useAppData(initialUser: User, selectedProjectId: string | null) 
     riskCount,
     assignmentNotifications,
     setAssignmentNotifications,
-    lanUsers,
     workspaceLanUsers,
+    initialSync: activeNetwork?.initialSync,
     archivedProjectIds,
     refreshAllData,
   };

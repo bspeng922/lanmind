@@ -159,9 +159,11 @@ pub(super) fn connect(
     drop(local.database(peer)?);
     let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
         .map_err(|error| error.to_string())?;
-    initiate(stream, &local, peer, |applied| {
+    let result = initiate(stream, &local, peer, |applied| {
         emit_applied(runtime, &local, peer, applied)
-    })
+    });
+    if result.is_ok() { record_initial_sync(runtime, &local, peer); }
+    result
 }
 
 pub(super) fn accept(
@@ -174,9 +176,23 @@ pub(super) fn accept(
     let _flight = PeerFlight::begin(&runtime.sync_peers, &peer)
         .ok_or("LAN sync already active for this peer")?;
     let local = Endpoint::from_runtime(&db, runtime);
-    respond(stream, &local, hello, |applied| {
+    let result = respond(stream, &local, hello, |applied| {
         emit_applied(runtime, &local, &peer, applied)
-    })
+    });
+    if result.is_ok() { record_initial_sync(runtime, &local, &peer); }
+    result
+}
+
+fn record_initial_sync(runtime: &NetworkRuntime, local: &Endpoint<'_>, peer: &str) {
+    use std::sync::atomic::Ordering;
+
+    if runtime.initial_sync_complete.load(Ordering::Acquire) { return; }
+    let finished = local.database(peer).ok().and_then(|db| {
+        db.lan_cursor(&runtime.user_id, peer).ok().flatten()
+    }).is_some_and(|cursor| cursor.value.through == 0);
+    if finished && !runtime.initial_sync_complete.swap(true, Ordering::AcqRel) {
+        let _ = runtime.app.emit("presence://changed", runtime.snapshot());
+    }
 }
 
 fn emit_applied(
@@ -713,9 +729,11 @@ mod tests {
                 "alice",
             )
             .unwrap();
+        assert!(!bob.has_completed_lan_pull("bob").unwrap());
         let alice = Mutex::new(alice);
         let bob = Mutex::new(bob);
         loopback(&alice, &bob);
+        assert!(bob.lock().unwrap().has_completed_lan_pull("bob").unwrap());
         assert!(bob.lock().unwrap().tasks(None).unwrap().is_empty());
         let cursor = bob
             .lock()

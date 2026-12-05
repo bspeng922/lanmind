@@ -212,6 +212,14 @@ pub struct Workspace {
     pub updated_at: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSummary {
+    #[serde(flatten)]
+    pub workspace: Workspace,
+    pub owner_name: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceMember {
@@ -829,13 +837,24 @@ pub struct PeerInfo {
     pub last_seen: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InitialSyncStatus {
+    #[default]
+    Waiting,
+    Syncing,
+    Complete,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NetworkStatus {
     pub node_id: String,
     pub workspace_id: String,
+    pub workspace_revision: u64,
     pub listening_port: u16,
     pub peers: Vec<PeerInfo>,
+    pub initial_sync: InitialSyncStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

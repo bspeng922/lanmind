@@ -53,7 +53,6 @@ export interface AppWorkspaceContentProps {
   workspace: Workspace | null;
   setWorkspace: (workspace: Workspace | null) => void;
   workspaceMembers: any[];
-  lanUsers: User[];
   workspaceLanUsers: User[];
   localDirectory: LocalDirectory;
   setLocalDirectory: React.Dispatch<React.SetStateAction<LocalDirectory>>;
@@ -129,7 +128,6 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
   enabledFeatures,
   workspace,
   setWorkspace,
-  lanUsers,
   workspaceLanUsers,
   localDirectory,
   setLocalDirectory,
@@ -377,7 +375,7 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
             }}
             defaultTab={settingsDefaultTab}
             workspace={workspace}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             projects={projects}
             onWorkspaceUpdated={setWorkspace}

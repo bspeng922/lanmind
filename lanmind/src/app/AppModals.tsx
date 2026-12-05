@@ -81,7 +81,6 @@ export interface AppModalsProps {
   currentUser: User;
   setCurrentUser: React.Dispatch<React.SetStateAction<User>>;
   users: User[];
-  lanUsers: User[];
   workspaceLanUsers: User[];
   projects: Project[];
   tasks: Task[];
@@ -198,7 +197,7 @@ export interface AppModalsProps {
 
 export const AppModals: React.FC<AppModalsProps> = (props) => {
   const {
-    currentUser, setCurrentUser, lanUsers, workspaceLanUsers, projects, tasks, visibleTasks,
+    currentUser, setCurrentUser, workspaceLanUsers, projects, tasks, visibleTasks,
     allStates, editingTaskStates, selectedProjectId, setSelectedProjectId, setProjectStates, setCurrentView,
     workspace, setWorkspace, workspaceMembers, localDirectory, setLocalDirectory, syncVersion, tagSuggestions,
     enabledFeatures, canWriteTask, refreshAllData, taskDeleteConfirmation,
@@ -298,7 +297,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
             isOpen={true}
             onClose={props.onCloseWorkspaceModal}
             workspace={workspace}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             onWorkspaceUpdated={setWorkspace}
             localDirectory={localDirectory}
@@ -312,7 +311,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
           <TaskActivityModal
             task={props.activityTask}
             currentUser={currentUser}
-            users={lanUsers}
+            users={workspaceLanUsers}
             onClose={() => props.setActivityTask(null)}
           />
         </Suspense>
@@ -325,7 +324,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
             task={tasks.find((task) => task.id === props.linkedTaskId) || null}
             tasks={tasks}
             projects={projects}
-            users={lanUsers}
+            users={workspaceLanUsers}
             canEdit={Boolean(
               tasks.find((task) => task.id === props.linkedTaskId && canWriteTask(task, currentUser.id, projects)),
             )}
@@ -350,7 +349,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
           <ProjectCreateModal
             isOpen={true}
             onClose={props.onCloseProjectCreateModal}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             onProjectCreated={async (newProj) => {
               await refreshAllData();
@@ -368,7 +367,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
             initialTab={props.projectSettingsTab}
             onClose={props.onCloseProjectSettingsModal}
             project={props.projectToManage}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             localDirectory={localDirectory}
             onProjectSaved={refreshAllData}
@@ -393,7 +392,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
             onClose={props.onCloseProjectModal}
             projectToEdit={props.projectToEdit}
             initialAction={props.projectAction}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             localDirectory={localDirectory}
             onProjectSaved={refreshAllData}
@@ -443,7 +442,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
         <Suspense fallback={null}>
           <ProjectFilesPanel
             project={props.filesProject}
-            users={lanUsers}
+            users={workspaceLanUsers}
             currentUser={currentUser}
             onClose={() => props.setFilesProject(null)}
           />

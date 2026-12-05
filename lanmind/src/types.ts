@@ -90,6 +90,7 @@ export type WorkspaceMemberStatus = 'member' | 'pending';
 export interface Workspace {
   id: string;
   name: string;
+  ownerName?: string | null;
   slug: string;
   logo?: string;
   description?: string;

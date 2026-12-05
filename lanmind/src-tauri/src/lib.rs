@@ -2170,8 +2170,13 @@ fn get_workspace(state: State<AppState>) -> Result<Workspace, String> {
 }
 
 #[tauri::command]
-fn get_workspaces(state: State<AppState>) -> Result<Vec<Workspace>, String> {
-    with_db(&state, Database::list_workspaces)
+fn get_workspaces(state: State<AppState>) -> Result<Vec<models::WorkspaceSummary>, String> {
+    with_db(&state, |db| {
+        db.list_workspaces()?.into_iter().map(|workspace| {
+            let owner_name = db.user_display_name(&workspace.owner_id)?;
+            Ok(models::WorkspaceSummary { workspace, owner_name })
+        }).collect()
+    })
 }
 
 #[tauri::command]
@@ -2265,7 +2270,14 @@ fn receive_workspace_membership(app: &AppHandle, packet: &workspace_membership::
         let before = db.workspace_context()?;
         let changes = db.conn.total_changes();
         let added = db.receive_membership_packet(packet)?;
-        Ok((added, changes != db.conn.total_changes(), before, db.workspace_context()?, db.workspace_token()?))
+        let notice = if let Some(workspace) = added {
+            let owner_name = db.user_display_name(&workspace.owner_id)?;
+            let inviter_name = db.user_display_name(&packet.sender_id)?;
+            Some((models::WorkspaceSummary { workspace, owner_name }, inviter_name))
+        } else {
+            None
+        };
+        Ok((notice, changes != db.conn.total_changes(), before, db.workspace_context()?, db.workspace_token()?))
     })?;
     if !changed { return Ok(()); }
     if before != after {
@@ -2280,8 +2292,10 @@ fn receive_workspace_membership(app: &AppHandle, packet: &workspace_membership::
     }
     drop(runtime);
     if before != after { state.ai.cancel_stale(&after); emit_workspace_changed(app, "switched"); }
-    else if let Some(workspace) = added {
-        let _ = app.emit(WORKSPACE_CHANGED_EVENT, json!({"action":"added", "workspace":workspace}));
+    else if let Some((workspace, inviter_name)) = added {
+        let _ = app.emit(WORKSPACE_CHANGED_EVENT, json!({
+            "action": "added", "workspace": workspace, "inviterName": inviter_name,
+        }));
     } else { emit_workspace_changed(app, "membership-reviewed"); }
     Ok(())
 }
@@ -2389,6 +2403,7 @@ fn review_workspace_membership(
     request_id: String,
     approve: bool,
     role: Option<String>,
+    workspace_name: Option<String>,
     current_user_id: String, workspace_context: WorkspaceContext) -> Result<WorkspaceMember, String> {
     if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
     let member = with_workspace_db(&state, &workspace_context, |db| {
@@ -2399,7 +2414,11 @@ fn review_workspace_membership(
         let user_id = db
             .workspace_join_request_user(&request_id)?
             .unwrap_or_else(|| request_id.clone());
-        db.review_workspace_membership(&user_id, approve, role.as_deref(), &current_user_id)
+        if let (true, Some(name)) = (approve, workspace_name.as_deref()) {
+            db.invite_workspace_member(&user_id, role.as_deref(), &current_user_id, name)
+        } else {
+            db.review_workspace_membership(&user_id, approve, role.as_deref(), &current_user_id)
+        }
     })?;
     emit_workspace_changed(&app, "membership-reviewed");
     Ok(member)
@@ -3767,6 +3786,9 @@ fn send_chat_message(
             if !group.member_ids.iter().any(|id| id == &current_user_id) {
                 return Err("你不是该群组成员，无法发送消息".into());
             }
+        }
+        if let Some(receiver) = message.get("receiverId").and_then(Value::as_str) {
+            db.require_workspace_member(receiver)?;
         }
         db.save_chat_message(message)
     })?;

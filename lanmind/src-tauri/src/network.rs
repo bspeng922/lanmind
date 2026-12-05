@@ -61,6 +61,7 @@ pub struct NetworkRuntime {
     stopped: Arc<std::sync::atomic::AtomicBool>,
     workers: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>>,
     sync_peers: Arc<Mutex<HashSet<String>>>,
+    initial_sync_complete: Arc<std::sync::atomic::AtomicBool>,
     membership_recipients: Arc<Mutex<HashSet<String>>>,
     plugin_sessions: Arc<Mutex<plugin_sessions::Rooms>>,
 }
@@ -181,7 +182,10 @@ pub fn start(
     workspace_token: String,
     user_id: String,
 ) -> Result<NetworkRuntime, String> {
-    let context = db.lock().map_err(|error| error.to_string())?.workspace_context()?;
+    let (context, initial_sync_complete) = {
+        let db = db.lock().map_err(|error| error.to_string())?;
+        (db.workspace_context()?, db.has_completed_lan_pull(&user_id)?)
+    };
     if context.workspace_id != workspace_id || context.user_id != user_id {
         return Err("LAN runtime workspace changed".into());
     }
@@ -213,6 +217,7 @@ pub fn start(
         stopped: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         workers: Arc::new(Mutex::new(Vec::new())),
         sync_peers: Arc::new(Mutex::new(HashSet::new())),
+        initial_sync_complete: Arc::new(std::sync::atomic::AtomicBool::new(initial_sync_complete)),
         membership_recipients: Arc::new(Mutex::new(HashSet::new())),
         plugin_sessions: Arc::default(),
     };
@@ -624,7 +629,15 @@ impl NetworkRuntime {
         NetworkStatus {
             node_id: self.node_id.clone(),
             workspace_id: self.workspace_id.clone(),
+            workspace_revision: self.workspace_revision,
             listening_port: self.listening_port,
+            initial_sync: if self.initial_sync_complete.load(Ordering::Acquire) {
+                crate::models::InitialSyncStatus::Complete
+            } else if self.sync_peers.lock().is_ok_and(|peers| !peers.is_empty()) {
+                crate::models::InitialSyncStatus::Syncing
+            } else {
+                crate::models::InitialSyncStatus::Waiting
+            },
             peers: self
                 .peers
                 .lock()

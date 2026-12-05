@@ -862,7 +862,7 @@ impl NetworkRuntime {
             .snapshot()
             .peers
             .into_iter()
-            .find(|p| p.user_id == user_id)
+            .find(|p| p.user_id == user_id && p.workspace_id == self.workspace_id)
             .ok_or_else(|| failure("OFFLINE"))?;
         let address = format!("{}:{}", peer.address, peer.port)
             .parse()
@@ -1401,7 +1401,16 @@ pub async fn lan_share(
 ) -> ShareResult<Value> {
     let runtime = {
         let runtime = state.network.lock().map_err(|_| failure("IO"))?;
-        crate::with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
+        crate::with_workspace_db(&state, &workspace_context, |db| {
+            match &request {
+                ShareCommand::Roots { user_id }
+                | ShareCommand::List { user_id, .. }
+                | ShareCommand::Mkdir { user_id, .. }
+                | ShareCommand::Upload { user_id, .. }
+                | ShareCommand::Download { user_id, .. } => db.require_workspace_member(user_id),
+                _ => Ok(()),
+            }
+        })?;
         runtime.clone()
     };
     tauri::async_runtime::spawn_blocking(move || {

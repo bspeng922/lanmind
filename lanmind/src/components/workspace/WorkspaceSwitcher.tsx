@@ -6,7 +6,8 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { WorkspaceCreateDialog } from './WorkspaceCreateDialog';
 import type { Workspace, WorkspaceMember } from '../../types';
-import { ApiService } from '../../services/api';
+import { ApiService, type InitialSyncStatus } from '../../services/api';
+import { workspaceDisplayName } from '../../utils/workspacePresentation';
 
 /**
  * WorkspaceSwitcher — 顶栏的工作区切换器。
@@ -22,6 +23,7 @@ import { ApiService } from '../../services/api';
 interface WorkspaceSwitcherProps {
   workspace: Workspace | null;
   members?: WorkspaceMember[];
+  initialSync?: InitialSyncStatus;
   currentUserId?: string;
   onOpenWorkspaceSettings: () => void;
   className?: string;
@@ -37,6 +39,7 @@ const ROLE_LABEL_KEYS: Record<WorkspaceMember['role'], string> = {
 export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   workspace,
   members = [],
+  initialSync,
   currentUserId,
   onOpenWorkspaceSettings,
   className = '',
@@ -44,7 +47,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   useLocale();
   const [isOpen, setIsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [addedWorkspace, setAddedWorkspace] = useState<Workspace | null>(null);
+  const [notice, setNotice] = useState<{ workspace: Workspace; inviterName?: string } | null>(null);
   const [switchError, setSwitchError] = useState('');
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -57,27 +60,23 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   const loadWorkspaces = useCallback(async () => {
     try {
       const list = await ApiService.getWorkspaces();
-      if (list && list.length > 0) {
-        setWorkspaces(list);
-      }
+      setWorkspaces(list);
     } catch {
       // ignore
     }
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      void loadWorkspaces();
-    }
-  }, [isOpen, loadWorkspaces]);
+    if (isOpen || (workspace && workspace.ownerId !== currentUserId)) void loadWorkspaces();
+  }, [isOpen, workspace?.id, workspace?.ownerId, currentUserId, loadWorkspaces]);
 
   useEffect(() => {
     if (!isTauri()) return;
-    const subscription = listen<{ action: string; workspace?: Workspace }>('workspace://changed', event => {
-      if (event.payload.action === 'added' && event.payload.workspace) {
-        setAddedWorkspace(event.payload.workspace);
-        void loadWorkspaces();
+    const subscription = listen<{ action: string; workspace?: Workspace; inviterName?: string }>('workspace://changed', ({ payload }) => {
+      if (payload.action === 'added' && payload.workspace) {
+        setNotice({ workspace: payload.workspace, inviterName: payload.inviterName });
       }
+      void loadWorkspaces();
     });
     return () => { void subscription.then(unlisten => unlisten()); };
   }, [loadWorkspaces]);
@@ -130,17 +129,24 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
     };
   }, [isOpen, closeMenu]);
 
-  const name = workspace?.name || tr('settings:workspaceSettings.title');
-  const currentMember = currentUserId
-    ? members.find((member) => member.userId === currentUserId)
-    : undefined;
+  const entries = workspaces.map(item => workspace?.id === item.id
+    ? { ...workspace, ownerName: item.ownerName ?? workspace.ownerName }
+    : item);
+  if (workspace && !entries.some(item => item.id === workspace.id)) entries.push(workspace);
+  const activeWorkspace = entries.find(item => item.id === workspace?.id);
+  const name = activeWorkspace ? workspaceDisplayName(activeWorkspace, currentUserId) : tr('settings:workspaceSettings.title');
+  const admittedMembers = members.filter(member => member.status === 'member');
+  const currentMember = admittedMembers.find(member => member.userId === currentUserId);
+  const syncLabel = activeWorkspace && activeWorkspace.ownerId !== currentUserId && initialSync
+    ? tr(`settings:workspaceSettings.initialSync.${initialSync}`)
+    : '';
 
   const handleSwitch = async (targetId: string) => {
     if (targetId === workspace?.id || !currentUserId) return;
     setSwitchError('');
     try {
       await ApiService.switchWorkspace(targetId, currentUserId);
-      setAddedWorkspace(null);
+      setNotice(null);
       closeMenu();
     } catch (e) {
       setSwitchError(e instanceof Error ? e.message : String(e));
@@ -181,8 +187,15 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
       </div>
 
       <div className="space-y-0.5 max-h-48 overflow-y-auto">
-        {(workspaces.length > 0 ? workspaces : (workspace ? [workspace] : [])).map((ws) => {
+        {entries.map((ws) => {
           const isCurrent = ws.id === workspace?.id;
+          const title = workspaceDisplayName(ws, currentUserId);
+          const owner = ws.ownerId === currentUserId ? tr('settings:workspaceSettings.you') : ws.ownerName;
+          const duplicate = entries.some(other => other.id !== ws.id
+            && workspaceDisplayName(other, currentUserId) === title
+            && (other.ownerId === currentUserId ? tr('settings:workspaceSettings.you') : other.ownerName) === owner);
+          const detail = [owner ? tr('settings:workspaceSettings.workspaceOwnerLabel', { name: owner }) : null,
+            !owner || duplicate ? `#${ws.id.slice(-8)}` : null].filter(Boolean).join(' · ');
           return (
             <button
               key={ws.id}
@@ -195,8 +208,8 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
               }`}
             >
               <div className="min-w-0 flex-1 truncate">
-                <span className="block truncate">{ws.name}</span>
-                <span className="block truncate font-mono text-[9px] text-quiet">{ws.slug}</span>
+                <span className="block truncate">{title}</span>
+                <span className="block truncate text-[10px] text-quiet">{detail}</span>
               </div>
               {isCurrent && <Check className="h-3.5 w-3.5 text-info shrink-0" />}
             </button>
@@ -208,7 +221,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
 
       <div className="flex items-center justify-between px-2.5 py-1 text-[11px] text-sub">
         <span>{tr('settings:workspaceSettings.members')}</span>
-        <span className="font-mono text-quiet">{members.length}</span>
+        <span className="font-mono text-quiet">{admittedMembers.length}</span>
       </div>
       {currentMember && (
         <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-sub">
@@ -220,6 +233,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
       <div className="my-1 border-t border-edge" />
 
       {switchError && <p role="alert" className="px-2.5 py-1.5 text-xs text-danger">{switchError}</p>}
+      {syncLabel && <p className="px-2.5 py-1 text-[11px] text-sub">{syncLabel}</p>}
       {currentUserId && <button type="button" role="menuitem" onClick={() => { closeMenu(); setCreateOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-main hover:bg-hover focus:bg-hover focus:outline-none">
         <Plus className="h-3.5 w-3.5 text-sub" />{tr('settings:workspaceSettings.createWorkspace')}
       </button>}
@@ -256,14 +270,18 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-sub" />
       </button>
 
+      <p role="status" title={syncLabel || undefined} className={syncLabel && initialSync !== 'complete'
+        ? 'max-w-[140px] truncate px-2 text-[10px] leading-tight text-sub' : 'sr-only'}>{syncLabel}</p>
       {typeof document !== 'undefined' && isOpen && menuPosition && menu ? createPortal(menu, document.body) : null}
       {createOpen && currentUserId && <WorkspaceCreateDialog currentUserId={currentUserId} onClose={() => { setCreateOpen(false); buttonRef.current?.focus(); }} onCreated={next => setWorkspaces(previous => [...previous.filter(item => item.id !== next.id), next])} />}
-      {addedWorkspace && <div role="status" className="fixed right-4 top-14 z-[100] max-w-sm rounded-xl border border-edge bg-surface p-4 text-xs text-main shadow-popover">
-        <p>{tr('settings:workspaceSettings.addedToWorkspace', { name: addedWorkspace.name })}</p>
+      {notice && <div role="status" className="fixed right-4 top-14 z-[100] max-w-sm rounded-xl border border-edge bg-surface p-4 text-xs text-main shadow-popover">
+        <p>{notice.inviterName
+          ? tr('settings:workspaceSettings.invitedBy', { inviter: notice.inviterName, name: workspaceDisplayName(notice.workspace, currentUserId) })
+          : tr('settings:workspaceSettings.addedToWorkspace', { name: workspaceDisplayName(notice.workspace, currentUserId) })}</p>
         {switchError && <p role="alert" className="mt-2 text-danger">{switchError}</p>}
         <div className="mt-3 flex items-center justify-end gap-3">
-          <button type="button" onClick={() => void handleSwitch(addedWorkspace.id)} className="text-accent">{tr('settings:workspaceSettings.switchWorkspace')}</button>
-          <button type="button" aria-label={tr('common:header.close')} onClick={() => setAddedWorkspace(null)}><X className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => void handleSwitch(notice.workspace.id)} className="text-accent">{tr('settings:workspaceSettings.switchWorkspace')}</button>
+          <button type="button" aria-label={tr('common:header.close')} onClick={() => setNotice(null)}><X className="h-3.5 w-3.5" /></button>
         </div>
       </div>}
     </div>

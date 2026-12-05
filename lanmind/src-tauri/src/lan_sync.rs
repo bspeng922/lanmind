@@ -203,6 +203,15 @@ impl Database {
             | u8::from(enabled.get("wiki") == Some(&true)) * WIKI)
     }
 
+    pub(crate) fn has_completed_lan_pull(&self, local_user: &str) -> Result<bool, String> {
+        self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM lan_sync_cursors
+                 WHERE workspace_id=active_workspace_id() AND local_user_id=?
+                   AND json_extract(cursor_json, '$.value.through')=0)",
+            [local_user], |row| row.get(0),
+        ).map_err(|error| error.to_string())
+    }
+
     pub(crate) fn lan_cursor(
         &self,
         local_user: &str,

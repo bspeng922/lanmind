@@ -929,6 +929,10 @@ mod tests {
             "id": "active", "title": "Active",
             "content": "We received mentioned.png.\n\n![x][attachment]\n\n[attachment]: assets/active%20%E4%B8%AD%E6%96%87.png\n\n<a href=\"../assets/missing.png\">missing</a>"
         }), None, &scope.user_id).unwrap();
+        db.conn.execute(
+            "INSERT INTO workspace_members VALUES(?, 'another-user', 'member', 'member', '', NULL, NULL)",
+            [&scope.workspace_id],
+        ).unwrap();
         let private_project = db
             .create_project(json!({ "name": "Private" }), "another-user")
             .unwrap();

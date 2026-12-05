@@ -92,6 +92,25 @@ fn encrypted_grant_adds_workspace_without_switching_and_is_idempotent() {
 }
 
 #[test]
+fn naming_an_invitation_is_atomic_and_delivers_the_workspace_name() {
+    let owner = database("owner");
+    let recipient = database("recipient");
+    pair(&owner, &recipient);
+    let original = owner.workspace_record().unwrap();
+    assert!(owner.invite_workspace_member("recipient", Some("member"), "owner", " ").is_err());
+    assert!(owner.invite_workspace_member("missing", Some("member"), "owner", "Project Team").is_err());
+    assert_eq!(owner.workspace_record().unwrap().name, original.name);
+    assert!(owner.require_workspace_member("recipient").is_err());
+    owner.invite_workspace_member("recipient", Some("member"), "owner", " Project Team ").unwrap();
+
+    let packet = owner.membership_packets_for("recipient").unwrap().remove(0);
+    let before = recipient.workspace_context().unwrap();
+    let shared = recipient.receive_membership_packet(&packet).unwrap().unwrap();
+    assert_eq!(shared.name, "Project Team");
+    assert_eq!(recipient.workspace_context().unwrap(), before);
+}
+
+#[test]
 fn delegated_admin_can_add_a_third_device_without_owner_online() {
     let owner = database("owner");
     let admin = database("admin");
