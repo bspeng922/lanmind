@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from 'react-dom';
 import { ListFilter } from 'lucide-react';
 import { Task } from '../types';
-import { countTaskFilters, countTaskLayoutSettings, ProjectLayout } from '../utils/taskLayout';
+import { countTaskFilters, countTaskLayoutSettings, isDefaultTaskSort, ProjectLayout } from '../utils/taskLayout';
 import { TaskFilterContext, TaskLayoutPanel } from './TaskLayoutPanel';
 
 interface TaskFilterButtonProps extends TaskFilterContext {
@@ -94,7 +94,7 @@ export const TaskFilterButton: React.FC<TaskFilterButtonProps> = ({ tasks, layou
 
   return <div ref={rootRef} className="relative shrink-0">
     <button ref={buttonRef} type="button" className="project-toolbar-icon task-filter-trigger" data-active={isOpen || activeCount > 0}
-      title={tr('tasks:taskLayoutPanel.filterCount', { count: countTaskFilters(layout), sort: tr(layout.sortMode === 'manual' ? 'tasks:taskLayoutPanel.defaultOrder' : 'tasks:taskLayoutPanel.sortActive') })} aria-label={tr("tasks:taskFilterButton.sortingAndFilters2")} aria-haspopup="dialog"
+      title={tr('tasks:taskLayoutPanel.filterCount', { count: countTaskFilters(layout), sort: tr(isDefaultTaskSort(layout) ? 'tasks:taskLayoutPanel.defaultOrder' : 'tasks:taskLayoutPanel.sortActive') })} aria-label={tr("tasks:taskFilterButton.sortingAndFilters2")} aria-haspopup="dialog"
       aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={handleToggle}>
       <ListFilter className="h-4 w-4" />
       {activeCount > 0 && <span className="task-filter-indicator" aria-hidden="true" />}

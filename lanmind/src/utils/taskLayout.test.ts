@@ -36,6 +36,9 @@ test('migrates scalar preferences, keeps view/group/sort, and validates array pr
   assert.deepEqual(normalizeTaskLayout({ priorityFilter: ['P1', 'P1', 'bad', 5], projectFilter: [null, 'a', null, 5], tagFilter: ['', 'ALL'], sortMode: 'bad' }).priorityFilter, ['P1']);
   assert.deepEqual(normalizeTaskLayout({ projectFilter: [null, 'a', null, 5] }).projectFilter, [null, 'a']);
   assert.deepEqual(normalizeTaskLayout(null), DEFAULT_PROJECT_LAYOUT);
+  assert.deepEqual(normalizeTaskLayout({ sortMode: 'manual', sortDirection: 'desc' }), DEFAULT_PROJECT_LAYOUT);
+  assert.equal(normalizeTaskLayout({ sortMode: 'dueDate' }).sortDirection, 'asc');
+  assert.equal(normalizeTaskLayout({ sortMode: 'dueDate', sortDirection: 'desc' }).sortDirection, 'desc');
 });
 
 test('uses OR within a dimension and AND across priorities, statuses, dates, tags, people and projects', () => {
@@ -57,7 +60,7 @@ test('explicit status selections override default completed and abandoned visibi
   assert.deepEqual(ids(filterTasksByLayout(tasks, layout(), '', now)), ['a']);
   assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ showCompleted: true }), '', now)), ['a', 'done']);
   // 已完成与已取消都是「显式选中才可见」。旧字面量走回退路径，组令牌走状态模型。
-  assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ statusFilter: [groupFilterValue('completed'), groupFilterValue('cancelled')] }), '', now)), ['done', 'abandoned']);
+  assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ statusFilter: [groupFilterValue('completed'), groupFilterValue('cancelled')] }), '', now)), ['abandoned', 'done']);
 });
 
 test('migrates saved legacy status preferences to group tokens', () => {
@@ -79,7 +82,7 @@ test('group tokens match every state in the group, while a state id matches only
     task({ id: 'legacy', status: 'in_progress' }),
   ];
   // 组令牌：三个都命中，与是否带 stateId 无关。
-  assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ statusFilter: [groupFilterValue('started')] }), '', now)), ['explicit', 'review', 'legacy']);
+  assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ statusFilter: [groupFilterValue('started')] }), '', now)), ['explicit', 'legacy', 'review']);
   // 具体状态 id：只命中携带该 id 的工作项，同组的另一个不会被带上。
   assert.deepEqual(ids(filterTasksByLayout(tasks, layout({ statusFilter: ['state-in-progress'] }), '', now)), ['explicit']);
   // 显式 stateGroup 优先于旧 status：旧 status 为 todo 的工作项仍按 started 组筛选。
@@ -109,7 +112,7 @@ test('in progress and blocked share the started group but stay distinguishable b
   // 只有旧 status 字面量的工作项则相反：组认得，名称拿不回「Blocked」而是组名。
   assert.equal(isBlocked(legacyLiterals, states), false);
   // 同一组筛选项把进行中与阻塞一并纳入，说明「阻塞」不是筛选维度而是独立的展示状态。
-  assert.deepEqual(ids(filterTasksByLayout([running, blocked], layout({ statusFilter: [groupFilterValue('started')] }), '', now)), ['running', 'blocked']);
+  assert.deepEqual(ids(filterTasksByLayout([running, blocked], layout({ statusFilter: [groupFilterValue('started')] }), '', now)), ['blocked', 'running']);
   // 按具体状态 id 筛选时两者才分得开：group 是筛选维度，name 不是。
   assert.deepEqual(ids(filterTasksByLayout([running, blocked], layout({ statusFilter: ['state-blocked'] }), '', now)), ['blocked']);
 });
@@ -151,11 +154,13 @@ test('relative dates use local day boundaries, exclude terminal tasks from overd
   assert.equal(matchesTaskDate(task({ dueDate: '2026-09-15' }), ['upcoming'], now), true);
 });
 
-test('sorting supports both directions, stable ties, missing dates last, and default input order', () => {
+test('sorting supports both directions, stable ties, missing dates last, and ascending due dates by default', () => {
   const tasks = [task({ id: 'z', dueDate: null }), task({ id: 'b', dueDate: '2026-09-15' }), task({ id: 'a' }), task({ id: 'c' })];
   assert.deepEqual(ids([...tasks].sort((a, b) => compareTasks(a, b, layout({ sortMode: 'dueDate' })))), ['a', 'c', 'b', 'z']);
   assert.deepEqual(ids([...tasks].sort((a, b) => compareTasks(a, b, layout({ sortMode: 'dueDate', sortDirection: 'desc' })))), ['b', 'a', 'c', 'z']);
-  assert.deepEqual(ids(filterTasksByLayout(tasks, layout(), '', now)), ['z', 'b', 'a', 'c']);
+  assert.deepEqual(ids(filterTasksByLayout(tasks, layout(), '', now)), ['a', 'c', 'b', 'z']);
+  const times = [task({ id: 'late', dueDate: '2026-09-14 11:30' }), task({ id: 'early', dueDate: '2026-09-14T09:30' })];
+  assert.deepEqual(ids(filterTasksByLayout(times, layout(), '', now)), ['early', 'late']);
   assert.deepEqual(ids(filterTasksByLayout([task({ id: 'later', startDate: '2026-09-15' }), task({ id: 'earlier', startDate: '2026-09-13' })], layout({ sortMode: 'startDate' }), '', now)), ['earlier', 'later']);
 });
 
@@ -170,6 +175,6 @@ test('calendar filters actual recurring occurrences rather than the old anchor d
 
 test('calendar includes undated and start-only tasks, but unscheduled filters only fully undated tasks', () => {
   const tasks = [task({ id: 'undated', dueDate: null }), task({ id: 'start-only', dueDate: null, startDate: '2026-09-14' })];
-  assert.deepEqual(ids(selectCalendarTasks(tasks, layout(), '', '2026-09-01', '2026-09-30', now).undated), ['undated', 'start-only']);
+  assert.deepEqual(ids(selectCalendarTasks(tasks, layout(), '', '2026-09-01', '2026-09-30', now).undated), ['start-only', 'undated']);
   assert.deepEqual(ids(selectCalendarTasks(tasks, layout({ dateFilter: ['unscheduled'] }), '', '2026-09-01', '2026-09-30', now).undated), ['undated']);
 });

@@ -105,7 +105,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-surface border border-edge rounded-2xl max-w-md w-full p-6 space-y-5 shadow-popover animate-in fade-in zoom-in-95 duration-150">
+      <div className="ui-dialog-fit bg-surface border border-edge rounded-2xl max-w-md w-full overflow-y-auto p-6 space-y-5 shadow-popover animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between pb-3 border-b border-edge">
           <div className="flex items-center space-x-2 text-info">
             <UserCheck className="w-5 h-5" />

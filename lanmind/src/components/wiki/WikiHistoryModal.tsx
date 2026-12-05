@@ -172,7 +172,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
         }
       }}
     >
-      <div className="relative flex flex-col w-full max-w-5xl max-h-[88vh] rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-main">
+      <div className="ui-dialog-fit relative flex w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-main">
         {/* 顶部面包屑与关闭按钮 */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-edge px-5 bg-canvas/60">
           <nav className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs text-quiet mr-4">
@@ -211,7 +211,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
         </div>
 
         {/* 主栏历史内容 */}
-        <div className="flex-1 overflow-auto p-5 md:p-6 w-full">
+        <div className="ui-dialog-body w-full p-5 md:p-6">
           {/* 标题与描述 */}
           <div className="mb-5">
             <h1 className="text-lg md:text-xl font-bold tracking-tight text-main mb-1.5">{tr('wiki:wikiHistory.title')}</h1>
@@ -385,10 +385,10 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
           onClick={() => setPreviewRevision(null)}
         >
           <div
-            className="flex h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
+            className="ui-dialog-fit flex w-full max-w-3xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-edge px-5 py-3 bg-canvas/50">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3 bg-canvas/50">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-main text-sm">
                   {previewRevision.id === '__current__'
@@ -424,7 +424,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-auto p-6 select-text">
+            <div className="ui-dialog-body p-6 select-text">
               <h2 className="text-xl font-bold text-main mb-4">{previewRevision.title || tr('wiki:wikiView.untitledPage') || '未命名文档'}</h2>
               <div className="prose max-w-none">
                 <WikiPagePreview content={previewRevision.content} />
@@ -443,10 +443,10 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
           onClick={() => setCompareRevisions(null)}
         >
           <div
-            className="flex h-[90vh] w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
+            className="ui-dialog-fit flex w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-edge px-5 py-3 bg-canvas/50">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3 bg-canvas/50">
               <div className="flex items-center gap-2">
                 <GitCompare className="h-4 w-4 text-accent" />
                 <span className="font-semibold text-main text-sm">
@@ -463,12 +463,12 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-edge flex-1 min-h-0 overflow-hidden">
-              <div className="flex flex-col overflow-hidden">
+            <div className="ui-dialog-body grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-edge">
+              <div className="min-w-0">
                 <div className="border-b border-edge/60 bg-input/40 px-4 py-2 text-xs font-semibold text-main">
                   v.{compareRevisions[0].version} ({formatRevisionDate(compareRevisions[0].createdAt, locale)})
                 </div>
-                <div className="flex-1 overflow-auto p-4 select-text">
+                <div className="p-4 select-text [overflow-wrap:anywhere]">
                   <h3 className="font-bold text-base mb-2">{compareRevisions[0].title}</h3>
                   <pre className="font-mono text-xs whitespace-pre-wrap leading-relaxed text-sub">
                     {compareRevisions[0].content}
@@ -476,11 +476,11 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col overflow-hidden">
+              <div className="min-w-0">
                 <div className="border-b border-edge/60 bg-input/40 px-4 py-2 text-xs font-semibold text-main">
                   v.{compareRevisions[1].version} ({formatRevisionDate(compareRevisions[1].createdAt, locale)})
                 </div>
-                <div className="flex-1 overflow-auto p-4 select-text">
+                <div className="p-4 select-text [overflow-wrap:anywhere]">
                   <h3 className="font-bold text-base mb-2">{compareRevisions[1].title}</h3>
                   <pre className="font-mono text-xs whitespace-pre-wrap leading-relaxed text-sub">
                     {compareRevisions[1].content}

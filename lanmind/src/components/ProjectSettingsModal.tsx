@@ -180,9 +180,9 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200 font-sans"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="relative flex h-[88vh] w-[1140px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div className="ui-dialog-fit relative flex w-full max-w-[1140px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* Top Breadcrumb & Close Bar */}
-        <div className="flex items-center justify-between border-b border-edge bg-surface px-6 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-edge bg-surface px-6 py-3.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-sub">
             <span
               className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -203,7 +203,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
         </div>
 
         {/* Main Body: Responsive Navigation Tabs + Right Content */}
-        <div className="flex flex-1 min-h-0 flex-col md:flex-row overflow-hidden">
+        <div className="flex flex-[1_1_auto] min-h-0 flex-col md:flex-row overflow-hidden">
           {/* Navigation */}
           <div className="flex md:w-48 shrink-0 flex-row md:flex-col gap-1 overflow-x-auto border-b md:border-b-0 md:border-r border-edge bg-surface/80 p-2.5 md:p-3">
             <div className="hidden md:block px-3 py-1.5 text-caption font-bold uppercase tracking-wider text-quiet">
@@ -251,7 +251,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
           </div>
 
           {/* Right Scrollable Content Pane */}
-          <div className={`flex-1 min-w-0 overflow-y-auto bg-canvas/50 ${activeTab === 'members' ? 'p-4' : 'p-6'}`}>
+          <div className={`ui-dialog-body min-w-0 bg-canvas/50 ${activeTab === 'members' ? 'p-4' : 'p-6'}`}>
             {statusMessage && (
               <div
                 className={`mb-5 flex items-center gap-2 rounded-xl border p-3 text-xs ${
@@ -486,7 +486,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
         </div>
 
         {/* Modal Bottom Footer — Unified with other modals */}
-        <div className="flex items-center justify-between border-t border-edge bg-canvas/40 px-6 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-edge bg-canvas/40 px-6 py-3.5">
           <div className="text-xs text-quiet">
             {isProjectAdmin ? tr('projects:projectSettings.archiveOrDeleteHint') : tr('projects:projectSettings.readOnlyPermission')}
           </div>

@@ -27,7 +27,7 @@ for (const kind of ['activity', 'sync']) {
     await expect(pager).toContainText('第 3 / 3 页');
     await expect(pager.getByRole('button', { name: '下一页' })).toBeDisabled();
     await expect(dialog.getByText(record(5), { exact: kind === 'activity' })).toBeVisible();
-    expect((await dialog.locator('section').boundingBox())!.height).toBe(initialHeight);
+    expect((await dialog.locator('section').boundingBox())!.height).toBeLessThan(initialHeight);
     await dialog.getByRole('button', { name: refresh }).click();
     await expect(pager).toContainText('第 1 / 3 页');
     await expect(pager).toContainText('共 46 条');
@@ -50,7 +50,7 @@ for (const kind of ['activity', 'sync']) {
     await page.evaluate(() => { (window as any).__paginationFixture.failPage = 2; });
     await pager.getByRole('button', { name: '下一页' }).click();
     await expect(dialog.getByRole('alert')).toContainText('测试读取失败');
-    expect((await dialog.locator('section').boundingBox())!.height).toBe(initialHeight);
+    expect((await dialog.locator('section').boundingBox())!.height).toBeLessThan(initialHeight);
     await page.evaluate(() => { (window as any).__paginationFixture.failPage = 0; });
     await dialog.getByRole('button', { name: '重试', exact: true }).click();
     await expect(pager).toContainText('第 2 / 3 页');
@@ -62,7 +62,7 @@ for (const kind of ['activity', 'sync']) {
     await expect(pager.getByRole('button', { name: '上一页' })).toBeDisabled();
     await expect(pager.getByRole('button', { name: '下一页' })).toBeDisabled();
     await expect(dialog.getByText(kind === 'activity' ? '暂无动态' : '暂无同步变动日志', { exact: true })).toBeVisible();
-    expect((await dialog.locator('section').boundingBox())!.height).toBe(initialHeight);
+    expect((await dialog.locator('section').boundingBox())!.height).toBeLessThan(initialHeight);
   });
 
   for (const theme of ['light', 'dark']) test(`${kind}: ${theme} paging remains visible on a narrow screen`, async ({ page }, info) => {

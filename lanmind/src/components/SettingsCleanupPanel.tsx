@@ -503,114 +503,118 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       {isConfirmModalOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm sm:p-6 overflow-y-auto animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm sm:p-6 animate-in fade-in duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-          <div className="settings-dialog glass-panel relative w-full max-w-md max-h-[90vh] my-auto overflow-y-auto rounded-2xl border border-edge bg-surface shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3 text-danger">
-                <div className="w-10 h-10 rounded-xl bg-danger/12 border border-danger/25 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5" />
+            <div role="dialog" aria-modal="true" aria-labelledby={`${confirmInputId}-title`} aria-busy={isCleaning}
+              className="ui-dialog-fit glass-panel flex w-full max-w-md flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
+              {/* Header */}
+              <header className="flex shrink-0 items-start justify-between gap-3 border-b border-edge px-5 py-4">
+                <div className="flex items-center gap-3 text-danger">
+                  <div className="w-10 h-10 rounded-xl bg-danger/12 border border-danger/25 flex items-center justify-center">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 id={`${confirmInputId}-title`} className="text-base font-bold text-main">
+                      {tr('settings:cleanup.modalTitle')}
+                    </h3>
+                    <p className="text-xs text-sub mt-0.5">
+                      {tr('settings:cleanup.modalSubtitle')}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-main">
-                    {tr('settings:cleanup.modalTitle')}
-                  </h3>
-                  <p className="text-xs text-sub mt-0.5">
-                    {tr('settings:cleanup.modalSubtitle')}
-                  </p>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmModalOpen(false)}
+                  disabled={isCleaning}
+                  className="ui-modal-close-btn"
+                  aria-label={tr('common:header.close')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+
+              <div className="ui-dialog-body space-y-4 p-5">
+                {/* Selected items summary */}
+                <div className="settings-card space-y-2 rounded-xl bg-card/60 border border-edge p-3.5 text-xs">
+                  <div className="flex items-center justify-between text-sub border-b border-edge/60 pb-2">
+                    <span>{tr('settings:cleanup.scopeLabel')}</span>
+                    <span className="font-semibold text-main">
+                      {scope === 'all' ? tr('settings:cleanup.allWorkspaces') : tr('settings:cleanup.currentWorkspace')}
+                    </span>
+                  </div>
+                  <div className="text-sub pt-1">
+                    <span className="block mb-1.5 font-medium text-main">{tr('settings:cleanup.itemsToClean')}</span>
+                    <ul className="space-y-1 pl-4 list-disc text-danger">
+                      {selectedCategories.tasks && <li>{tr('settings:cleanup.itemTasks')}</li>}
+                      {selectedCategories.wiki && <li>{tr('settings:cleanup.itemWiki')}</li>}
+                      {selectedCategories.chat && <li>{tr('settings:cleanup.itemChat')}</li>}
+                      {selectedCategories.ai && <li>{tr('settings:cleanup.itemAi')}</li>}
+                    </ul>
+                  </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsConfirmModalOpen(false)}
-                disabled={isCleaning}
-                className="ui-modal-close-btn"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            {/* Selected items summary */}
-            <div className="settings-card space-y-2 rounded-xl bg-card/60 border border-edge p-3.5 text-xs">
-              <div className="flex items-center justify-between text-sub border-b border-edge/60 pb-2">
-                <span>{tr('settings:cleanup.scopeLabel')}</span>
-                <span className="font-semibold text-main">
-                  {scope === 'all' ? tr('settings:cleanup.allWorkspaces') : tr('settings:cleanup.currentWorkspace')}
-                </span>
-              </div>
-              <div className="text-sub pt-1">
-                <span className="block mb-1.5 font-medium text-main">{tr('settings:cleanup.itemsToClean')}</span>
-                <ul className="space-y-1 pl-4 list-disc text-danger">
-                  {selectedCategories.tasks && <li>{tr('settings:cleanup.itemTasks')}</li>}
-                  {selectedCategories.wiki && <li>{tr('settings:cleanup.itemWiki')}</li>}
-                  {selectedCategories.chat && <li>{tr('settings:cleanup.itemChat')}</li>}
-                  {selectedCategories.ai && <li>{tr('settings:cleanup.itemAi')}</li>}
-                </ul>
-              </div>
-            </div>
-
-            {/* Error prompt if any */}
-            {cleanError && (
-              <div className="p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs">
-                {cleanError}
-              </div>
-            )}
-
-            {/* Confirmation Input */}
-            <div className="space-y-2">
-              <label
-                htmlFor={confirmInputId}
-                className="block text-xs font-medium text-main"
-              >
-                {tr('settings:cleanup.confirmKeywordPrompt')}
-              </label>
-              <input
-                id={confirmInputId}
-                type="text"
-                value={confirmKeyword}
-                onChange={(e) => setConfirmKeyword(e.target.value)}
-                placeholder={tr('settings:cleanup.confirmKeywordPlaceholder')}
-                disabled={isCleaning}
-                autoFocus
-                className="w-full px-3.5 py-2.5 rounded-xl border border-edge bg-canvas text-main text-xs focus:outline-hidden focus:ring-2 focus:ring-danger/50 focus:border-danger font-mono transition-all"
-              />
-            </div>
-
-            {/* Action buttons */}
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsConfirmModalOpen(false)}
-                disabled={isCleaning}
-                className="ui-cancel-button px-4 py-2 rounded-full text-xs font-medium"
-              >
-                {tr('settings:cleanup.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={executeCleanup}
-                disabled={!isKeywordValid || isCleaning}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl bg-danger hover:bg-danger/90 text-white text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {isCleaning ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
-                    <span>{tr('settings:cleanup.cleaning')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{tr('settings:cleanup.confirmExecute')}</span>
-                  </>
+                {/* Error prompt if any */}
+                {cleanError && (
+                  <div className="p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs">
+                    {cleanError}
+                  </div>
                 )}
-              </button>
+
+                {/* Confirmation Input */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor={confirmInputId}
+                    className="block text-xs font-medium text-main"
+                  >
+                    {tr('settings:cleanup.confirmKeywordPrompt')}
+                  </label>
+                  <input
+                    id={confirmInputId}
+                    type="text"
+                    value={confirmKeyword}
+                    onChange={(e) => setConfirmKeyword(e.target.value)}
+                    placeholder={tr('settings:cleanup.confirmKeywordPlaceholder')}
+                    disabled={isCleaning}
+                    autoFocus
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-edge bg-canvas text-main text-xs focus:outline-hidden focus:ring-2 focus:ring-danger/50 focus:border-danger font-mono transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-edge px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmModalOpen(false)}
+                  disabled={isCleaning}
+                  className="ui-cancel-button px-4 py-2 rounded-full text-xs font-medium"
+                >
+                  {tr('settings:cleanup.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={executeCleanup}
+                  disabled={!isKeywordValid || isCleaning}
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-danger hover:bg-danger/90 text-white text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {isCleaning ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
+                      <span>{tr('settings:cleanup.cleaning')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{tr('settings:cleanup.confirmExecute')}</span>
+                    </>
+                  )}
+                </button>
+              </footer>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

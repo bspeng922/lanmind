@@ -106,26 +106,31 @@ export const ModelProvidersPanel: React.FC = () => {
     void loadCatalog();
   }, [loadCatalog]);
 
-  const imageModelKey = modelKey(catalog.defaults.image);
-  const imageModels = catalog.connections
-    .filter((connection) => connection.providerType === IMAGE_PROVIDER && connection.enabled && connection.bound)
+  const modelOptions = (purpose: "chat" | "image") => catalog.connections
+    .filter((connection) => connection.enabled && connection.bound
+      && (connection.providerType === IMAGE_PROVIDER) === (purpose === "image"))
     .flatMap((connection) => connection.models
       .filter((model) => model.enabled && !model.missing)
       .map((model) => ({
         value: modelKey({ connectionId: connection.id, modelEntryId: model.id }),
         label: `${model.displayName} · ${connection.name}`,
       })));
+  const chatModelKey = modelKey(catalog.defaults.chat);
+  const chatModels = modelOptions("chat");
+  const imageModelKey = modelKey(catalog.defaults.image);
+  const imageModels = modelOptions("image");
   if (imageModelKey && !imageModels.some((option) => option.value === imageModelKey)) {
     imageModels.push({ value: imageModelKey, label: tr("ai:image.modelUnavailable") });
   }
-  const setImageModel = async (key: string) => {
-    if (busy) return;
+  const setDefaultModel = async (purpose: "chat" | "image", key: string) => {
+    if (busy || key === modelKey(catalog.defaults[purpose])) return;
     setPendingAction("default");
     setError("");
     setNotice("");
     try {
-      await AI.call("default.set", { purpose: "image", modelRef: parseModelKey(key) });
+      await AI.call("default.set", { purpose, modelRef: parseModelKey(key) });
       await loadCatalog();
+      setNotice(tr("settings:settingsModal.modelSettingsSavedAutomatically"));
     } catch (error) {
       setError(aiError(error));
     } finally {
@@ -434,6 +439,27 @@ export const ModelProvidersPanel: React.FC = () => {
         </div>
       </section>
 
+      <section aria-labelledby={`${modalTitleId}-chat-model`} className="settings-card rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
+        <div className="provider-assistant-row flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h4 id={`${modalTitleId}-chat-model`} className="text-xs font-bold text-main">{tr("ai:v2.defaultChatModel")}</h4>
+            <p id={`${modalTitleId}-chat-model-hint`} className="mt-0.5 text-meta text-quiet">{tr("ai:v2.defaultChatModelHint")}</p>
+          </div>
+          <div className="w-full max-w-72">
+            <ThemeSelect
+              ariaLabel={tr("ai:v2.defaultChatModel")}
+              ariaDescribedBy={`${modalTitleId}-chat-model-hint`}
+              value={chatModelKey}
+              options={chatModels}
+              placeholder={tr(chatModelKey ? "ai:v2.modelUnavailable" : chatModels.length ? "ai:v2.selectModel" : "ai:v2.noChatModels")}
+              onChange={(key) => void setDefaultModel("chat", key)}
+              disabled={busy || !chatModels.length}
+              portal
+            />
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby={`${modalTitleId}-image-model`} className="settings-card rounded-2xl border border-edge bg-surface/80 p-4 shadow-soft">
         <div className="provider-assistant-row flex items-center justify-between gap-4">
           <div className="min-w-0">
@@ -445,7 +471,7 @@ export const ModelProvidersPanel: React.FC = () => {
               ariaLabel={tr("ai:image.defaultModel")}
               value={imageModelKey}
               options={[{ value: "", label: tr("ai:image.disabled") }, ...imageModels]}
-              onChange={(key) => void setImageModel(key)}
+              onChange={(key) => void setDefaultModel("image", key)}
               disabled={busy}
               portal
             />
@@ -464,7 +490,7 @@ export const ModelProvidersPanel: React.FC = () => {
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 p-3 text-xs text-success">
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 p-3 text-xs text-success">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice("")} className="ml-auto text-success/70 hover:text-success">
@@ -482,7 +508,7 @@ export const ModelProvidersPanel: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="provider-editor settings-dialog glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+          <div className="provider-editor ui-dialog-fit glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
             <div className="provider-editor-header flex items-center justify-between border-b border-edge/70 px-6 py-4">
             <div className="flex items-center gap-2">
               <span id={modalTitleId} className="text-sm font-bold text-main">
@@ -503,7 +529,7 @@ export const ModelProvidersPanel: React.FC = () => {
             </button>
           </div>
 
-          <div className="provider-editor-body flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4 text-body scrollbar-thin">
+          <div className="provider-editor-body ui-dialog-body px-6 py-5 space-y-4 text-body scrollbar-thin">
             {error && <p role="alert" className="ai-v2-error">{error}</p>}
             <div className="flex items-center justify-between gap-4 rounded-xl border border-edge p-3">
               <div className="space-y-1">

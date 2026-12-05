@@ -179,7 +179,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
         className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-col w-full max-w-md bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
+        <div className="ui-dialog-fit flex flex-col w-full max-w-md bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-edge bg-canvas/40">
             <div className="flex items-center space-x-2.5">
@@ -213,7 +213,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <form onSubmit={handleSubmit} className="ui-dialog-body space-y-4 p-5">
             {errorMessage && (
               <div className="flex items-center gap-2 p-3 text-xs text-danger bg-rose-500/10 border border-rose-500/20 rounded-xl">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />

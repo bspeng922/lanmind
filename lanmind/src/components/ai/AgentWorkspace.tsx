@@ -498,7 +498,7 @@ export const AgentWorkspace: React.FC<Props> = ({
         createPortal(
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6 backdrop-blur-sm" onClick={(e) => e.stopPropagation()}>
             <section
-              className="settings-dialog glass-panel max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl border border-subtle bg-surface p-5 shadow-popover"
+              className="ui-dialog-fit glass-panel w-full max-w-2xl overflow-auto rounded-2xl border border-subtle bg-surface p-5 shadow-popover"
               role="dialog"
               aria-modal="true"
               aria-label={tr('ai:v2.settings')}

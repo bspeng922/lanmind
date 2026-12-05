@@ -96,6 +96,7 @@ export function getTaskFilterOptions(tasks: Task[], layout: ProjectLayout, conte
 export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, layout, onLayoutChange, mode = 'filters', scope = 'task', activeView = layout.view, ...context }: TaskLayoutPanelProps) => {
   useLocale();
   const prefix = scope === 'project' ? tr('tasks:taskLayoutPanel.project') : tr('tasks:taskLayoutPanel.task');
+  const descending = layout.sortDirection === 'desc';
   const options = getTaskFilterOptions(tasks, layout, { ...context, scope });
   const hasActiveFilters =
     layout.dateFilter.length > 0 ||
@@ -105,11 +106,11 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
     layout.assigneeFilter.length > 0 ||
     layout.projectFilter.length > 0;
 
-  const select = (label: string, field: 'groupMode' | 'sortMode' | 'sortDirection', choices: ThemeSelectOption[], disabled = false) => (
-    <div className="project-layout-row" data-field={field} key={field}>
+  const selectGroup = (label: string) => (
+    <div className="project-layout-row" data-field="groupMode">
       <span>{label}</span>
-      <ThemeSelect portal popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${label}`} value={layout[field]} options={choices} disabled={disabled}
-        onChange={(value) => onLayoutChange(field === 'sortMode' ? { sortMode: value as TaskSortMode, sortDirection: defaultSortDirection(value as TaskSortMode) } : { [field]: value })} />
+      <ThemeSelect portal popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${label}`} value={layout.groupMode} options={GROUPS}
+        onChange={(value) => onLayoutChange({ groupMode: value as ProjectLayout['groupMode'] })} />
     </div>
   );
   const multiple = (label: string, field: TaskFilterField, searchable = false) => {
@@ -164,23 +165,26 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
     <details open className="project-layout-section">
       <summary>{tr('tasks:taskLayoutPanel.sort')}<ChevronDown className="h-3.5 w-3.5" /></summary>
       <div className="space-y-1.5 pb-3">
-        {activeView === 'project' && select(tr('tasks:taskLayoutPanel.group'), 'groupMode', GROUPS)}
+        {activeView === 'project' && selectGroup(tr('tasks:taskLayoutPanel.group'))}
         <div className="project-layout-row" data-field="sortMode">
           <span>{tr('tasks:taskLayoutPanel.sort')}</span>
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="flex-1 min-w-0">
-              <ThemeSelect portal popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${tr('tasks:taskLayoutPanel.sort')}`} value={layout.sortMode === 'manual' ? 'dueDate' : layout.sortMode} options={SORTS}
+              <ThemeSelect portal popoverOwnerId={id} menuClassName="task-filter-select-menu" ariaLabel={`${prefix}${tr('tasks:taskLayoutPanel.sort')}`} value={layout.sortMode} options={SORTS}
                 onChange={(value) => onLayoutChange({ sortMode: value as TaskSortMode, sortDirection: defaultSortDirection(value as TaskSortMode) })} />
             </div>
             <div data-field="sortDirection" className="shrink-0">
               <button
                 type="button"
                 className="h-8 w-8 flex items-center justify-center rounded-md border border-subtle bg-surface text-sub hover:text-main hover:bg-hover transition-colors cursor-pointer shadow-2xs"
-                title={layout.sortDirection === 'desc' ? `${tr('tasks:taskLayoutPanel.descending')} (点击切换为升序)` : `${tr('tasks:taskLayoutPanel.ascending')} (点击切换为降序)`}
+                title={tr('tasks:taskLayoutPanel.switchSortDirection', {
+                  current: tr(descending ? 'tasks:taskLayoutPanel.descending' : 'tasks:taskLayoutPanel.ascending'),
+                  next: tr(descending ? 'tasks:taskLayoutPanel.ascending' : 'tasks:taskLayoutPanel.descending'),
+                })}
                 aria-label={`${prefix}${tr('tasks:taskLayoutPanel.direction')}`}
-                onClick={() => onLayoutChange({ sortDirection: layout.sortDirection === 'desc' ? 'asc' : 'desc' })}
+                onClick={() => onLayoutChange({ sortDirection: descending ? 'asc' : 'desc' })}
               >
-                {layout.sortDirection === 'desc' ? (
+                {descending ? (
                   <ArrowDownWideNarrow className="w-3.5 h-3.5 text-primary" />
                 ) : (
                   <ArrowUpNarrowWide className="w-3.5 h-3.5 text-primary" />

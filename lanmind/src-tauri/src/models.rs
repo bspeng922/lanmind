@@ -541,6 +541,25 @@ pub struct QuickParseResult {
     pub tags: Vec<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickParseHourlyReminder {
+    pub task: QuickParseResult,
+    pub starts_at: String,
+    pub ends_at: String,
+    pub minute: i16,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickParseBatch {
+    pub tasks: Vec<QuickParseResult>,
+    #[serde(default)]
+    pub hourly_reminders: Vec<QuickParseHourlyReminder>,
+    #[serde(default)]
+    pub needs_clarification: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportMetrics {

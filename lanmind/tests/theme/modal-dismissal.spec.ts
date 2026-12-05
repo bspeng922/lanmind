@@ -16,12 +16,12 @@ for (const form of [
     await expect(dialog).toHaveCSS('backdrop-filter', /^blur\(/);
     const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
     await name.fill('Unsaved changes');
-    await dialog.click({ position: { x: 4, y: 4 } });
+    await page.mouse.click(4, 4);
     await expect(name).toHaveValue('Unsaved changes');
     await expect(settings).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await settings.click({ position: { x: 4, y: 4 } });
+    await page.mouse.click(4, 4);
     await expect(settings).toBeVisible();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(settings).toHaveCount(0);

@@ -1,7 +1,7 @@
 //! Password-protected browser access using the current desktop user's permissions.
 
 use crate::db::Database;
-use crate::models::{WebConfig, WebStatus};
+use crate::models::{Task, WebConfig, WebStatus};
 use argon2::{
     password_hash::{rand_core::OsRng as PasswordOsRng, PasswordHash, SaltString},
     Argon2, PasswordHasher, PasswordVerifier,
@@ -240,6 +240,7 @@ fn app_router(state: WebAppState) -> Router {
         .route("/api/bootstrap", get(bootstrap))
         .route("/api/projects", get(projects))
         .route("/api/tasks", get(tasks).post(create_task))
+        .route("/api/tasks/batch", post(create_tasks))
         .route("/api/tasks/save-with-children", post(save_task))
         .route("/api/task-recycle/{action}", post(task_recycle))
         .route("/api/tasks/{task_id}", axum::routing::put(update_task).delete(delete_task))
@@ -563,6 +564,9 @@ async fn save_task(State(state): State<WebAppState>, Json(payload): Json<SaveReq
 }
 async fn create_task(State(state): State<WebAppState>, Json(task): Json<Value>) -> Result<Json<Value>, ApiError> {
     write(&state, |db, user| serde_json::to_value(db.create_task(task, user)?).map_err(|e| e.to_string())).map(Json)
+}
+async fn create_tasks(State(state): State<WebAppState>, Json(tasks): Json<Vec<Value>>) -> Result<Json<Vec<Task>>, ApiError> {
+    write(&state, |db, user| db.create_tasks(tasks, user)).map(Json)
 }
 async fn update_task(State(state): State<WebAppState>, AxumPath(id): AxumPath<String>, Json(updates): Json<Value>) -> Result<Json<Value>, ApiError> {
     write(&state, |db, user| serde_json::to_value(db.update_task_with_recurrence(&id, updates, user, None)?.task).map_err(|e| e.to_string())).map(Json)

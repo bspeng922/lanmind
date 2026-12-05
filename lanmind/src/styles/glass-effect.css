@@ -495,7 +495,7 @@
     .recycle-toolbar label,
     .recycle-toolbar-select .filter-select-trigger,
     .header-command-trigger,
-    .quick-add-textarea
+    .quick-add-input-panel
   ) {
     background-color: var(--glass-field-bg);
     -webkit-backdrop-filter: var(--glass-blur-field);
@@ -523,7 +523,7 @@
     .filter-select-trigger:hover:not(:disabled),
     .theme-date-picker-trigger:hover:not(:disabled),
     .header-command-trigger:hover,
-    .quick-add-textarea:hover:not(:disabled)
+    .quick-add-input-panel:hover:not(:disabled)
   ) {
     background-color: var(--glass-field-bg-hover);
   }
@@ -538,7 +538,7 @@
     .task-comment-composer:focus-within,
     .ai-composer-card:focus-within,
     .lan-chat-composer-box:focus-within,
-    .quick-add-textarea:focus-visible
+    .quick-add-input-panel:focus-within
   ) {
     background-color: var(--glass-field-bg-active);
     border-color: color-mix(in srgb, var(--accent) 68%, var(--glass-rim));
@@ -872,13 +872,6 @@
     border-color: var(--glass-border);
     border-radius: 20px;
     box-shadow: var(--glass-shadow-panel);
-  }
-
-  :root[data-glass-effect] .quick-add-card .theme-glow-card {
-    background-color: var(--glass-tint-card);
-    background-image: var(--glass-sheen);
-    border-color: var(--glass-border);
-    box-shadow: var(--glass-shadow-card);
   }
 
   :root[data-glass-effect] .settings-shell.settings-dialog {

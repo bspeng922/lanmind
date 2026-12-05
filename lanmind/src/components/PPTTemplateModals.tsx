@@ -35,10 +35,10 @@ export const PPTPreviewModal: React.FC<PPTPreviewModalProps> = ({ template, onCl
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
-      onClick={onClose}
+      onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
     >
       <div
-        className="w-full max-w-3xl rounded-md border border-subtle bg-surface p-5 shadow-popover"
+        className="ui-dialog-fit w-full max-w-3xl overflow-y-auto rounded-md border border-subtle bg-surface p-5 shadow-popover"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -126,7 +126,7 @@ export const PPTUploadModal: React.FC<PPTUploadModalProps> = ({
       onClick={(event) => event.stopPropagation()}
     >
       <div
-        className="w-full max-w-xl rounded-md border border-subtle bg-surface p-5 shadow-popover"
+        className="ui-dialog-fit w-full max-w-xl overflow-y-auto rounded-md border border-subtle bg-surface p-5 shadow-popover"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between">

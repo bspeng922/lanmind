@@ -17,7 +17,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="glass-panel max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
+      <div className="ui-dialog-fit glass-panel w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-edge">
           <div className="flex items-center space-x-2 text-feature">

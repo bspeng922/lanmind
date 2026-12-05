@@ -4054,6 +4054,15 @@ impl Database {
         }
     }
 
+    pub fn create_tasks(&self, values: Vec<Value>, operator: &str) -> Result<Vec<Task>, String> {
+        if values.is_empty() || values.len() > 500 {
+            return Err("批量创建每次需要 1 至 500 条任务".into());
+        }
+        self.workspace_transaction("create_tasks", || {
+            values.into_iter().map(|value| self.create_task_inner(value, operator)).collect()
+        })
+    }
+
     pub fn create_task(&self, value: Value, operator: &str) -> Result<Task, String> {
         self.conn
             .execute_batch("SAVEPOINT create_task")
@@ -7255,6 +7264,31 @@ mod tests {
         assert_eq!(child.subtasks[0].id, "copied-check");
         assert!(!child.subtasks[0].completed);
         assert!(child.description.contains("lanmind-attachment:copied-image"));
+    }
+
+    #[test]
+    fn quick_capture_batch_rolls_back_all_tasks_and_sync_records() {
+        let db = database();
+        let operator = db.current_user_id().unwrap();
+        let mut first = task_value("起来走走", None, &operator);
+        first["dueDate"] = json!("2026-12-04T10:00");
+        first["reminderTime"] = first["dueDate"].clone();
+        let mut second = task_value("去吃饭", Some("missing-project"), &operator);
+        second["dueDate"] = json!("2026-12-04T12:00");
+        second["reminderTime"] = second["dueDate"].clone();
+        let before = db.sync_operations(0).unwrap().0.len();
+
+        assert!(db.create_tasks(vec![first.clone(), second.clone()], &operator).is_err());
+        assert!(db.tasks(None).unwrap().is_empty());
+        assert_eq!(db.sync_operations(0).unwrap().0.len(), before);
+
+        second["projectId"] = Value::Null;
+        second["isShared"] = json!(false);
+        let created = db.create_tasks(vec![first, second], &operator).unwrap();
+        assert_eq!(created.len(), 2);
+        assert_eq!(created[0].reminder_time.as_deref(), Some("2026-12-04T10:00"));
+        assert_eq!(created[1].reminder_time.as_deref(), Some("2026-12-04T12:00"));
+        assert!(created.iter().all(|task| task.parent_task_id.is_none()));
     }
 
     #[test]

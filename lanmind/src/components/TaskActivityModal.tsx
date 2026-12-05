@@ -55,7 +55,7 @@ const TaskActivityDialog: React.FC<TaskActivityModalProps> = ({
       aria-label={tr('tasks:taskActivityModal.taskActivity')}
       onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
     >
-      <section className="record-history-dialog flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface text-main shadow-popover">
+      <section className="ui-dialog-fit flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface text-main shadow-popover">
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between border-b border-edge/80 px-6 py-4 bg-surface/80 backdrop-blur-md">
           <div className="flex items-center gap-3 min-w-0">
@@ -85,7 +85,7 @@ const TaskActivityDialog: React.FC<TaskActivityModalProps> = ({
         </header>
 
         {/* Content Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="ui-dialog-body px-6 py-5">
           <TaskActivityTimeline
             task={task}
             currentUser={currentUser}

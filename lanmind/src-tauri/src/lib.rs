@@ -2725,6 +2725,24 @@ fn create_task(
 }
 
 #[tauri::command]
+fn create_tasks(
+    app: AppHandle,
+    state: State<AppState>,
+    tasks: Vec<Value>,
+    current_user_id: String,
+    workspace_context: WorkspaceContext,
+) -> Result<Vec<models::Task>, String> {
+    if current_user_id != workspace_context.user_id {
+        return Err("请求用户与会话身份不一致".into());
+    }
+    let created = with_workspace_db(&state, &workspace_context, |db| {
+        db.create_tasks(tasks, &current_user_id)
+    })?;
+    emit_tasks_changed(&app, "created", None);
+    Ok(created)
+}
+
+#[tauri::command]
 fn update_task(
     app: AppHandle,
     state: State<AppState>,
@@ -3199,7 +3217,10 @@ fn add_ppt_template(state: State<AppState>, template: Value, workspace_context: 
 async fn quick_parse_task(
     state: State<'_, AppState>,
     input: String,
-    locale: Option<String>, workspace_context: WorkspaceContext) -> Result<models::QuickParseResult, String> {
+    locale: Option<String>,
+    batch: Option<bool>,
+    workspace_context: WorkspaceContext,
+) -> Result<Value, String> {
     let locale = locale.as_deref().and_then(i18n::match_locale).unwrap_or_else(|| "zh-CN".into());
     let input = input.trim().to_string();
     if input.is_empty() {
@@ -3238,6 +3259,16 @@ async fn quick_parse_task(
             })
         })
         .collect::<Vec<_>>();
+    let batch = batch.unwrap_or(false);
+    let response_structure = if batch {
+        r#"返回 {"tasks": [], "hourlyReminders": [], "needsClarification": false}。
+tasks 包含所有独立任务，每项使用上述任务字段。单条任务也放入 tasks。
+“分别”将同一日期下的时刻与事项按原文顺序一一配对。各事项有明确对应时独立提取，日期等共有修饰适用于所有相关事项。
+有起止日期和时间的逐小时提醒，hourlyReminders 每项为 {"task": {使用上述任务字段}, "startsAt": "YYYY-MM-DDTHH:mm", "endsAt": "YYYY-MM-DDTHH:mm", "minute": 49}，minute 为每小时内的分钟数。“每个整点的49分”指 HH:49。“今天8点50到21点，每个整点的49分提醒我删除授权，每个整点的59分提醒我增加下一场授权”应返回两条 hourlyReminders，使用同一个 08:50 到 21:00 的窗口，分别用 49 和 59 作为 minute。此类条目用 recurrence=none，dueDate 和 reminderTime 为 null。保留用户给定的窗口边界，由程序逐小时展开。
+对应关系或时间范围无法确定时，返回空列表并设 needsClarification=true。"#
+    } else {
+        "返回单个任务对象。"
+    };
     let prompt = format!(
         r#"Parse Chinese or English task input. Preserve the original task title language and all user-supplied names. Interface language: {locale}.
 当前本地时间：{now}
@@ -3250,7 +3281,7 @@ async fn quick_parse_task(
 当前已加入项目：
 {projects}
 
-仅返回一个合法 JSON 对象，不要使用 Markdown 代码围栏。字段要求：
+仅返回一个合法 JSON 对象，不要使用 Markdown 代码围栏。单条任务字段要求：
 {{
   "title": "去除时间、人员、项目、优先级和循环修饰后的任务标题",
   "dueDate": "YYYY-MM-DD 或 null",
@@ -3262,7 +3293,8 @@ async fn quick_parse_task(
   "recurrenceRule": null 或 {{"interval": 1, "daysOfWeek": [1,2,3,4,5], "dayOfMonth": 1, "monthOfYear": 8, "timeOfDay": "08:00"}}；星期使用 1=周一 至 7=周日，只返回当前频率需要的字段；每 N 个周期写入 interval",
   "tags": ["从输入提取的标签"]
 }}
-“每天、每周、每月、每年”等表达必须转换为 recurrence 和 recurrenceRule；“周一到周五”转换为 daysOfWeek [1,2,3,4,5]；“每两周”转换为 interval 2；明确时刻同时写入 reminderTime 和 timeOfDay。今天、明天、后天、下周等相对日期必须根据当前本地时间换算。如果匹配了项目，负责人必须属于该项目的 memberIds 或 adminIds。"#,
+“每天、每周、每月、每年”等表达必须转换为 recurrence 和 recurrenceRule；“周一到周五”转换为 daysOfWeek [1,2,3,4,5]；“每两周”转换为 interval 2；明确时刻写入 reminderTime，且存在循环规则时也写入 timeOfDay。今天、明天、后天、下周等相对日期必须根据当前本地时间换算。如果匹配了项目，负责人必须属于该项目的 memberIds 或 adminIds。
+{response_structure}"#,
         now = Local::now().format("%Y-%m-%d %H:%M:%S %:z"),
         users = serde_json::to_string_pretty(&user_context)
             .map_err(|error| format!("无法整理负责人信息: {error}"))?,
@@ -3275,10 +3307,22 @@ async fn quick_parse_task(
         &prompt,
     ))
     .await?;
+    if batch {
+        let mut parsed: models::QuickParseBatch = parse_json_object(&raw, "任务信息")?;
+        for task in parsed.tasks.iter_mut().chain(parsed.hourly_reminders.iter_mut().map(|hourly| &mut hourly.task)) {
+            normalize_quick_parse_task(task);
+        }
+        return Ok(json!(parsed));
+    }
     let mut parsed: models::QuickParseResult = parse_json_object(&raw, "任务信息")?;
     if parsed.title.trim().is_empty() {
         parsed.title = input;
     }
+    normalize_quick_parse_task(&mut parsed);
+    Ok(json!(parsed))
+}
+
+fn normalize_quick_parse_task(parsed: &mut models::QuickParseResult) {
     if !matches!(parsed.priority.as_str(), "P1" | "P2" | "P3" | "P4") {
         parsed.priority = "P4".into();
     }
@@ -3312,7 +3356,6 @@ async fn quick_parse_task(
             rule.time_of_day = None;
         }
     }
-    Ok(parsed)
 }
 
 #[tauri::command]
@@ -5302,6 +5345,7 @@ pub fn run() {
             task_io::list_task_export_history,
             clear_local_data,
             create_task,
+            create_tasks,
             update_task,
             save_task_with_children,
             delete_task,

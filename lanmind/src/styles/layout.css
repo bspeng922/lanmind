@@ -144,9 +144,23 @@
   }
 }
 
+/* Centered dialogs fit their content within the padded overlay. */
+.ui-dialog-fit {
+  min-block-size: 0;
+  max-block-size: min(100%, 48rem);
+  overscroll-behavior: contain;
+}
+.ui-dialog-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 /* Settings use a bounded reading area even when embedded in a wide window. */
 .settings-shell { container: settings / inline-size; min-inline-size: 0; }
-.settings-dialog {
+.settings-shell.settings-dialog {
   inline-size: 100%;
   max-inline-size: 68rem;
   block-size: min(50rem, calc(100vh - 2rem));
@@ -180,11 +194,8 @@
 .provider-editor {
   inline-size: 48rem;
   max-inline-size: 100%;
-  max-block-size: calc(100vh - 2rem);
-  max-block-size: calc(100dvh - 2rem);
 }
 .provider-editor-header { flex-wrap: wrap; gap: var(--space-3); flex-shrink: 0; }
-.provider-editor-body { min-block-size: 0; overscroll-behavior: contain; }
 .provider-editor-footer { flex-wrap: wrap; gap: var(--space-3); flex-shrink: 0; }
 .provider-editor-fields {
   display: grid;

@@ -13,6 +13,7 @@ export interface ThemeSelectOption {
 
 interface ThemeSelectBaseProps {
   ariaLabel: string;
+  ariaDescribedBy?: string;
   options: ThemeSelectOption[];
   width?: number | string;
   disabled?: boolean;
@@ -32,6 +33,7 @@ export type ThemeSelectProps = ThemeSelectBaseProps & (
 export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   const {
     ariaLabel,
+    ariaDescribedBy,
     value,
     options,
     width = '100%',
@@ -78,10 +80,10 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   const listboxId = useId();
   const activeOptionId = isOpen && visibleOptions[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
   const selectedOptions = options.filter((option) => selectedValues.includes(option.value));
-  const selectedOption = selectedOptions[0] || options[0] || { value: '', label: tr('tasks:taskLayoutPanel.all') };
+  const selectedOption = selectedOptions[0] ?? (multiple || !props.placeholder ? options[0] : undefined);
   const selectionSummary = selectedOptions.slice(0, 2).map((option) => option.label).join('、')
     + (selectedOptions.length > 2 ? tr('tasks:taskLayoutPanel.moreSelected', { count: selectedOptions.length - 2 }) : '');
-  const selectedLabel = multiple ? selectionSummary || placeholder : selectedOption.label;
+  const selectedLabel = multiple ? selectionSummary || placeholder : selectedOption?.label ?? placeholder;
 
   const closeMenu = () => {
     setIsOpen(false);
@@ -295,6 +297,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
         className="filter-select-trigger"
         disabled={disabled}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         title={multiple ? selectedOptions.map((option) => option.label).join('、') || selectedLabel : selectedLabel}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
@@ -304,9 +307,9 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
         onKeyDown={handleKeyDown}
       >
         <span className="filter-select-value">
-          {selectedOption.indicator === 'flag'
+          {selectedOption?.indicator === 'flag'
             ? <Flag className="filter-select-flag" data-tone={selectedOption.tone} aria-hidden="true" />
-            : <span className="filter-select-dot" data-tone={selectedOption.tone || 'theme'} aria-hidden="true" />}
+            : <span className="filter-select-dot" data-tone={selectedOption?.tone || 'theme'} aria-hidden="true" />}
           <span>{selectedLabel}</span>
         </span>
         <ChevronDown className="filter-select-chevron" data-open={isOpen} aria-hidden="true" />

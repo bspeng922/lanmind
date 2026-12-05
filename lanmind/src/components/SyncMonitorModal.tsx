@@ -74,7 +74,7 @@ const SyncLogsDialog: React.FC<SyncMonitorModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" aria-label={tr("common:syncMonitorModal.syncLog")} className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}>
-      <section className="record-history-dialog flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-edge bg-surface text-main shadow-popover">
+      <section className="ui-dialog-fit flex w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-edge bg-surface text-main shadow-popover">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-edge px-5 py-4">
           <div className="flex items-center space-x-2">
             <History className="w-5 h-5 text-info" />
@@ -109,7 +109,7 @@ const SyncLogsDialog: React.FC<SyncMonitorModalProps> = ({
             </button>
           </div>
 
-          <div ref={bodyRef} aria-busy={loading} className="mx-5 mb-4 min-h-0 flex-1 space-y-2 overflow-y-auto rounded-md border border-edge bg-canvas p-3 font-mono text-xs">
+          <div ref={bodyRef} aria-busy={loading} className="ui-dialog-body mx-5 mb-4 space-y-2 rounded-md border border-edge bg-canvas p-3 font-mono text-xs">
             {loading ? <div role="status" aria-label={tr("common:syncMonitorModal.loadSyncLog")} className="flex justify-center py-10"><LoaderCircle className="h-5 w-5 motion-safe:animate-spin text-sub" /></div>
               : error ? <div role="alert" className="py-8 text-center text-danger"><p>{localizeMessage(error)}</p><button type="button" onClick={retry} className="ui-cancel-button mx-auto mt-3 flex items-center gap-1 rounded-md px-3 py-2"><RefreshCw className="h-3.5 w-3.5" />{tr("common:syncMonitorModal.retry")}</button></div>
               : logs.length === 0 ? (

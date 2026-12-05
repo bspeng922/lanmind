@@ -557,6 +557,19 @@ export interface QuickParseResult {
   tags: string[];
 }
 
+export interface QuickParseHourlyReminder {
+  task: QuickParseResult;
+  startsAt: string;
+  endsAt: string;
+  minute: number;
+}
+
+export interface QuickParseBatch {
+  tasks: QuickParseResult[];
+  hourlyReminders: QuickParseHourlyReminder[];
+  needsClarification: boolean;
+}
+
 export type LanMessageType = 'text' | 'image' | 'file' | 'vault_share';
 
 export interface LanChatGroup {

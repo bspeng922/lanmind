@@ -112,9 +112,9 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="glass-panel flex h-[75vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
+      <div className="ui-dialog-fit glass-panel flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
+        <div className="flex shrink-0 items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-warning/15 text-warning">
               <FolderArchive className="h-4 w-4" />
@@ -141,7 +141,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
         </div>
 
         {/* Search Bar */}
-        <div className="border-b border-edge bg-canvas/20 px-6 py-3">
+        <div className="shrink-0 border-b border-edge bg-canvas/20 px-6 py-3">
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-quiet" />
             <input
@@ -162,9 +162,9 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
         )}
 
         {/* Projects List */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-2.5 scrollbar-thin">
+        <div className="ui-dialog-body p-6 space-y-2.5 scrollbar-thin">
           {filteredProjects.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center text-quiet">
+            <div className="flex flex-col items-center justify-center py-8 text-center text-quiet">
               <Archive className="h-10 w-10 text-quiet/40 mb-3" />
               <div className="text-xs font-semibold">
                 {search ? tr('projects:archivedProjects.noMatches') : tr('projects:archivedProjects.empty')}

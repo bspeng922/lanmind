@@ -654,9 +654,9 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200 font-sans"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="relative flex h-[82vh] w-[1080px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div className="ui-dialog-fit relative flex w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题与关联项目栏 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge bg-canvas/40 px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-canvas/40 px-5 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/20 text-accent font-bold text-base">
               {group.avatar || '👥'}
@@ -679,14 +679,14 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {canManage && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-sub shrink-0 flex items-center gap-1">
                   <FolderKanban className="w-3.5 h-3.5 text-accent" />
                   <span>{tr('chat:groupMemberModal.linkedProject')}</span>
                 </span>
-                <div className="w-48">
+                <div className="w-48 max-w-full">
                   <ThemeSelect portal value={selectedProjectId} options={projectOptions} onChange={(val) => handleProjectSelect(val)} ariaLabel={tr('chat:groupMemberModal.linkedProject')} />
                 </div>
                 {linkedProject && (
@@ -723,7 +723,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
         )}
 
         {/* 主体：左右分栏布局 */}
-        <div className="flex flex-1 flex-col md:flex-row min-h-0 overflow-hidden">
+        <div className="ui-dialog-body flex flex-col md:flex-row md:overflow-hidden">
           {/* 左侧：组织架构与候选人员 */}
           <div className="flex w-full max-h-56 md:max-h-none md:w-80 shrink-0 flex-col border-b md:border-b-0 md:border-r border-edge bg-canvas/30 overflow-hidden">
             {/* 1. 顶部候选人与部门搜索框 */}
@@ -766,7 +766,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
             </div>
 
             {/* 3. 组织树与候选人员（无缝融合） */}
-            <div className="flex-1 overflow-y-auto p-2 space-y-0.5 scrollbar-thin">
+            <div className="ui-dialog-body p-2 space-y-0.5 scrollbar-thin">
               {safeUnits.length === 0 ? (
                 <div className="space-y-0.5">
                   {(searchLower ? users.filter((u) => userMatchesQuery(u, searchLower)) : users).map((u) => renderUserRow(u, 0))}
@@ -783,8 +783,8 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
           </div>
 
           {/* 右侧：当前群组成员管理 */}
-          <div className="flex flex-1 min-w-0 flex-col overflow-hidden bg-surface">
-            <div className="flex items-center justify-between border-b border-edge px-5 py-3">
+          <div className="flex min-h-0 min-w-0 flex-col bg-surface md:flex-[1_1_auto] md:overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-main">{tr('chat:groupMemberModal.currentGroupMembers')}</h3>
                 <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-mono font-bold text-accent">
@@ -810,7 +810,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
+            <div className="ui-dialog-body p-4 scrollbar-thin">
               <div className="rounded-xl border border-edge overflow-x-auto bg-canvas/30 scrollbar-thin">
                 <table className="w-full min-w-[500px] text-left text-xs">
                   <thead className="border-b border-edge bg-canvas/60 text-quiet font-semibold">
@@ -922,7 +922,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
         </div>
 
         {/* 底部操作栏 */}
-        <div className="flex items-center justify-between border-t border-edge bg-canvas/40 px-6 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-edge bg-canvas/40 px-6 py-3">
           <div className="text-xs text-quiet">
             {canManage ? tr('chat:groupMemberModal.footerManageHint') : tr('chat:groupMemberModal.footerReadOnlyHint')}
           </div>

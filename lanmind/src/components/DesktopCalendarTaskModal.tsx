@@ -304,7 +304,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
       onClick={(event) => event.stopPropagation()}
     >
       <div
-        className="desktop-cal-task-modal glass-panel w-full max-w-lg rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 text-main animate-in zoom-in-95 duration-150"
+        className="desktop-cal-task-modal ui-dialog-fit glass-panel w-full overflow-y-auto max-w-lg rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 text-main animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}

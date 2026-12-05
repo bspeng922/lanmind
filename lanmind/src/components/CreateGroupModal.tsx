@@ -288,7 +288,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       onClick={(e) => e.stopPropagation()}
     >
       <div role="dialog" aria-modal="true" aria-label={tr('chat:createGroupModal.createAProjectOrLanGroup')}
-        className="lan-chat-submodal settings-dialog glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
+        className="lan-chat-submodal ui-dialog-fit glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Pinned Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-edge/70 px-5 py-3.5">
           <div className="flex items-center space-x-2.5">
@@ -314,7 +314,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
         <form
           id="create-group-form"
           onSubmit={handleSubmit}
-          className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 custom-scrollbar"
+          className="ui-dialog-body px-5 py-4 space-y-4 custom-scrollbar"
         >
           {errorMessage && (
             <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-danger">

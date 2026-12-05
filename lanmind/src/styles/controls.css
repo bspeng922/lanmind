@@ -1,5 +1,4 @@
 /* Shared controls. Theme colours inherit from the closest data-theme boundary. */
-.record-history-dialog { height: min(720px, 85vh); }
 .file-operation-progress-bar {
   --progress-radius: 999px;
   --progress-fill: var(--info);

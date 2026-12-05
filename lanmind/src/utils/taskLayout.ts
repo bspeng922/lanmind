@@ -3,11 +3,11 @@ import { currentLocale } from '../i18n/core';
 import { useEffect, useState } from 'react';
 import { Priority, StateGroup, Task } from '../types';
 import { LEGACY_STATUS_GROUP, STATE_GROUPS, legacyStatusToGroup, resolveTaskGroup } from './workItemState';
-import { formatLocalTaskDateTime } from './taskDateTime';
+import { formatLocalTaskDateTime, formatTaskDueDate } from './taskDateTime';
 
 export type ProjectView = 'project' | 'kanban' | 'calendar' | 'timeline';
 export type TaskGroupMode = 'none' | 'date' | 'day' | 'week' | 'priority' | 'status' | 'tag' | 'assignee';
-export type TaskSortMode = 'manual' | 'startDate' | 'dueDate' | 'priority' | 'createdAt' | 'updatedAt' | 'title';
+export type TaskSortMode = 'startDate' | 'dueDate' | 'priority' | 'createdAt' | 'updatedAt' | 'title';
 export type ProjectDateFilter = 'today' | 'tomorrow' | 'upcoming' | 'overdue' | 'unscheduled';
 export type TaskFilterField = 'priorityFilter' | 'statusFilter' | 'dateFilter' | 'tagFilter' | 'assigneeFilter' | 'projectFilter';
 
@@ -50,17 +50,17 @@ export const EMPTY_TASK_FILTERS = {
   dateFilter: [] as ProjectDateFilter[], tagFilter: [] as string[], assigneeFilter: [] as string[], projectFilter: [] as (string | null)[],
 };
 export const DEFAULT_PROJECT_LAYOUT: ProjectLayout = {
-  view: 'project', groupMode: 'none', sortMode: 'manual', sortDirection: 'asc', ...EMPTY_TASK_FILTERS,
+  view: 'project', groupMode: 'none', sortMode: 'dueDate', sortDirection: 'asc', ...EMPTY_TASK_FILTERS,
 };
 export const TASK_FILTER_FIELDS: TaskFilterField[] = ['dateFilter', 'priorityFilter', 'statusFilter', 'tagFilter', 'assigneeFilter', 'projectFilter'];
 const validValues = {
   view: ['project', 'kanban', 'calendar', 'timeline'],
   groupMode: ['none', 'date', 'day', 'week', 'priority', 'status', 'tag', 'assignee'],
-  sortMode: ['manual', 'startDate', 'dueDate', 'priority', 'createdAt', 'updatedAt', 'title'],
+  sortMode: ['startDate', 'dueDate', 'priority', 'createdAt', 'updatedAt', 'title'],
   priorityFilter: ['P1', 'P2', 'P3', 'P4'],
   dateFilter: ['today', 'tomorrow', 'upcoming', 'overdue', 'unscheduled'],
 };
-export const defaultSortDirection = (mode: TaskSortMode) => mode === 'title' || mode === 'manual' ? 'asc' : 'desc';
+export const defaultSortDirection = (mode: TaskSortMode) => mode === 'title' || mode === 'dueDate' ? 'asc' : 'desc';
 
 /**
  * 规范状态筛选项。
@@ -84,10 +84,15 @@ const normalizeStatusFilter = (values: unknown[]): StatusFilterValue[] => {
 export function normalizeTaskLayout(value: unknown): ProjectLayout {
   const saved = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const next = { ...DEFAULT_PROJECT_LAYOUT };
-  for (const field of ['view', 'groupMode', 'sortMode'] as const) {
+  for (const field of ['view', 'groupMode'] as const) {
     if (validValues[field].includes(saved[field] as string)) Object.assign(next, { [field]: saved[field] });
   }
-  next.sortDirection = saved.sortDirection === 'asc' || saved.sortDirection === 'desc' ? saved.sortDirection : defaultSortDirection(next.sortMode);
+  if (validValues.sortMode.includes(saved.sortMode as string)) {
+    next.sortMode = saved.sortMode as TaskSortMode;
+    next.sortDirection = saved.sortDirection === 'asc' || saved.sortDirection === 'desc'
+      ? saved.sortDirection
+      : defaultSortDirection(next.sortMode);
+  }
   next.showCompleted = saved.showCompleted === true;
   for (const field of TASK_FILTER_FIELDS) {
     const raw = saved[field];
@@ -157,8 +162,11 @@ export function useTaskToday(): string {
 export function countTaskFilters(layout: ProjectLayout) {
   return TASK_FILTER_FIELDS.filter((field) => layout[field].length > 0).length + Number(!layout.statusFilter.length && layout.showCompleted);
 }
+export function isDefaultTaskSort(layout: ProjectLayout) {
+  return layout.sortMode === DEFAULT_PROJECT_LAYOUT.sortMode && layout.sortDirection === DEFAULT_PROJECT_LAYOUT.sortDirection;
+}
 export function countTaskLayoutSettings(layout: ProjectLayout, view = layout.view) {
-  return countTaskFilters(layout) + Number(layout.sortMode !== 'manual') + Number(view === 'project' && layout.groupMode !== 'none');
+  return countTaskFilters(layout) + Number(!isDefaultTaskSort(layout)) + Number(view === 'project' && layout.groupMode !== 'none');
 }
 export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery = ''): boolean {
   const query = searchQuery.trim().toLocaleLowerCase();
@@ -199,9 +207,9 @@ export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'stat
 }
 export function compareTasks(left: Task, right: Task, layout: Pick<ProjectLayout, 'sortMode' | 'sortDirection'>): number {
   const { sortMode, sortDirection } = layout;
-  if (sortMode === 'manual') return 0;
-  const a = left[sortMode];
-  const b = right[sortMode];
+  const isTaskDate = sortMode === 'dueDate' || sortMode === 'startDate';
+  const a = isTaskDate ? formatTaskDueDate(left[sortMode]) : left[sortMode];
+  const b = isTaskDate ? formatTaskDueDate(right[sortMode]) : right[sortMode];
   if (!a || !b) return a ? -1 : b ? 1 : left.id.localeCompare(right.id);
   return (sortDirection === 'desc' ? -1 : 1) * a.localeCompare(b, currentLocale()) || left.id.localeCompare(right.id);
 }

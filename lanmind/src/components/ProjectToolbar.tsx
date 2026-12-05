@@ -3,7 +3,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRightLeft, Folder, FolderOpen, ListFilter, ListTodo, MoreHorizontal, Search, UserCog, Settings, Users, Trash2, X, Archive, Calendar, RotateCcw } from 'lucide-react';
 import { Project, Task, User, WorkItemState } from '../types';
 import { isCompleted } from '../utils/workItemState';
-import { countTaskFilters, countTaskLayoutSettings, ProjectLayout } from '../utils/taskLayout';
+import { countTaskFilters, countTaskLayoutSettings, isDefaultTaskSort, ProjectLayout } from '../utils/taskLayout';
 import { PROJECT_VIEWS, TaskLayoutPanel } from './TaskLayoutPanel';
 import { TaskCreateButton } from './TaskCreateButton';
 
@@ -154,7 +154,7 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
           <CurrentIcon className="h-4 w-4" />
         </button>
         <button type="button" className="project-toolbar-icon task-filter-trigger" data-active={panel === 'filters' || activeCount > 0}
-          aria-label={tr("projects:projectToolbar.projectSortingAndFilters")} title={tr('tasks:taskLayoutPanel.filterCount', { count: countTaskFilters(layout), sort: tr(layout.sortMode === 'manual' ? 'tasks:taskLayoutPanel.defaultOrder' : 'tasks:taskLayoutPanel.sortActive') })} aria-haspopup="dialog"
+          aria-label={tr("projects:projectToolbar.projectSortingAndFilters")} title={tr('tasks:taskLayoutPanel.filterCount', { count: countTaskFilters(layout), sort: tr(isDefaultTaskSort(layout) ? 'tasks:taskLayoutPanel.defaultOrder' : 'tasks:taskLayoutPanel.sortActive') })} aria-haspopup="dialog"
           aria-expanded={panel === 'filters'} aria-controls={panel === 'filters' ? panelId : undefined} onClick={() => setPanel(panel === 'filters' ? null : 'filters')}>
           <ListFilter className="h-4 w-4" />{activeCount > 0 && <span className="task-filter-indicator" aria-hidden="true" />}
         </button>

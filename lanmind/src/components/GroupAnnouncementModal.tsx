@@ -144,7 +144,7 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-subtle/80 bg-surface shadow-popover backdrop-blur-md flex flex-col max-h-[85vh]">
+      <div className="ui-dialog-fit w-full max-w-2xl overflow-hidden rounded-xl border border-subtle/80 bg-surface shadow-popover backdrop-blur-md flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-edge px-5 py-3.5 bg-surface/90">
           <div className="flex items-center space-x-2.5">

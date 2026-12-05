@@ -100,7 +100,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}>
-      <div className="flex flex-col w-full max-w-xl max-h-[85vh] bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="ui-dialog-fit flex flex-col w-full max-w-xl bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-edge bg-canvas/40">
           <div className="flex items-center space-x-2.5">
@@ -172,7 +172,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
         </div>
 
         {/* Files List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2 max-h-[50vh]">
+        <div className="ui-dialog-body space-y-2 p-4">
           {displayedFiles.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center text-center">
               <div className="p-3.5 rounded-2xl bg-card/50 border border-subtle/50 text-quiet mb-3">

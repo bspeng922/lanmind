@@ -87,7 +87,7 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="glass-panel w-full max-w-md overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md flex flex-col max-h-[85vh]">
+      <div className="ui-dialog-fit glass-panel w-full max-w-md overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-edge/80 px-4 py-3">
           <div className="flex items-center space-x-2">

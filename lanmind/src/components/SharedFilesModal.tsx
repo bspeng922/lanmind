@@ -217,8 +217,8 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
   };
 
   return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget && newFolder === null && !busy && !transferBusy) onClose(); }}>
-    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="shared-files-title" tabIndex={-1} className="flex max-h-[85vh] min-h-[360px] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover outline-none">
-      <header className="flex items-center justify-between gap-3 border-b border-edge px-5 py-4">
+    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="shared-files-title" tabIndex={-1} className="ui-dialog-fit flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover outline-none">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-edge px-5 py-4">
         <div className="flex min-w-0 items-center gap-2"><FolderUp className="h-5 w-5 shrink-0 text-info" /><h2 id="shared-files-title" className="truncate text-sm font-semibold">{owner ? tr('chat:shares.mine') : tr('chat:shares.userTitle', { name: user.nickname })}</h2></div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" disabled={busy || transferBusy} onClick={() => void refresh()} className="rounded-md p-1.5 text-sub hover:bg-hover disabled:opacity-40" aria-label={tr('chat:shares.refresh')}><RefreshCw className={`h-4 w-4 ${busy ? 'motion-safe:animate-spin' : ''}`} /></button>
@@ -244,7 +244,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       </form>}
       {error && <p role="alert" className="mx-5 mt-3 rounded-md border border-danger/20 bg-danger/10 px-3 py-2 text-xs leading-5 text-danger">{error}</p>}
       {notice && <p role="status" className="px-5 pt-3 text-xs text-success">{notice}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4" aria-busy={busy}>
+      <div className="ui-dialog-body p-4" aria-busy={busy}>
         {busy && roots.length === 0 ? <div className="flex justify-center p-10"><Loader2 className="h-5 w-5 motion-safe:animate-spin text-quiet" aria-label={tr('chat:shares.loading')} /></div> : roots.length === 0 && !error ? <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-sub"><HardDrive className="h-9 w-9 text-quiet" /><p className="text-sm">{owner ? tr('chat:shares.emptyMine') : tr('chat:shares.emptyRemote')}</p></div> : roots.map(root => <div key={root.id} className="mb-2 rounded-lg border border-edge p-2">
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={owner || !root.available || !root.isDirectory} onClick={() => toggle(root, '')} aria-expanded={!owner && root.isDirectory ? expanded.has(keyFor(root, '')) : undefined} className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left text-xs font-medium disabled:opacity-100">
@@ -306,7 +306,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
           <span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
         <progress aria-label={tr(uploadFile ? 'common:fileTransfer.uploading' : 'chat:shares.progress')} max={transfer?.total || 1} value={transfer?.total ? transfer.received : undefined} className="file-operation-progress-bar" />
       </div>}
-      <footer className="border-t border-edge px-5 py-3 text-[11px] leading-5 text-quiet">{tr('chat:shares.footer')}</footer>
+      <footer className="shrink-0 border-t border-edge px-5 py-3 text-[11px] leading-5 text-quiet">{tr('chat:shares.footer')}</footer>
     </div>
   </div>;
 };

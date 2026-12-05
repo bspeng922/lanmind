@@ -491,6 +491,7 @@
   "taskLayoutPanel.direction": "顺序",
   "taskLayoutPanel.ascending": "升序",
   "taskLayoutPanel.descending": "降序",
+  "taskLayoutPanel.switchSortDirection": "{{current}}（点击切换为{{next}}）",
   "taskLayoutPanel.calendarSort": "调整同一天内的任务顺序",
   "taskLayoutPanel.kanbanSort": "调整每个状态列内的卡片顺序",
   "taskLayoutPanel.timelineSort": "调整任务行的上下顺序",

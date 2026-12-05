@@ -161,52 +161,55 @@ export function WikiPolishModal({ documentId, title, target, scope, onClose, onA
     <div data-theme={currentTheme.id} className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={event => event.stopPropagation()}>
       <div ref={rootRef} role="dialog" aria-modal="true" aria-labelledby="wiki-polish-title"
-        className="flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-edge bg-surface shadow-popover">
+        className="ui-dialog-fit flex w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-edge bg-surface shadow-popover">
         <header className="flex shrink-0 items-center justify-between border-b border-edge px-5 py-3">
           <h2 id="wiki-polish-title" className="flex items-center gap-2 text-sm font-semibold text-main"><Sparkles className="h-4 w-4 text-accent" />{tr('wiki:polish.title')}</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-sub hover:bg-hover" aria-label={tr('wiki:polish.close')}><X className="h-4 w-4" /></button>
         </header>
-        <section className="shrink-0 space-y-3 border-b border-edge px-5 py-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div role="group" aria-label={tr('wiki:polish.range')} className="flex gap-1 rounded-lg bg-input p-1">
-              {(['document', 'selection'] as const).map(value => <button key={value} type="button" disabled={generating || (value === 'selection' && !target.selection)}
-                aria-pressed={mode === value} onClick={() => changeMode(value)} className={`${button} ${mode === value ? 'border-edge bg-surface' : 'border-transparent'}`}>{tr(`wiki:polish.${value}`)}</button>)}
+        <div className="ui-dialog-body">
+          <section className="shrink-0 space-y-3 border-b border-edge px-5 py-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div role="group" aria-label={tr('wiki:polish.range')} className="flex gap-1 rounded-lg bg-input p-1">
+                {(['document', 'selection'] as const).map(value => <button key={value} type="button" disabled={generating || (value === 'selection' && !target.selection)}
+                  aria-pressed={mode === value} onClick={() => changeMode(value)} className={`${button} ${mode === value ? 'border-edge bg-surface' : 'border-transparent'}`}>{tr(`wiki:polish.${value}`)}</button>)}
+              </div>
+              {catalog && model && <GroupedModelSelect catalog={catalog} value={model} onChange={value => { if (value !== model) { setModel(value); resetResult(); } }} disabled={generating} label={tr('wiki:polish.model')} width="min(280px, 70vw)" />}
+              {loadingModels && <span role="status" className="text-xs text-quiet">{tr('wiki:polish.loadingModels')}</span>}
+              {!loadingModels && !model && <span className="text-xs text-sub">{tr('wiki:polish.noModels')}</span>}
+              <button type="button" disabled={generating} className={button} onClick={() => setSettingsOpen(true)}>{tr('wiki:polish.configure')}</button>
             </div>
-            {catalog && model && <GroupedModelSelect catalog={catalog} value={model} onChange={value => { if (value !== model) { setModel(value); resetResult(); } }} disabled={generating} label={tr('wiki:polish.model')} width="min(280px, 70vw)" />}
-            {loadingModels && <span role="status" className="text-xs text-quiet">{tr('wiki:polish.loadingModels')}</span>}
-            {!loadingModels && !model && <span className="text-xs text-sub">{tr('wiki:polish.noModels')}</span>}
-            <button type="button" disabled={generating} className={button} onClick={() => setSettingsOpen(true)}>{tr('wiki:polish.configure')}</button>
-          </div>
-          <label className="block text-xs font-medium text-main" htmlFor="wiki-polish-instructions">{tr('wiki:polish.instructions')}</label>
-          <textarea ref={promptRef} id="wiki-polish-instructions" value={instructions} disabled={generating} maxLength={5000}
-            onChange={event => { setInstructions(event.target.value); resetResult(); }} placeholder={tr('wiki:polish.placeholder')} rows={2}
-            className="block w-full resize-y rounded-lg border border-edge bg-input px-3 py-2 text-sm text-main placeholder:text-quiet focus:border-accent focus:outline-none disabled:opacity-60" />
-          <div className="flex flex-wrap gap-2">
-            {['concise', 'formal', 'structure', 'grammar'].map(preset => <button key={preset} type="button" disabled={generating} className={button}
-              onClick={() => { setInstructions(tr(`wiki:polish.preset.${preset}Prompt`)); resetResult(); }}>{tr(`wiki:polish.preset.${preset}`)}</button>)}
-          </div>
-          {mode === 'selection' && <p className="text-xs text-quiet">{tr('wiki:polish.selectionContext')}</p>}
-        </section>
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-5 py-2">
-          <span role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-sub">
-            {generating && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}
-            {tr(`wiki:polish.status.${status}`)}
-          </span>
-          <div role="group" aria-label={tr('wiki:polish.comparison')} className="flex gap-1">
-            {(['diff', 'read'] as const).map(value => <button key={value} type="button" className={`${button} ${view === value ? 'bg-input' : ''}`} aria-pressed={view === value} onClick={() => setView(value)}>{tr(`wiki:polish.${value}`)}</button>)}
-          </div>
-        </div>
-        <div className="grid min-h-0 flex-1 grid-rows-2 overflow-hidden md:grid-cols-2 md:grid-rows-1">
-          {(['before', 'after'] as const).map(side => <section key={side} aria-label={tr(`wiki:polish.${side}`)} className={`flex min-h-0 min-w-0 flex-col ${side === 'before' ? 'border-b border-edge md:border-r md:border-b-0' : ''}`}>
-            <h3 className="shrink-0 border-b border-edge bg-canvas/50 px-5 py-2 text-xs font-semibold text-main">{tr(`wiki:polish.${side}`)}</h3>
-            <div className="min-h-0 flex-1 overflow-auto p-5 select-text">
-              {view === 'read' ? <WikiPagePreview content={side === 'before' ? source : result} />
-                : <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-6 text-main">{diffs ? diffContent(side) : side === 'before' ? source : result || tr('wiki:polish.resultPlaceholder')}</pre>}
+            <label className="block text-xs font-medium text-main" htmlFor="wiki-polish-instructions">{tr('wiki:polish.instructions')}</label>
+            <textarea ref={promptRef} id="wiki-polish-instructions" value={instructions} disabled={generating} maxLength={5000}
+              onChange={event => { setInstructions(event.target.value); resetResult(); }} placeholder={tr('wiki:polish.placeholder')} rows={2}
+              className="block w-full resize-y rounded-lg border border-edge bg-input px-3 py-2 text-sm text-main placeholder:text-quiet focus:border-accent focus:outline-none disabled:opacity-60" />
+            <div className="flex flex-wrap gap-2">
+              {['concise', 'formal', 'structure', 'grammar'].map(preset => <button key={preset} type="button" disabled={generating} className={button}
+                onClick={() => { setInstructions(tr(`wiki:polish.preset.${preset}Prompt`)); resetResult(); }}>{tr(`wiki:polish.preset.${preset}`)}</button>)}
             </div>
-          </section>)}
+            {mode === 'selection' && <p className="text-xs text-quiet">{tr('wiki:polish.selectionContext')}</p>}
+          </section>
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-edge px-5 py-2">
+            <span role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-sub">
+              {generating && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}
+              {tr(`wiki:polish.status.${status}`)}
+            </span>
+            <div role="group" aria-label={tr('wiki:polish.comparison')} className="flex gap-1">
+              {(['diff', 'read'] as const).map(value => <button key={value} type="button" className={`${button} ${view === value ? 'bg-input' : ''}`} aria-pressed={view === value} onClick={() => setView(value)}>{tr(`wiki:polish.${value}`)}</button>)}
+            </div>
+          </div>
+          <div className="grid md:grid-cols-2">
+            {(['before', 'after'] as const).map(side => <section key={side} aria-label={tr(`wiki:polish.${side}`)} className={`flex min-h-0 min-w-0 flex-col ${side === 'before' ? 'border-b border-edge md:border-r md:border-b-0' : ''}`}>
+              <h3 className="shrink-0 border-b border-edge bg-canvas/50 px-5 py-2 text-xs font-semibold text-main">{tr(`wiki:polish.${side}`)}</h3>
+              <div className="p-5 select-text [overflow-wrap:anywhere]">
+                {view === 'read' ? <WikiPagePreview content={side === 'before' ? source : result} />
+                  : <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-6 text-main">{diffs ? diffContent(side) : side === 'before' ? source : result || tr('wiki:polish.resultPlaceholder')}</pre>}
+              </div>
+            </section>)}
+          </div>
+          {error && <p role="alert" className="shrink-0 border-t border-edge bg-danger/10 px-5 py-2 text-xs text-danger">{error}</p>}
+          {status === 'completed' && result === source && <p role="status" className="shrink-0 px-5 py-2 text-xs text-sub">{tr('wiki:polish.unchanged')}</p>}
         </div>
-        {error && <p role="alert" className="shrink-0 border-t border-edge bg-danger/10 px-5 py-2 text-xs text-danger">{error}</p>}
-        {status === 'completed' && result === source && <p role="status" className="shrink-0 px-5 py-2 text-xs text-sub">{tr('wiki:polish.unchanged')}</p>}
+
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-edge px-5 py-3">
           <p className="text-xs text-quiet">{tr('wiki:polish.draftHint')}</p>
           <div className="flex flex-wrap gap-2">

@@ -491,6 +491,7 @@
   "taskLayoutPanel.direction": "Direction",
   "taskLayoutPanel.ascending": "Ascending",
   "taskLayoutPanel.descending": "Descending",
+  "taskLayoutPanel.switchSortDirection": "{{current}} (switch to {{next}})",
   "taskLayoutPanel.calendarSort": "Sort tasks within each day",
   "taskLayoutPanel.kanbanSort": "Sort cards within each status column",
   "taskLayoutPanel.timelineSort": "Sort task rows",

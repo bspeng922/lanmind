@@ -67,7 +67,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
       }}
     >
       <div
-        className="glass-panel w-full max-w-xl overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md"
+        className="ui-dialog-fit glass-panel flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -99,7 +99,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
         )}
 
         {/* Dual Column Layout: Read (Left) & Unread (Right) */}
-        <div className="grid grid-cols-2 divide-x divide-edge bg-surface/90 min-h-[220px]">
+        <div className="ui-dialog-body grid grid-cols-2 divide-x divide-edge bg-surface/90">
           {/* Left: 已读 */}
           <div className="flex flex-col">
             <div className="flex items-center justify-between px-3.5 py-2 bg-emerald-500/5 border-b border-edge/80">
@@ -109,7 +109,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
               </div>
               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-success">{tr("chat:readReceiptsModal.people", { value0: readMembers.length })}</span>
             </div>
-            <div className="max-h-72 overflow-y-auto p-2 space-y-1 divide-y divide-edge/40 flex-1">
+            <div className="p-2 space-y-1 divide-y divide-edge/40">
               {readMembers.length === 0 ? (
                 <div className="py-10 text-center text-xs text-quiet">
                   {tr("chat:readReceiptsModal.noOneHasReadThisYet")}</div>
@@ -158,7 +158,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
               </div>
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-warning">{tr("chat:readReceiptsModal.people", { value0: unreadMembers.length })}</span>
             </div>
-            <div className="max-h-72 overflow-y-auto p-2 space-y-1 divide-y divide-edge/40 flex-1">
+            <div className="p-2 space-y-1 divide-y divide-edge/40">
               {unreadMembers.length === 0 ? (
                 <div className="py-10 text-center text-xs text-quiet">
                   {tr("chat:readReceiptsModal.everyoneHasRead")}</div>

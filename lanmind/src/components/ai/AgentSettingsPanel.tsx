@@ -331,9 +331,9 @@ export function AgentSettingsPanel({
           className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="settings-dialog glass-panel relative flex max-h-[90vh] w-[720px] max-w-[95vw] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+          <div className="ui-dialog-fit glass-panel relative flex w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
             {/* 弹窗头部 */}
-            <div className="flex items-center justify-between border-b border-edge/70 px-6 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-edge/70 px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <span id={modalTitleId} className="text-sm font-bold text-main">
                   {draft.kind === "skill"
@@ -356,7 +356,7 @@ export function AgentSettingsPanel({
             </div>
 
             {/* 弹窗内容 */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 scrollbar-thin">
+            <div className="ui-dialog-body px-6 py-5 scrollbar-thin">
               <fieldset disabled={busy} className="space-y-4 text-xs border-0 p-0 m-0 min-w-0">
           {error && <p role="alert" className="ai-v2-error">{error}</p>}
           <div className="flex items-center justify-between gap-4 rounded-lg border border-edge p-3">
@@ -622,7 +622,7 @@ export function AgentSettingsPanel({
             </div>
 
             {/* 弹窗底部操作栏 */}
-            <div className="flex items-center justify-end gap-2.5 border-t border-edge/70 px-6 py-3.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-edge/70 px-6 py-3.5">
               <button
                 type="button"
                 className="ui-cancel-button rounded-full border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"

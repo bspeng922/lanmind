@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { Catalog } from "../../src/components/ai/aiClient";
 
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Models and Agent settings" }).click();
@@ -93,6 +94,46 @@ test("toggles providers without clearing models or credentials, and removes disa
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("Check the enabled provider");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__aiFixture.requests.at(-1)?.modelRef.connectionId)).toBe("gpu");
+});
+
+test("selects the workspace default chat model separately from the image model", async ({ page }) => {
+  await page.goto("/tests/theme/index.html?view=command-palette&locale=en-US");
+  const settings = page.locator(".app-rail").getByRole("button", { name: "Settings", exact: true });
+  await expect(settings).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = (window as Window & { __aiFixture?: { data: { catalog: Catalog } } }).__aiFixture!;
+    const catalog = fixture.data.catalog;
+    const gpu = catalog.connections[1];
+    catalog.connections.push({
+      ...gpu, id: "images", name: "Images", providerType: "openai-image",
+      models: [{ ...gpu.models[0], id: "image-model", displayName: "Image model" }],
+    });
+    catalog.connections.push({ ...gpu, id: "unbound", name: "Unbound provider", bound: false });
+    catalog.defaults.image = { connectionId: "images", modelEntryId: "image-model" };
+  });
+  await settings.click();
+  const nav = page.getByRole("navigation", { name: "Settings categories" });
+  const providers = nav.getByRole("button", { name: "Model Providers", exact: true });
+  await providers.click();
+  const chatDefault = page.getByRole("button", { name: "Default chat model", exact: true });
+  const imageDefault = page.getByRole("button", { name: "Default image model", exact: true });
+  await expect(chatDefault).toHaveText("Same model · Local Ollama");
+  await expect(imageDefault).toHaveText("Image model · Images");
+  expect((await chatDefault.boundingBox())!.y).toBeLessThan((await imageDefault.boundingBox())!.y);
+
+  await chatDefault.press("Enter");
+  const options = page.getByRole("listbox", { name: "Default chat model" });
+  await expect(options.getByRole("option")).toHaveText(["Same model · Local Ollama", "Same model · GPU vLLM"]);
+  await chatDefault.press("ArrowDown");
+  await chatDefault.press("Enter");
+  await expect(chatDefault).toHaveText("Same model · GPU vLLM");
+  await expect(page.getByRole("status").filter({ hasText: "Model settings saved automatically" })).toBeVisible();
+  await expect(imageDefault).toHaveText("Image model · Images");
+
+  await nav.getByRole("button", { name: "Scheduled Tasks", exact: true }).click();
+  await providers.click();
+  await expect(chatDefault).toHaveText("Same model · GPU vLLM");
+  await expect(imageDefault).toHaveText("Image model · Images");
 });
 
 test("re-enables retained providers in the current workspace for model tests and schedules", async ({ page }) => {

@@ -32,6 +32,7 @@ import {
   GeneratedPresentation,
   ReportGenerationRequest,
   RiskWarning,
+  QuickParseBatch,
   QuickParseResult,
   TaskAssignmentNotification,
   TaskComment,
@@ -564,6 +565,14 @@ export class ApiService {
     return data;
   }
 
+  static async createTasks(tasks: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'version'>[], currentUserId: string): Promise<Task[]> {
+    if (desktop()) return invoke('create_tasks', { tasks, currentUserId });
+    const res = await fetch('/api/tasks/batch', { method: 'POST', headers: this.getHeaders(currentUserId), body: JSON.stringify(tasks) });
+    const data = await res.json();
+    if (!res.ok) throw localizedError(data.error ? data : tr("common:api.couldNotCreateTask"));
+    return data;
+  }
+
   static async updateTask(id: string, updates: Partial<Task>, currentUserId: string): Promise<Task> {
     if (desktop()) return invoke('update_task', { id, updates, currentUserId });
     const res = await fetch(`/api/tasks/${id}`, { method: 'PUT', headers: this.getHeaders(currentUserId), body: JSON.stringify(updates) });
@@ -955,6 +964,11 @@ export class ApiService {
 
   static async quickParseTask(input: string): Promise<QuickParseResult> {
     if (desktop()) return invoke('quick_parse_task', { input, locale: currentLocale() });
+    throw localizedError(tr("common:api.thisFeatureRequiresTheDesktopApp"));
+  }
+
+  static async quickParseTasks(input: string): Promise<QuickParseBatch> {
+    if (desktop()) return invoke('quick_parse_task', { input, locale: currentLocale(), batch: true });
     throw localizedError(tr("common:api.thisFeatureRequiresTheDesktopApp"));
   }
 

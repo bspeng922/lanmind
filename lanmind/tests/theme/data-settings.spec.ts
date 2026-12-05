@@ -245,13 +245,19 @@ test('data export includes only the checked projects in CSV and JSON', async ({ 
 test('data cleanup confirms both scopes with a frosted backdrop', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
   await page.goto('/tests/theme/index.html?view=settings&tab=cleanup&locale=en-US');
-  const overlay = page.locator('.bg-overlay').filter({ has: page.getByRole('heading', { name: 'Security Confirmation' }) });
+  const dialog = page.getByRole('dialog', { name: 'Security Confirmation' });
+  const overlay = page.locator('.bg-overlay').filter({ has: dialog }).last();
   for (const [scope, summary] of [['Current Workspace', 'Current Workspace'], ['All Local Data', 'All Local Workspaces']]) {
     await page.getByRole('button', { name: scope, exact: true }).click();
     await page.getByRole('button', { name: /^Clean Selected Data/ }).click();
     await expect(overlay).toHaveCSS('backdrop-filter', /^blur\(/);
     await expect(overlay).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.\d+\)$/);
-    await expect(overlay.getByText(summary, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(summary, { exact: true })).toBeVisible();
+    expect((await dialog.boundingBox())!.height).toBeLessThan(440);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await expect.poll(() => dialog.locator('.ui-dialog-body').evaluate(body => body.scrollHeight > body.clientHeight)).toBe(true);
+    await expect(dialog.getByRole('button', { name: 'Confirm and Purge', exact: true })).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await overlay.click({ position: { x: 8, y: 8 } });
     await expect(overlay.getByRole('button', { name: 'Confirm and Purge', exact: true })).toBeDisabled();
     await overlay.getByRole('button', { name: 'Cancel', exact: true }).click();

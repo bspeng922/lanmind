@@ -200,9 +200,9 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="relative flex h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div className="ui-dialog-fit relative flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题栏 */}
-        <div className="flex items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
+        <div className="flex shrink-0 items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
           <div>
             <h3 id={titleId} className="text-sm font-bold text-main flex items-center gap-2">
               <Activity className="w-4 h-4 text-accent" />
@@ -221,228 +221,230 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
           </button>
         </div>
 
-        {/* 测试配置表单区 */}
-        <div className="border-b border-edge p-5 bg-canvas/20 space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.endpointType")}</label>
-              <ThemeSelect
-                portal
-                value={endpointType}
-                options={endpointOptions}
-                onChange={(val) => setEndpointType(val)}
-                ariaLabel={tr("ai:testModal.endpointType")}
-              />
-              <span className="text-caption text-quiet mt-1 block">{tr("ai:testModal.endpointDesc")}</span>
-            </div>
-
-            <div>
-              <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.streamMode")}</label>
-              <div className="flex items-center gap-2.5 h-8">
-                <input
-                  type="checkbox"
-                  id="streamModeToggle"
-                  checked={streamMode}
-                  onChange={(e) => setStreamMode(e.target.checked)}
-                  className="h-4 w-4 rounded border-edge text-accent focus:ring-accent cursor-pointer"
+        <div className="ui-dialog-body">
+          {/* 测试配置表单区 */}
+          <div className="border-b border-edge p-5 bg-canvas/20 space-y-4 text-xs">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.endpointType")}</label>
+                <ThemeSelect
+                  portal
+                  value={endpointType}
+                  options={endpointOptions}
+                  onChange={(val) => setEndpointType(val)}
+                  ariaLabel={tr("ai:testModal.endpointType")}
                 />
-                <label htmlFor="streamModeToggle" className="cursor-pointer text-main font-medium select-none">
-                  {streamMode ? tr("ai:testModal.streamEnabled") : tr("ai:testModal.streamDisabled")}
-                </label>
+                <span className="text-caption text-quiet mt-1 block">{tr("ai:testModal.endpointDesc")}</span>
               </div>
-              <span className="text-caption text-quiet block">{tr("ai:testModal.streamDesc")}</span>
-            </div>
 
-            <div>
-              <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.toolCalling")}</label>
-              <div className="flex items-center gap-2.5 h-8">
-                <input
-                  type="checkbox"
-                  id="verifyToolsToggle"
-                  checked={verifyTools}
-                  onChange={(e) => setVerifyTools(e.target.checked)}
-                  className="h-4 w-4 rounded border-edge text-accent focus:ring-accent cursor-pointer"
-                />
-                <label htmlFor="verifyToolsToggle" className="cursor-pointer text-main font-medium select-none">
-                  {verifyTools ? tr("ai:testModal.toolVerifyFunctionCalling") : tr("ai:testModal.toolTextOnly")}
-                </label>
+              <div>
+                <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.streamMode")}</label>
+                <div className="flex items-center gap-2.5 h-8">
+                  <input
+                    type="checkbox"
+                    id="streamModeToggle"
+                    checked={streamMode}
+                    onChange={(e) => setStreamMode(e.target.checked)}
+                    className="h-4 w-4 rounded border-edge text-accent focus:ring-accent cursor-pointer"
+                  />
+                  <label htmlFor="streamModeToggle" className="cursor-pointer text-main font-medium select-none">
+                    {streamMode ? tr("ai:testModal.streamEnabled") : tr("ai:testModal.streamDisabled")}
+                  </label>
+                </div>
+                <span className="text-caption text-quiet block">{tr("ai:testModal.streamDesc")}</span>
               </div>
-              <span className="text-caption text-quiet block">{tr("ai:testModal.toolDesc")}</span>
+
+              <div>
+                <label className="font-semibold text-sub block mb-1.5">{tr("ai:testModal.toolCalling")}</label>
+                <div className="flex items-center gap-2.5 h-8">
+                  <input
+                    type="checkbox"
+                    id="verifyToolsToggle"
+                    checked={verifyTools}
+                    onChange={(e) => setVerifyTools(e.target.checked)}
+                    className="h-4 w-4 rounded border-edge text-accent focus:ring-accent cursor-pointer"
+                  />
+                  <label htmlFor="verifyToolsToggle" className="cursor-pointer text-main font-medium select-none">
+                    {verifyTools ? tr("ai:testModal.toolVerifyFunctionCalling") : tr("ai:testModal.toolTextOnly")}
+                  </label>
+                </div>
+                <span className="text-caption text-quiet block">{tr("ai:testModal.toolDesc")}</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* 渠道模型操作栏 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3 bg-canvas/10">
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={actionsBusy || filteredModels.length === 0}
-              onClick={runBatchTest}
-              className="flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent/90 transition-colors disabled:opacity-50 shadow-soft"
-            >
-              {isBatchTesting ? (
-                <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
-              ) : (
-                <Gauge className="w-3.5 h-3.5" />
-              )}
-              <span>{isBatchTesting ? tr("ai:testModal.statusTesting") : tr("ai:testModal.testAll", { count: filteredModels.length })}</span>
-            </button>
-            {failedModels.length > 0 && (
+          {/* 渠道模型操作栏 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3 bg-canvas/10">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                disabled={actionsBusy}
-                onClick={() => confirmRemoval(failedModels, tr("ai:testModal.removeFailedConfirm", { count: failedModels.length }))}
-                className="ui-button border border-danger/30 bg-danger/5 font-semibold text-danger hover:bg-danger/10 disabled:opacity-50"
+                disabled={actionsBusy || filteredModels.length === 0}
+                onClick={runBatchTest}
+                className="flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent/90 transition-colors disabled:opacity-50 shadow-soft"
               >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {tr("ai:testModal.removeFailed", { count: failedModels.length })}
-              </button>
-            )}
-            <span className="text-xs text-quiet">
-              {tr("ai:testModal.passedRatio", {
-                passed: models.filter((model) => testResults[model.id]?.status === "success").length,
-                total: models.length,
-              })}
-            </span>
-          </div>
-
-          <div className="relative w-56">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-quiet" />
-            <input
-              ref={filterInput}
-              type="text"
-              aria-label={tr("ai:testModal.filterPlaceholder")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={tr("ai:testModal.filterPlaceholder")}
-              className="w-full bg-canvas border border-edge rounded-xl pl-8 pr-3 py-1.5 text-xs text-main focus:outline-none focus:border-accent"
-            />
-          </div>
-        </div>
-
-        {removalError && <p role="alert" className="ai-v2-error mx-5 mt-3">{removalError}</p>}
-        <div role="status" className={isRemoving || removalNotice ? "px-5 pt-2 text-xs text-sub" : "sr-only"}>
-          {isRemoving ? tr("ai:v2.working") : removalNotice}
-        </div>
-
-        {/* 模型测试表格 */}
-        <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
-          <div className="rounded-xl border border-edge overflow-hidden bg-canvas/30">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-edge bg-canvas/60 text-quiet font-semibold">
-                <tr>
-                  <th className="py-2.5 px-4 w-52">{tr("ai:testModal.colModel")}</th>
-                  <th className="py-2.5 px-4 w-28">{tr("ai:testModal.colStatus")}</th>
-                  <th className="py-2.5 px-4">{tr("ai:testModal.colResult")}</th>
-                  <th className="py-2.5 px-4 text-right w-20">{tr("ai:testModal.colActions")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-edge">
-                {filteredModels.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-quiet">
-                      {tr("ai:testModal.noModels")}
-                    </td>
-                  </tr>
+                {isBatchTesting ? (
+                  <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
                 ) : (
-                  filteredModels.map((m) => {
-                    const key = m.id || m.remoteModelId;
-                    const res = testResults[key] || { status: "idle" };
-                    const name = m.displayName || m.remoteModelId;
-                    const removeLabel = tr("ai:testModal.removeModel", { name });
-
-                    return (
-                      <tr key={key} className="hover:bg-hover/40 transition-colors">
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-main truncate font-mono text-meta" title={m.remoteModelId}>
-                            {name}
-                          </div>
-                          {m.displayName !== m.remoteModelId && (
-                            <div className="text-caption text-quiet truncate font-mono">{m.remoteModelId}</div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          {res.status === "idle" && (
-                            <span className="text-quiet text-meta">{tr("ai:testModal.statusUntested")}</span>
-                          )}
-                          {res.status === "testing" && (
-                            <span className="inline-flex items-center gap-1 text-info text-meta font-medium">
-                              <Loader2 className="w-3 h-3 motion-safe:animate-spin" /> {tr("ai:testModal.statusTesting")}
-                            </span>
-                          )}
-                          {res.status === "success" && (
-                            <span className="inline-flex items-center gap-1 text-success text-meta font-semibold">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> {tr("ai:testModal.statusSuccess")}
-                            </span>
-                          )}
-                          {res.status === "error" && (
-                            <span className="inline-flex items-center gap-1 text-danger text-meta font-semibold">
-                              <AlertCircle className="w-3.5 h-3.5" /> {tr("ai:testModal.statusError")}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          {res.status === "idle" && <span className="text-quiet">-</span>}
-                          {res.status === "testing" && (
-                            <span className="text-info text-meta">{tr("ai:testModal.testingProgress")}</span>
-                          )}
-                          {res.status === "success" && (
-                            <div className="flex items-center gap-2 text-success font-mono text-meta">
-                              <span>{tr("ai:testModal.latency", { latencyMs: res.latencyMs })}</span>
-                              {res.streamed && (
-                                <span className="rounded bg-success/15 px-1.5 py-0.5 text-caption font-semibold">
-                                  SSE
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {res.status === "error" && (
-                            <span className="text-danger text-meta font-mono break-all line-clamp-2" title={res.error}>
-                              {res.error || tr("ai:testModal.requestFailed")}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={res.status === "testing" || isBatchTesting || isRemoving}
-                              onClick={() => runSingleTest(m)}
-                              className="ui-icon-button rounded-lg border border-edge bg-surface text-sub hover:bg-hover hover:text-main disabled:opacity-40"
-                              title={tr("ai:testModal.testSingle")}
-                            >
-                              {res.status === "testing" ? (
-                                <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
-                              ) : res.status !== "idle" ? (
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              ) : (
-                                <Play className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionsBusy}
-                              onClick={() => confirmRemoval([m], tr("ai:testModal.removeModelConfirm", { name }))}
-                              className="ui-icon-button rounded-lg border border-edge bg-surface text-danger hover:border-danger/30 hover:bg-danger/10 disabled:opacity-40"
-                              title={removeLabel}
-                              aria-label={removeLabel}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  <Gauge className="w-3.5 h-3.5" />
                 )}
-              </tbody>
-            </table>
+                <span>{isBatchTesting ? tr("ai:testModal.statusTesting") : tr("ai:testModal.testAll", { count: filteredModels.length })}</span>
+              </button>
+              {failedModels.length > 0 && (
+                <button
+                  type="button"
+                  disabled={actionsBusy}
+                  onClick={() => confirmRemoval(failedModels, tr("ai:testModal.removeFailedConfirm", { count: failedModels.length }))}
+                  className="ui-button border border-danger/30 bg-danger/5 font-semibold text-danger hover:bg-danger/10 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tr("ai:testModal.removeFailed", { count: failedModels.length })}
+                </button>
+              )}
+              <span className="text-xs text-quiet">
+                {tr("ai:testModal.passedRatio", {
+                  passed: models.filter((model) => testResults[model.id]?.status === "success").length,
+                  total: models.length,
+                })}
+              </span>
+            </div>
+
+            <div className="relative w-56">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-quiet" />
+              <input
+                ref={filterInput}
+                type="text"
+                aria-label={tr("ai:testModal.filterPlaceholder")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={tr("ai:testModal.filterPlaceholder")}
+                className="w-full bg-canvas border border-edge rounded-xl pl-8 pr-3 py-1.5 text-xs text-main focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
+
+          {removalError && <p role="alert" className="ai-v2-error mx-5 mt-3">{removalError}</p>}
+          <div role="status" className={isRemoving || removalNotice ? "px-5 pt-2 text-xs text-sub" : "sr-only"}>
+            {isRemoving ? tr("ai:v2.working") : removalNotice}
+          </div>
+
+          {/* 模型测试表格 */}
+          <div className="p-4">
+            <div className="rounded-xl border border-edge overflow-hidden bg-canvas/30">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-edge bg-canvas/60 text-quiet font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-4 w-52">{tr("ai:testModal.colModel")}</th>
+                    <th className="py-2.5 px-4 w-28">{tr("ai:testModal.colStatus")}</th>
+                    <th className="py-2.5 px-4">{tr("ai:testModal.colResult")}</th>
+                    <th className="py-2.5 px-4 text-right w-20">{tr("ai:testModal.colActions")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-edge">
+                  {filteredModels.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-quiet">
+                        {tr("ai:testModal.noModels")}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredModels.map((m) => {
+                      const key = m.id || m.remoteModelId;
+                      const res = testResults[key] || { status: "idle" };
+                      const name = m.displayName || m.remoteModelId;
+                      const removeLabel = tr("ai:testModal.removeModel", { name });
+
+                      return (
+                        <tr key={key} className="hover:bg-hover/40 transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-main truncate font-mono text-meta" title={m.remoteModelId}>
+                              {name}
+                            </div>
+                            {m.displayName !== m.remoteModelId && (
+                              <div className="text-caption text-quiet truncate font-mono">{m.remoteModelId}</div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            {res.status === "idle" && (
+                              <span className="text-quiet text-meta">{tr("ai:testModal.statusUntested")}</span>
+                            )}
+                            {res.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 text-info text-meta font-medium">
+                                <Loader2 className="w-3 h-3 motion-safe:animate-spin" /> {tr("ai:testModal.statusTesting")}
+                              </span>
+                            )}
+                            {res.status === "success" && (
+                              <span className="inline-flex items-center gap-1 text-success text-meta font-semibold">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> {tr("ai:testModal.statusSuccess")}
+                              </span>
+                            )}
+                            {res.status === "error" && (
+                              <span className="inline-flex items-center gap-1 text-danger text-meta font-semibold">
+                                <AlertCircle className="w-3.5 h-3.5" /> {tr("ai:testModal.statusError")}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4">
+                            {res.status === "idle" && <span className="text-quiet">-</span>}
+                            {res.status === "testing" && (
+                              <span className="text-info text-meta">{tr("ai:testModal.testingProgress")}</span>
+                            )}
+                            {res.status === "success" && (
+                              <div className="flex items-center gap-2 text-success font-mono text-meta">
+                                <span>{tr("ai:testModal.latency", { latencyMs: res.latencyMs })}</span>
+                                {res.streamed && (
+                                  <span className="rounded bg-success/15 px-1.5 py-0.5 text-caption font-semibold">
+                                    SSE
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {res.status === "error" && (
+                              <span className="text-danger text-meta font-mono break-all line-clamp-2" title={res.error}>
+                                {res.error || tr("ai:testModal.requestFailed")}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={res.status === "testing" || isBatchTesting || isRemoving}
+                                onClick={() => runSingleTest(m)}
+                                className="ui-icon-button rounded-lg border border-edge bg-surface text-sub hover:bg-hover hover:text-main disabled:opacity-40"
+                                title={tr("ai:testModal.testSingle")}
+                              >
+                                {res.status === "testing" ? (
+                                  <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
+                                ) : res.status !== "idle" ? (
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionsBusy}
+                                onClick={() => confirmRemoval([m], tr("ai:testModal.removeModelConfirm", { name }))}
+                                className="ui-icon-button rounded-lg border border-edge bg-surface text-danger hover:border-danger/30 hover:bg-danger/10 disabled:opacity-40"
+                                title={removeLabel}
+                                aria-label={removeLabel}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
         {/* 底部信息与关闭栏 */}
-        <div className="flex items-center justify-between border-t border-edge bg-canvas/40 px-6 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-edge bg-canvas/40 px-6 py-3">
           <div className="text-xs text-quiet">
             {tr("ai:testModal.totalModels", { count: filteredModels.length })}
           </div>

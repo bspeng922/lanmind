@@ -172,6 +172,93 @@ test('command palette input has no blue focus ring, quick add shortcut works, an
   await expect(page.getByRole('textbox').first()).toBeVisible();
 });
 
+test('quick add keeps the examples trigger in place and uses the task editor footer buttons', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=command-palette&locale=en-US');
+  const dialog = page.getByRole('dialog', { name: 'Quick add task' });
+  for (const entry of ['New work item (C)', 'Quick add task']) {
+    await page.getByRole('button', { name: entry, exact: true }).click();
+    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toHaveCSS('border-radius', '6px');
+    await expect(dialog.getByRole('button', { name: 'Create task', exact: true })).toHaveCSS('border-radius', '6px');
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await page.getByRole('button', { name: 'Quick add task', exact: true }).click();
+  const inputPanel = dialog.locator('.quick-add-input-panel');
+  for (const label of ['Time', 'Assignee', 'Priority']) {
+    await expect(inputPanel.getByText(label, { exact: true })).toHaveCount(0);
+  }
+  const trigger = inputPanel.locator('summary', { hasText: 'Try an example' });
+  const example = inputPanel.getByRole('button', { name: /Meeting tomorrow at 3pm/ });
+  await expect(example).toBeHidden();
+  const position = await trigger.boundingBox();
+  const background = await trigger.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await trigger.press('Enter');
+  await expect(example).toBeVisible();
+  await expect(trigger).not.toHaveCSS('background-color', background);
+  await expect(trigger.locator('svg')).toHaveCSS('rotate', '180deg');
+  expect(await trigger.boundingBox()).toEqual(position);
+  await example.click();
+  const input = dialog.getByRole('textbox', { name: 'Quick add task' });
+  await expect(input).toHaveValue('Architecture review tomorrow at 3pm, P1');
+  await expect(input).toBeFocused();
+  await expect(dialog.getByRole('list', { name: 'Task preview' })).toContainText('15:00');
+});
+
+test('quick add scrolls the hourly preview and submits the edited batch together', async ({ page }) => {
+  const submissions: { title: string; reminderTime: string; recurrence: string }[][] = [];
+  await page.route('**/api/tasks/batch', async (route) => {
+    submissions.push(route.request().postDataJSON());
+    if (submissions.length === 1) {
+      await route.fulfill({ status: 400, json: { error: 'Batch save failed' } });
+    } else {
+      await route.fulfill({ json: [] });
+    }
+  });
+  await page.setViewportSize({ width: 850, height: 620 });
+  await page.goto('/tests/theme/index.html?view=command-palette&locale=en-US');
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+  await page.keyboard.press('Control+Shift+Space');
+  const dialog = page.getByRole('dialog', { name: 'Quick add task' });
+  const input = dialog.getByRole('textbox', { name: 'Quick add task' });
+  await expect(dialog.getByRole('button', { name: 'Create task', exact: true })).toBeDisabled();
+  await input.fill('今天8点50到21点，每个整点的49分提醒我删除授权，每个整点的59分提醒我增加下一场授权');
+
+  const preview = dialog.getByRole('list', { name: 'Task preview' });
+  const rows = preview.getByRole('listitem');
+  await expect(rows).toHaveCount(25);
+  await expect(dialog.getByRole('status')).toHaveText('Tasks found: 25');
+  await expect(rows.first()).toContainText('08:59');
+  await expect(rows.last()).toContainText('20:59');
+  await expect(preview).toHaveCSS('overflow-y', 'auto');
+  await expect(preview).toHaveCSS('scrollbar-width', 'thin');
+  await preview.evaluate((list) => { list.scrollTop = list.scrollHeight; });
+  await expect(rows.last()).toBeInViewport();
+  await expect(input).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Create 25 tasks' })).toBeInViewport();
+
+  await rows.first().getByRole('button', { name: /Edit task preview/ }).click();
+  await dialog.getByLabel('Task title').fill('增加午前授权');
+  await dialog.getByLabel('Reminder time').fill('08:58');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(rows.first()).toContainText('08:58');
+  await rows.nth(1).getByRole('button', { name: /Remove .* from the preview/ }).click();
+
+  const submit = dialog.getByRole('button', { name: 'Create 24 tasks' });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Batch save failed');
+  await expect(rows).toHaveCount(24);
+  await input.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(submissions).toHaveLength(2);
+  expect(submissions[1]).toEqual(submissions[0]);
+  const submitted = submissions[1];
+  expect(submitted).toHaveLength(24);
+  expect(submitted[0]).toMatchObject({ title: '增加午前授权', reminderTime: expect.stringMatching(/T08:58$/), recurrence: 'none' });
+  expect(submitted[1]).toMatchObject({ title: '增加下一场授权', reminderTime: expect.stringMatching(/T09:59$/) });
+});
+
 test('standalone quick add waits for the lock status and refocuses its draft when reopened', async ({ page }) => {
   await page.addInitScript(() => {
     let eventId = 0;
@@ -230,6 +317,8 @@ test('standalone quick add waits for the lock status and refocuses its draft whe
   expect(await page.evaluate(() => (window as any).__quickAddFixture.featureReads)).toBe(1);
   await expect(input).toBeVisible();
   const surface = page.locator('#root .fixed.inset-0').filter({ has: input });
+  await expect(surface.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS('border-radius', '6px');
+  await expect(surface.getByRole('button', { name: 'Create task', exact: true })).toHaveCSS('border-radius', '6px');
   await expect(surface).toHaveCSS('border-top-left-radius', '16px');
   await expect(surface).toHaveCSS('padding', '0px');
   expect(await surface.boundingBox()).toEqual({ x: 0, y: 0, width: 700, height: 230 });
