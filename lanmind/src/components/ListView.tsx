@@ -7,7 +7,7 @@ import { Task, Project, User, Priority, WeekStartDay, WorkItemState, TaskAttachm
 import { getStoredWeekStartDay, WEEK_START_CHANGE_EVENT } from '../utils/calendarGrid';
 import { resolveTaskGroup } from '../utils/taskGrouping';
 import { expandTaskOccurrences } from '../utils/recurrence';
-import { filterTasksByLayout, ProjectLayout, useTaskLayout, useTaskToday } from '../utils/taskLayout';
+import { filterTasksByLayout, ProjectLayout, useTaskClock, useTaskLayout } from '../utils/taskLayout';
 import {
   defaultStateFor,
   isCancelled,
@@ -83,7 +83,7 @@ export const ListView: React.FC<ListViewProps> = ({
   const layout = projectLayout ?? globalLayout;
   const updateLayout = projectLayout ? onLayoutChange : updateGlobalLayout;
   const { showCompleted, groupMode } = layout;
-  const today = useTaskToday();
+  const { now, today } = useTaskClock(tasks);
   const [weekStartDay, setWeekStartDay] = useState<WeekStartDay>(getStoredWeekStartDay);
   useEffect(() => {
     const sync = (event: Event) => {
@@ -389,6 +389,7 @@ export const ListView: React.FC<ListViewProps> = ({
               )}
               <TaskListCard
                 task={task}
+                now={now}
                 project={project}
                 projects={projects}
                 users={users}

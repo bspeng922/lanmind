@@ -40,28 +40,30 @@ test('rejects transient hidden-window sizes for desktop calendar persistence', (
   assert.equal(isValidDesktopCalendarSize(DESKTOP_CALENDAR_MIN_WIDTH, DESKTOP_CALENDAR_MIN_HEIGHT), true);
 });
 
-test('sorts unfinished desktop calendar tasks before completed tasks', () => {
+test('sorts desktop calendar tasks by occurrence deadline before priority or completion', () => {
   const occurrences = [
-    { task: { status: 'completed', priority: 'P1' }, id: 'done' },
-    { task: { status: 'abandoned', priority: 'P1' }, id: 'abandoned' },
-    { task: { status: 'todo', priority: 'P3' }, id: 'normal' },
-    { task: { status: 'blocked', priority: 'P1' }, id: 'urgent' },
+    { task: { status: 'completed', priority: 'P4' }, id: 'done', dueDate: '2026-09-14T08:00' },
+    { task: { status: 'abandoned', priority: 'P1' }, id: 'abandoned', dueDate: '2026-09-14' },
+    { task: { status: 'todo', priority: 'P3' }, id: 'normal', dueDate: '2026-09-14T09:00' },
+    { task: { status: 'blocked', priority: 'P1' }, id: 'urgent', dueDate: '2026-09-14T15:00' },
+    { task: { status: 'todo', priority: 'P4' }, id: 'all-day', dueDate: '2026-09-14' },
+    { task: { status: 'todo', priority: 'P1' }, id: 'tomorrow', dueDate: '2026-09-15' },
   ];
 
   assert.deepEqual(
     sortDesktopCalendarOccurrences(occurrences).map((item) => item.id),
-    ['urgent', 'normal', 'done'],
+    ['all-day', 'done', 'normal', 'urgent', 'tomorrow'],
   );
   assert.deepEqual(
     sortDesktopCalendarOccurrences(occurrences, false).map((item) => item.id),
-    ['urgent', 'normal'],
+    ['all-day', 'normal', 'urgent', 'tomorrow'],
   );
 });
 
 test('hides all abandoned desktop calendar occurrences regardless of the completed setting', () => {
   const occurrences = [
-    { task: { status: 'abandoned', priority: 'P1' }, id: 'first-repeat' },
-    { task: { status: 'abandoned', priority: 'P1' }, id: 'next-repeat' },
+    { task: { status: 'abandoned', priority: 'P1' }, id: 'first-repeat', dueDate: '2026-09-14' },
+    { task: { status: 'abandoned', priority: 'P1' }, id: 'next-repeat', dueDate: '2026-09-15' },
   ];
   assert.deepEqual(sortDesktopCalendarOccurrences(occurrences, true), []);
   assert.deepEqual(sortDesktopCalendarOccurrences(occurrences, false), []);

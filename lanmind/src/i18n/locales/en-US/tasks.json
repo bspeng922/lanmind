@@ -325,6 +325,7 @@
   "taskLayoutPanel.completedTasks": "Completed tasks",
   "taskLayoutPanel.showCompletedProjectTasks": "Show completed project tasks",
   "taskLayoutPanel.showCompletedTasks": "Show completed tasks",
+  "taskLayoutPanel.hideCompletedTasks": "Hide completed tasks",
   "taskLayoutPanel.sort": "Sort",
   "taskLayoutPanel.group": "Group",
   "taskLayoutPanel.filters": "Filters",

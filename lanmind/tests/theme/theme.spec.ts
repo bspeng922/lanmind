@@ -141,7 +141,13 @@ test('report switches between markdown content and source tasks', async ({page})
   await expect(markdown).toContainText('联调验证完成');
 
   await page.getByRole('tab', {name: '原始任务 (4)'}).click();
-  await expect(page.getByTestId('report-source-tasks')).toContainText('整理项目资料');
+  const sourceTasks = page.getByTestId('report-source-tasks');
+  await expect(sourceTasks).toContainText('整理项目资料');
+  const completed = sourceTasks.getByText('已完成', { exact: true });
+  const pending = sourceTasks.getByText('待处理', { exact: true });
+  await expect(completed.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(pending.locator('svg[aria-hidden="true"]')).toBeVisible();
+  expect(await completed.locator('svg').getAttribute('class')).not.toBe(await pending.locator('svg').getAttribute('class'));
   await expect(markdown).not.toBeVisible();
 
   await page.getByRole('tab', {name: '汇报内容'}).click();
@@ -532,6 +538,10 @@ test('desktop calendar task checkbox is softer, has no overlap, dynamically scal
     const popover = page.locator('.desktop-cal-day-popover');
     await expect(popover).toBeVisible();
     await expect(popover.locator('[data-desktop-cal-popover-task]')).toHaveCount(7);
+    const timedTasks = popover.locator('[data-desktop-cal-popover-task^="task-dense-"]');
+    expect(await timedTasks.evaluateAll((items) => items.map((item) => item.getAttribute('data-desktop-cal-popover-task')))).toEqual([
+      'task-dense-1', 'task-dense-2', 'task-dense-3',
+    ]);
 
     const popCbRect = await popover.locator('.desktop-cal-checkbox .theme-checkbox-box').first().boundingBox();
     const popFlagRect = await popover.locator('svg.lucide-flag').first().boundingBox();
@@ -544,4 +554,8 @@ test('desktop calendar task checkbox is softer, has no overlap, dynamically scal
     await page.keyboard.press('Escape');
     await expect(popover).not.toBeVisible();
   }
+
+  await page.getByText('3日流', { exact: true }).click();
+  const dueTimes = page.locator('.desktop-cal-agenda-today .desktop-cal-agenda-item .font-mono').filter({ hasText: /^\d{2}:\d{2}$/ });
+  await expect(dueTimes).toHaveText(['09:30', '14:00', '16:30']);
 });

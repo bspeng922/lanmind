@@ -3,7 +3,7 @@ import { currentLocale } from '../i18n/core';
 import { useEffect, useState } from 'react';
 import { Priority, StateGroup, Task } from '../types';
 import { LEGACY_STATUS_GROUP, STATE_GROUPS, legacyStatusToGroup, resolveTaskGroup } from './workItemState';
-import { formatLocalTaskDateTime, formatTaskDueDate } from './taskDateTime';
+import { formatLocalTaskDateTime, formatTaskDueDate, isTaskUpcoming, startOfNextLocalDay, taskOverdueAt } from './taskDateTime';
 
 export type ProjectView = 'project' | 'kanban' | 'calendar' | 'timeline';
 export type TaskGroupMode = 'none' | 'date' | 'day' | 'week' | 'priority' | 'status' | 'tag' | 'assignee';
@@ -37,6 +37,7 @@ export interface ProjectLayout {
   sortMode: TaskSortMode;
   sortDirection: 'asc' | 'desc';
   showCompleted: boolean;
+  hideCompletedInKanban: boolean;
   priorityFilter: Priority[];
   /** 状态筛选项，见 `StatusFilterValue`。 */
   statusFilter: StatusFilterValue[];
@@ -50,7 +51,7 @@ export const EMPTY_TASK_FILTERS = {
   dateFilter: [] as ProjectDateFilter[], tagFilter: [] as string[], assigneeFilter: [] as string[], projectFilter: [] as (string | null)[],
 };
 export const DEFAULT_PROJECT_LAYOUT: ProjectLayout = {
-  view: 'project', groupMode: 'none', sortMode: 'dueDate', sortDirection: 'asc', ...EMPTY_TASK_FILTERS,
+  view: 'project', groupMode: 'none', sortMode: 'dueDate', sortDirection: 'asc', hideCompletedInKanban: false, ...EMPTY_TASK_FILTERS,
 };
 export const TASK_FILTER_FIELDS: TaskFilterField[] = ['dateFilter', 'priorityFilter', 'statusFilter', 'tagFilter', 'assigneeFilter', 'projectFilter'];
 const validValues = {
@@ -94,6 +95,7 @@ export function normalizeTaskLayout(value: unknown): ProjectLayout {
       : defaultSortDirection(next.sortMode);
   }
   next.showCompleted = saved.showCompleted === true;
+  next.hideCompletedInKanban = saved.hideCompletedInKanban === true;
   for (const field of TASK_FILTER_FIELDS) {
     const raw = saved[field];
     const values = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
@@ -141,34 +143,65 @@ export function useTaskLayout(userId: string, projectId: string | null) {
   return { layout, updateLayout };
 }
 
-// Refresh relative dates at local midnight and after the application resumes.
-export function useTaskToday(): string {
-  const [today, setToday] = useState(() => formatLocalTaskDateTime(new Date(), false));
+// Share a single timer across the view's tasks and refresh after the application resumes.
+export function useTaskClock(tasks?: readonly Task[]) {
+  const [clock, setClock] = useState(() => {
+    const now = new Date();
+    return { now, today: formatLocalTaskDateTime(now, false) };
+  });
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: number | undefined;
     const refresh = () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'hidden') return;
       const now = new Date();
-      setToday(formatLocalTaskDateTime(now, false));
-      timer = setTimeout(refresh, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime() + 50);
+      const today = formatLocalTaskDateTime(now, false);
+      setClock((previous) => tasks || previous.today !== today ? { now, today } : previous);
+
+      const time = now.getTime();
+      let nextRefresh = startOfNextLocalDay(now).getTime();
+      for (const task of tasks ?? []) {
+        const overdueAt = taskOverdueAt(task.dueDate);
+        if (overdueAt !== null && overdueAt > time && overdueAt < nextRefresh) nextRefresh = overdueAt;
+      }
+      timer = window.setTimeout(refresh, nextRefresh - Date.now());
     };
     refresh();
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    return () => { clearTimeout(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, []);
-  return today;
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [tasks]);
+  return clock;
 }
-export function countTaskFilters(layout: ProjectLayout) {
-  return TASK_FILTER_FIELDS.filter((field) => layout[field].length > 0).length + Number(!layout.statusFilter.length && layout.showCompleted);
+
+export function useTaskToday(): string {
+  return useTaskClock().today;
+}
+export function showsCompletedTasks(layout: ProjectLayout, view = layout.view) {
+  return view === 'kanban' ? !layout.hideCompletedInKanban : layout.showCompleted;
+}
+export function hasTaskCompletionFilter(layout: ProjectLayout, view = layout.view) {
+  return !layout.statusFilter.length && (view === 'kanban' ? layout.hideCompletedInKanban : layout.showCompleted);
+}
+export function resetTaskFilters(layout: ProjectLayout, view = layout.view): Partial<ProjectLayout> {
+  return view === 'kanban'
+    ? { ...EMPTY_TASK_FILTERS, showCompleted: layout.showCompleted, hideCompletedInKanban: false }
+    : EMPTY_TASK_FILTERS;
+}
+export function countTaskFilters(layout: ProjectLayout, view = layout.view) {
+  return TASK_FILTER_FIELDS.filter((field) => layout[field].length > 0).length + Number(hasTaskCompletionFilter(layout, view));
 }
 export function isDefaultTaskSort(layout: ProjectLayout) {
   return layout.sortMode === DEFAULT_PROJECT_LAYOUT.sortMode && layout.sortDirection === DEFAULT_PROJECT_LAYOUT.sortDirection;
 }
 export function countTaskLayoutSettings(layout: ProjectLayout, view = layout.view) {
-  return countTaskFilters(layout) + Number(!isDefaultTaskSort(layout)) + Number(view === 'project' && layout.groupMode !== 'none');
+  return countTaskFilters(layout, view) + Number(!isDefaultTaskSort(layout)) + Number(view === 'project' && layout.groupMode !== 'none');
 }
-export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery = ''): boolean {
+export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery = '', view = layout.view): boolean {
   const query = searchQuery.trim().toLocaleLowerCase();
   if (task.parentTaskId) return false;
   if (query && ![task.title, task.description, ...(task.tags || [])].some((value) => value?.toLocaleLowerCase().includes(query))) return false;
@@ -181,7 +214,7 @@ export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery
       return filterGroup ? filterGroup === group : value === task.stateId;
     });
     if (!matched) return false;
-  } else if (group === 'cancelled' || group === 'completed' && !layout.showCompleted) return false;
+  } else if (group === 'cancelled' || group === 'completed' && !showsCompletedTasks(layout, view)) return false;
   if (layout.tagFilter.length && !task.tags?.some((tag) => layout.tagFilter.includes(tag))) return false;
   if (layout.assigneeFilter.length && !layout.assigneeFilter.includes(task.assigneeId || '')) return false;
   if (layout.projectFilter.length && !layout.projectFilter.includes(task.projectId || null)) return false;
@@ -190,13 +223,13 @@ export function matchesTaskFields(task: Task, layout: ProjectLayout, searchQuery
 export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'status' | 'stateId' | 'stateGroup'>, filters: ProjectDateFilter[], now = new Date()): boolean {
   if (!filters.length) return true;
   const today = formatLocalTaskDateTime(now, false);
-  const tomorrow = formatLocalTaskDateTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), false);
+  const tomorrow = formatLocalTaskDateTime(startOfNextLocalDay(now), false);
   const date = task.dueDate?.slice(0, 10);
   return filters.some((filter) => {
     switch (filter) {
       case 'today': return date === today;
       case 'tomorrow': return date === tomorrow;
-      case 'upcoming': return Boolean(date && date > today);
+      case 'upcoming': return isTaskUpcoming(task.dueDate, today);
       case 'overdue': {
         const group = resolveTaskGroup(task);
         return Boolean(date && date < today && group !== 'completed' && group !== 'cancelled');
@@ -213,7 +246,7 @@ export function compareTasks(left: Task, right: Task, layout: Pick<ProjectLayout
   if (!a || !b) return a ? -1 : b ? 1 : left.id.localeCompare(right.id);
   return (sortDirection === 'desc' ? -1 : 1) * a.localeCompare(b, currentLocale()) || left.id.localeCompare(right.id);
 }
-export function filterTasksByLayout(tasks: Task[], layout: ProjectLayout, searchQuery: string, now = new Date()): Task[] {
-  return tasks.filter((task) => matchesTaskFields(task, layout, searchQuery) && matchesTaskDate(task, layout.dateFilter, now))
+export function filterTasksByLayout(tasks: Task[], layout: ProjectLayout, searchQuery: string, now = new Date(), view = layout.view): Task[] {
+  return tasks.filter((task) => matchesTaskFields(task, layout, searchQuery, view) && matchesTaskDate(task, layout.dateFilter, now))
     .sort((left, right) => compareTasks(left, right, layout));
 }

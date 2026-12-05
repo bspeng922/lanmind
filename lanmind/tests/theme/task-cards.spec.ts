@@ -2,6 +2,34 @@ import { expect, test } from '@playwright/test';
 
 const richCard = (page: import('@playwright/test').Page) => page.locator('[data-task-id="full"]');
 
+test('a task card marks its deadline overdue while the page stays open', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-21T17:59:00') });
+  await page.clock.pauseAt(new Date('2026-10-21T17:59:50'));
+  await page.goto('/tests/theme/index.html?view=task-cards&theme=light');
+  const card = richCard(page);
+  await expect(card).toBeVisible();
+  const overdue = card.locator('.task-card-overdue');
+  await expect(overdue).toHaveCount(0);
+
+  await page.clock.fastForward(10_100);
+
+  await expect(overdue).toHaveText('已逾期');
+});
+
+test('a task card catches up with an elapsed deadline when the window regains focus', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-21T17:55:00'));
+  await page.goto('/tests/theme/index.html?view=task-cards&theme=light');
+  const card = richCard(page);
+  await expect(card).toBeVisible();
+  const overdue = card.locator('.task-card-overdue');
+  await expect(overdue).toHaveCount(0);
+
+  await page.clock.setFixedTime(new Date('2026-10-21T18:05:00'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+  await expect(overdue).toHaveText('已逾期');
+});
+
 async function expectNoOverflow(page: import('@playwright/test').Page) {
   const overflow = await page.evaluate(() => [...document.querySelectorAll('.task-list-view,.task-list-card,.project-toolbar,.task-list-toolbar,.task-card-heading,.task-card-preview,.task-card-properties,.task-card-summary,.task-card-expanded')]
     .filter((node) => node.getBoundingClientRect().width > 0 && node.scrollWidth > node.clientWidth + 1).map((node) => node.className));

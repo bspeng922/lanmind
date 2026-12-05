@@ -1,5 +1,5 @@
 import { marked, type Token, type Tokens } from 'marked';
-import { parseTaskDateTime, splitTaskDueDate } from './taskDateTime';
+import { splitTaskDueDate } from './taskDateTime';
 
 /** Keep saved time precision and include the year when it differs from the current year. */
 export function formatTaskListDate(value: string | null | undefined, now = new Date()): string {
@@ -22,14 +22,4 @@ export function taskDescriptionPreview(markdown: string): string {
   return text(marked.lexer(markdown)).replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => ({
     '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'",
   }[entity] || entity)).replace(/\s+/g, ' ').trim();
-}
-
-/** All-day tasks remain current for their entire local calendar day. */
-export function isTaskOverdue(dueDate: string | null | undefined, now = new Date()): boolean {
-  const parts = splitTaskDueDate(dueDate);
-  const parsed = parseTaskDateTime(dueDate);
-  if (!parsed) return false;
-  if (parts.time) return parsed.getTime() < now.getTime();
-  const dayEnd = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate() + 1);
-  return dayEnd.getTime() <= now.getTime();
 }

@@ -5,17 +5,18 @@ import { Project, Task, TaskAttachment, User, WorkItemState } from '../../types'
 import { PriorityFlag } from '../PriorityFlag';
 import { ThemeCheckbox } from '../ThemeCheckbox';
 import { TaskMarkdown } from '../TaskMarkdown';
-import { formatTaskDueDate } from '../../utils/taskDateTime';
+import { formatTaskDueDate, isTaskOverdue } from '../../utils/taskDateTime';
 import { formatTaskDateTime } from '../../utils/timeFormat';
 import { formatRecurrenceLabel } from '../../utils/recurrence';
 import { markdownWithChecklist, reconcileTaskChecklist } from '../../utils/taskChecklist';
-import { formatTaskListDate, isTaskOverdue, taskDescriptionPreview } from '../../utils/taskListPresentation';
+import { formatTaskListDate, taskDescriptionPreview } from '../../utils/taskListPresentation';
 import { canWriteTask } from '../../utils/taskPermissions';
 import { defaultStateFor, isBlocked, isCancelled, isCompleted, resolveTaskGroup, resolveTaskStateName } from '../../utils/workItemState';
 import { downloadFile, formatFileSize } from '../../utils/fileTransfer';
 
 interface TaskListCardProps {
   task: Task;
+  now: Date;
   project?: Project;
   projects: Project[];
   users: User[];
@@ -42,7 +43,7 @@ function StateIcon({ task, states }: { task: Task; states: WorkItemState[] }) {
   return <Icon className="task-card-state-icon" style={{ color }} aria-hidden="true" />;
 }
 
-export function TaskListCard({ task, project, projects, users, currentUser, states, childTasks, attachments, showProject, canEdit, readOnly, expanded, onToggleExpanded, onAdvanceState, onOpenTask, onUpdateTask, onPreviewAttachment, actions }: TaskListCardProps) {
+export function TaskListCard({ task, now, project, projects, users, currentUser, states, childTasks, attachments, showProject, canEdit, readOnly, expanded, onToggleExpanded, onAdvanceState, onOpenTask, onUpdateTask, onPreviewAttachment, actions }: TaskListCardProps) {
   useLocale();
   const panelId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -52,7 +53,7 @@ export function TaskListCard({ task, project, projects, users, currentUser, stat
   const checklist = content.subtasks;
   const completed = isCompleted(task, states);
   const cancelled = isCancelled(task, states);
-  const overdue = !completed && !cancelled && isTaskOverdue(task.dueDate);
+  const overdue = !completed && !cancelled && isTaskOverdue(task.dueDate, now);
   const progress = completed ? 100 : typeof task.progress === 'number' ? Math.max(0, Math.min(100, task.progress)) : null;
   const tags = task.tags || [];
   const userName = (id: string) => id === currentUser.id ? tr('tasks:taskLayoutPanel.me') : users.find((user) => user.id === id)?.nickname || id || tr('tasks:listView.unassigned');

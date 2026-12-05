@@ -132,6 +132,47 @@ test('legacy preferences recover, grouping hides in non-list views and project s
   await expect((await filters(page, true)).getByRole('button', { name: '项目优先级', exact: true })).toContainText('P1');
 });
 
+test('kanban marks all-day tasks overdue at local midnight without reloading', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-09-14T23:55:00') });
+  await page.goto('/tests/theme/index.html?view=task-layout-multi&theme=light');
+  await view(page, '看板');
+  const dueDate = page.locator('.kanban-view [data-task-id="multi-a"] .tabular-nums');
+  await expect(dueDate).toHaveText('2026-09-14');
+  await expect(dueDate).toHaveClass(/\btext-quiet\b/);
+
+  await page.clock.pauseAt(new Date('2026-09-14T23:59:50'));
+  await page.clock.fastForward(10_100);
+
+  await expect(dueDate).toHaveClass(/\btext-danger\b/);
+});
+
+test('kanban shows completed tasks by default and remembers when they are hidden', async ({ page }) => {
+  await open(page);
+  await expect(taskView(page).getByText('完成产品任务', { exact: true })).toHaveCount(0);
+  await view(page, '看板');
+  const completed = page.locator('[data-kanban-status="completed"]').getByText('完成产品任务', { exact: true });
+  await expect(completed).toBeVisible();
+  const toggle = (await filters(page)).getByRole('switch', { name: '显示已完成的任务' });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(completed).toHaveCount(0);
+  await page.reload();
+  await view(page, '看板');
+  await expect(completed).toHaveCount(0);
+  await expect((await filters(page)).getByRole('switch', { name: '显示已完成的任务' })).not.toBeChecked();
+});
+
+test('upcoming navigation count and list both exclude timed tasks due today', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-14T12:00:00'));
+  await page.goto('/tests/theme/index.html?view=task-layout-multi&theme=light&timed');
+  await revealNavigation(page);
+  await page.getByRole('button', { name: '近期节点 2', exact: true }).click();
+  const cards = page.locator('.task-list-view [data-task-id]');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: '明日另一项目' })).toBeVisible();
+  await expect(cards.filter({ hasText: '明日无项目任务' })).toBeVisible();
+});
+
 test('kanban changing status removes filtered cards and explains the disappearance', async ({ page }) => {
   await open(page);
   await choose(page, '状态', ['未开始']);

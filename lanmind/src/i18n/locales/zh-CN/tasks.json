@@ -325,6 +325,7 @@
   "taskLayoutPanel.completedTasks": "已完成的任务",
   "taskLayoutPanel.showCompletedProjectTasks": "显示已完成的项目任务",
   "taskLayoutPanel.showCompletedTasks": "显示已完成的任务",
+  "taskLayoutPanel.hideCompletedTasks": "隐藏已完成的任务",
   "taskLayoutPanel.sort": "排序",
   "taskLayoutPanel.group": "分组",
   "taskLayoutPanel.filters": "过滤器",

@@ -3,7 +3,7 @@ import { tr, useLocale } from "../i18n";
 import React from 'react';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, ChevronDown, GanttChart, Kanban, ListTodo, RotateCcw, X } from 'lucide-react';
 import { Project, Task, User } from '../types';
-import { DEFAULT_PROJECT_LAYOUT, defaultSortDirection, EMPTY_TASK_FILTERS, ProjectLayout, ProjectView, TaskFilterField, TaskSortMode } from '../utils/taskLayout';
+import { DEFAULT_PROJECT_LAYOUT, defaultSortDirection, hasTaskCompletionFilter, ProjectLayout, ProjectView, resetTaskFilters, showsCompletedTasks, TaskFilterField, TaskSortMode } from '../utils/taskLayout';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { UiSwitch } from './ui/UiSwitch';
 
@@ -99,6 +99,7 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
   const descending = layout.sortDirection === 'desc';
   const options = getTaskFilterOptions(tasks, layout, { ...context, scope });
   const hasActiveFilters =
+    hasTaskCompletionFilter(layout, activeView) ||
     layout.dateFilter.length > 0 ||
     layout.priorityFilter.length > 0 ||
     layout.statusFilter.length > 0 ||
@@ -158,8 +159,8 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
         size="sm"
         disabled={layout.statusFilter.length > 0}
         label={scope === 'project' ? tr('tasks:taskLayoutPanel.showCompletedProjectTasks') : tr('tasks:taskLayoutPanel.showCompletedTasks')}
-        checked={layout.showCompleted}
-        onChange={(next) => onLayoutChange({ showCompleted: next })}
+        checked={showsCompletedTasks(layout, activeView)}
+        onChange={(next) => onLayoutChange(activeView === 'kanban' ? { hideCompletedInKanban: !next } : { showCompleted: next })}
       />
     </div>
     <details open className="project-layout-section">
@@ -211,7 +212,7 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
         type="button"
         disabled={!hasActiveFilters}
         className="project-layout-reset flex items-center justify-center gap-1.5 rounded-md border border-subtle bg-surface text-xs font-medium text-sub hover:text-main hover:bg-hover disabled:opacity-40 transition-colors"
-        onClick={() => onLayoutChange(EMPTY_TASK_FILTERS)}
+        onClick={() => onLayoutChange(resetTaskFilters(layout, activeView))}
       >
         <RotateCcw className="w-3.5 h-3.5" />
         <span>{tr('tasks:taskLayoutPanel.clearFilters')}</span>

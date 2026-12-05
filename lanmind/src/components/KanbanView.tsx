@@ -5,12 +5,12 @@ import { createPortal } from 'react-dom';
 import { useTheme } from '../context/ThemeContext';
 import { StateGroup, Task, Project, WorkItemState } from '../types';
 import { formatRecurrenceLabel } from '../utils/recurrence';
-import { formatTaskDueDate } from '../utils/taskDateTime';
+import { formatTaskDueDate, isTaskOverdue } from '../utils/taskDateTime';
 import { PriorityFlag } from './PriorityFlag';
 import { IssueIdentifier } from './workitem/IssueIdentifier';
 import { MemberAvatar } from './workitem/MemberAvatar';
 import { LabelPill } from './workitem/LabelPill';
-import { filterTasksByLayout, groupFilterValue, ProjectLayout, useTaskToday } from '../utils/taskLayout';
+import { filterTasksByLayout, groupFilterValue, ProjectLayout, useTaskClock } from '../utils/taskLayout';
 import {
   BLOCKED_STATE_NAME,
   resolveTaskGroup,
@@ -92,8 +92,8 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
 }) => {
   const { locale } = useLocale();
   const { currentTheme } = useTheme();
-  const today = useTaskToday();
-  const visibleTasks = useMemo(() => layout ? filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')) : tasks, [tasks, layout, searchQuery, today, locale]);
+  const { now, today } = useTaskClock(tasks);
+  const visibleTasks = useMemo(() => layout ? filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00'), 'kanban') : tasks, [tasks, layout, searchQuery, today, locale]);
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const userById = useMemo(() => new Map((users || []).map((u) => [u.id, u])), [users]);
   const pendingMove = useRef<{ id: string; targetColumnId: string } | null>(null);
@@ -296,7 +296,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
           {layout && onLayoutChange && <TaskFilterButton tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} projects={projects} users={users} currentUserId={currentUserId} activeView="kanban" />}
         </div>
       )}
-      {layout && <TaskFilterSummary tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} projects={projects} users={users} currentUserId={currentUserId} scope={scope} />}
+      {layout && <TaskFilterSummary tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} projects={projects} users={users} currentUserId={currentUserId} scope={scope} activeView="kanban" />}
       {hiddenNotice && <div role="status" className="flex shrink-0 items-center justify-between gap-2 px-4 py-2 text-xs text-info">{tr('tasks:kanbanView.hiddenByFilter')}<button type="button" aria-label={tr('common:header.close')} onClick={() => setHiddenNotice(false)}><X className="h-3.5 w-3.5" /></button></div>}
       {visibleTasks.length === 0 && <p role="status" className="shrink-0 px-4 py-3 text-xs text-quiet">{tr('tasks:taskLayoutPanel.noMatches')}</p>}
 
@@ -343,12 +343,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                   const project = task.projectId ? projectById.get(task.projectId) : undefined;
                   const assignee = task.assigneeId ? userById.get(task.assigneeId) : undefined;
                   const taskGroup = resolveTaskGroup(task, states);
-                  const isOverdue = Boolean(
-                    task.dueDate &&
-                    taskGroup !== 'completed' &&
-                    taskGroup !== 'cancelled' &&
-                    new Date(task.dueDate) < new Date()
-                  );
+                  const overdue = taskGroup !== 'completed' && taskGroup !== 'cancelled' && isTaskOverdue(task.dueDate, now);
                   const primaryTag = task.tags && task.tags.length > 0 ? task.tags[0] : null;
 
                   return (
@@ -408,7 +403,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                           {task.dueDate && (
                             <span
                               className={`flex shrink-0 items-center gap-1 whitespace-nowrap font-mono tabular-nums text-[11px] ${
-                                isOverdue ? 'text-danger font-semibold' : 'text-quiet'
+                                overdue ? 'text-danger font-semibold' : 'text-quiet'
                               }`}
                             >
                               <Calendar className="w-3 h-3" />

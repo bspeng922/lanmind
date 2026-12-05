@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTaskListDate, isTaskOverdue, taskDescriptionPreview } from './taskListPresentation';
+import { isTaskOverdue } from './taskDateTime';
+import { formatTaskListDate, taskDescriptionPreview } from './taskListPresentation';
 
 test('list dates retain saved times and distinguish dates in other years', () => {
   const now = new Date(2026, 9, 21);
@@ -15,8 +16,8 @@ test('list dates retain saved times and distinguish dates in other years', () =>
 test('all-day due dates expire at the following local midnight', () => {
   assert.equal(isTaskOverdue('2026-10-21', new Date(2026, 9, 21, 23, 59)), false);
   assert.equal(isTaskOverdue('2026-10-21', new Date(2026, 9, 22, 0, 0)), true);
-  assert.equal(isTaskOverdue('2026-10-21T18:00', new Date(2026, 9, 21, 18, 1)), true);
-  assert.equal(isTaskOverdue('2026-10-21T18:00', new Date(2026, 9, 21, 17, 59)), false);
+  assert.equal(isTaskOverdue('2026-10-21T18:00', new Date(2026, 9, 21, 18, 0)), false);
+  assert.equal(isTaskOverdue('2026-10-21T18:00', new Date(2026, 9, 21, 18, 0, 0, 1)), true);
   assert.equal(isTaskOverdue(null), false);
   assert.equal(isTaskOverdue('invalid'), false);
 });

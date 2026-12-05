@@ -161,11 +161,11 @@ export const reportPromptFor = (type: ReportType) =>
  * backlog 与 unstarted 都归入「待处理」文案，两者在汇报语境里含义一致。
  */
 export const STATE_GROUP_META: Record<StateGroup, { label: string; className: string }> = {
-  backlog: { get label() { return tr("common:reportDateRange.toDo"); }, className: 'border-subtle text-sub' },
-  unstarted: { get label() { return tr("common:reportDateRange.toDo"); }, className: 'border-subtle text-sub' },
-  started: { get label() { return tr("common:reportDateRange.inProgress"); }, className: 'border-subtle text-info' },
-  completed: { get label() { return tr("common:reportDateRange.completed"); }, className: 'border-subtle text-success' },
-  cancelled: { get label() { return tr("common:reportDateRange.abandoned"); }, className: 'border-subtle text-quiet' },
+  backlog: { get label() { return tr("common:reportDateRange.toDo"); }, className: 'border-subtle bg-card text-main' },
+  unstarted: { get label() { return tr("common:reportDateRange.toDo"); }, className: 'border-subtle bg-card text-main' },
+  started: { get label() { return tr("common:reportDateRange.inProgress"); }, className: 'border-info/40 bg-info/10 text-info' },
+  completed: { get label() { return tr("common:reportDateRange.completed"); }, className: 'border-success/40 bg-success/15 text-success' },
+  cancelled: { get label() { return tr("common:reportDateRange.abandoned"); }, className: 'border-subtle bg-card text-sub' },
 };
 
 export const renderReportMarkdown = (markdown: string): string =>

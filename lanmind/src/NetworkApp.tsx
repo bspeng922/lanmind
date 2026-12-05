@@ -12,6 +12,7 @@ import { ListView } from './components/ListView';
 import { TaskCreateButton } from './components/TaskCreateButton';
 import { PROJECT_VIEWS, TaskLayoutPanel } from './components/TaskLayoutPanel';
 import { countTaskLayoutSettings, filterTasksByLayout, useTaskLayout, useTaskToday, parseGroupFilterValue } from './utils/taskLayout';
+import { isTaskUpcoming } from './utils/taskDateTime';
 import { canWriteTask } from './utils/taskPermissions';
 import { taskIdFromLink } from './utils/taskLinks';
 import { buildTaskDuplicate } from './utils/taskDuplicate';
@@ -19,7 +20,7 @@ import { NetworkLogin } from './components/NetworkLogin';
 import { aiConversationIdFromLink } from './components/ai/aiLinks';
 import { wikiIdFromLink } from './components/wiki/wikiLinks';
 import { useTaskDeletion } from './hooks/useTaskDeletion';
-import { isCompleted, GROUP_TO_LEGACY_STATUS } from './utils/workItemState';
+import { isCompleted, isPending, GROUP_TO_LEGACY_STATUS } from './utils/workItemState';
 
 const TaskModal = React.lazy(() => import('./components/TaskModal').then(({ TaskModal }) => ({ default: TaskModal })));
 const TaskInfoModal = React.lazy(() => import('./components/TaskInfoModal').then(({ TaskInfoModal }) => ({ default: TaskInfoModal })));
@@ -192,7 +193,7 @@ export const NetworkApp: React.FC = () => {
   const activeCount = countTaskLayoutSettings(layout);
   const writable = (task: Task) => !readOnly && canWriteTask(task, currentUser.id, projects);
   const today = taskToday;
-  const baseTasks = tasks.filter((task) => projectId ? task.projectId === projectId : view === 'today' ? task.dueDate?.slice(0, 10) === today || task.status === 'in_progress' : view === 'upcoming' ? task.dueDate && task.dueDate > today : true);
+  const baseTasks = tasks.filter((task) => projectId ? task.projectId === projectId : view === 'today' ? task.dueDate?.slice(0, 10) === today || task.status === 'in_progress' : view === 'upcoming' ? isTaskUpcoming(task.dueDate, today) : true);
   const shown = filterTasksByLayout(baseTasks, layout, query, new Date(today + 'T12:00:00'));
   const open = (task: Task) => { if (writable(task)) setEdit({ task }); else setInfoId(task.id); };
   const update = async (id: string, updates: Partial<Task>) => {
@@ -240,10 +241,10 @@ export const NetworkApp: React.FC = () => {
     );
   };
 
-  const countActiveTopLevel = (items: Task[]) => items.filter((task) => !task.parentTaskId && !isCompleted(task)).length;
+  const countActiveTopLevel = (items: Task[]) => items.filter((task) => !task.parentTaskId && isPending(task)).length;
   const allOpenCount = countActiveTopLevel(tasks);
   const todayOpenCount = countActiveTopLevel(tasks.filter((task) => task.dueDate?.slice(0, 10) === today || task.status === 'in_progress'));
-  const upcomingOpenCount = countActiveTopLevel(tasks.filter((task) => Boolean(task.dueDate && task.dueDate > today)));
+  const upcomingOpenCount = countActiveTopLevel(tasks.filter((task) => isTaskUpcoming(task.dueDate, today)));
   const statusPill = (displayClass = 'inline-flex') => (
     <span
       className={`${displayClass} items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border whitespace-nowrap shrink-0 ${

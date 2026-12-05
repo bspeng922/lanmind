@@ -20,6 +20,7 @@ import { Sidebar, MainView } from './components/Sidebar';
 import { taskIdFromLink } from './utils/taskLinks';
 import { getTaskTagUsage } from './utils/taskTags';
 import { filterTasksByLayout, useTaskLayout, useTaskToday } from './utils/taskLayout';
+import { isTaskUpcoming } from './utils/taskDateTime';
 import { expandTaskOccurrences } from './utils/recurrence';
 import type { SettingsTab } from './components/SettingsModal';
 import type { AppContextMenuItem } from './components/AppContextMenu';
@@ -411,7 +412,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
         return t.dueDate?.slice(0, 10) === taskToday || t.status === 'in_progress';
       }
       if (currentView === 'upcoming') {
-        return Boolean(t.dueDate && t.dueDate > taskToday);
+        return isTaskUpcoming(t.dueDate, taskToday);
       }
       return true;
     });
@@ -424,6 +425,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
       layout,
       searchQuery,
       new Date(taskToday + 'T12:00:00'),
+      activeView === 'kanban' ? 'kanban' : layout.view,
     );
     if (!selectedProjectId && taskListDateFilter) {
       return filtered.filter(
@@ -433,7 +435,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
       );
     }
     return filtered;
-  }, [displayTasks, selectedProjectId, searchQuery, taskToday, projectLayout, taskListDateFilter]);
+  }, [displayTasks, selectedProjectId, searchQuery, taskToday, projectLayout, taskListDateFilter, activeView]);
 
   const navigateTo = useCallback((view: MainView) => {
     const owner = featureForView(view);

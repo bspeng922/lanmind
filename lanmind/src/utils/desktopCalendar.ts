@@ -1,3 +1,6 @@
+import type { Task } from '../types';
+import { expandTaskOccurrences, type TaskOccurrence } from './recurrence';
+
 // Zero means the wallpaper calendar has no colored surface at all.  Keeping
 // this as a supported value is important for the pinned-to-desktop mode:
 // users can still raise the value when they need more contrast.
@@ -88,17 +91,27 @@ export function normalizeDesktopCalendarOpacity(
   );
 }
 
-/** Keep unfinished work prominent while retaining a deterministic task order. */
 export function sortDesktopCalendarOccurrences<T extends {
+  dueDate: string;
   task: { status: string; priority?: string };
 }>(occurrences: T[], showCompleted = true): T[] {
   return occurrences
     .filter(({ task }) => task.status !== 'abandoned' && (showCompleted || task.status !== 'completed'))
-    .sort((left, right) => {
-      const leftCompleted = left.task.status === 'completed' ? 1 : 0;
-      const rightCompleted = right.task.status === 'completed' ? 1 : 0;
-      if (leftCompleted !== rightCompleted) return leftCompleted - rightCompleted;
-      return (PRIORITY_ORDER[left.task.priority || 'P4'] || 99)
-        - (PRIORITY_ORDER[right.task.priority || 'P4'] || 99);
-    });
+    .sort((left, right) => left.dueDate.localeCompare(right.dueDate)
+      || (PRIORITY_ORDER[left.task.priority || 'P4'] || 99) - (PRIORITY_ORDER[right.task.priority || 'P4'] || 99));
+}
+
+export function desktopCalendarTasksByDate(tasks: Task[], start: string, end: string, showCompleted: boolean) {
+  const byDate = new Map<string, TaskOccurrence[]>();
+  for (const task of tasks) {
+    for (const occurrence of expandTaskOccurrences(task, start, end)) {
+      const items = byDate.get(occurrence.dateKey) ?? [];
+      items.push(occurrence);
+      byDate.set(occurrence.dateKey, items);
+    }
+  }
+  for (const [date, items] of byDate) {
+    byDate.set(date, sortDesktopCalendarOccurrences(items, showCompleted));
+  }
+  return byDate;
 }

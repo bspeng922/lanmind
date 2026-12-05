@@ -15,16 +15,16 @@
  */
 
 import React, { useMemo } from 'react';
-import { Plus, CheckCircle2, Clock, Calendar } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { tr } from '../../i18n';
 import { Task, Project } from '../../types';
 import { PriorityFlag } from '../PriorityFlag';
 import { ThemeCheckbox } from '../ThemeCheckbox';
-import { expandTaskOccurrences, TaskOccurrence } from '../../utils/recurrence';
+import type { TaskOccurrence } from '../../utils/recurrence';
+import { desktopCalendarTasksByDate } from '../../utils/desktopCalendar';
 import { formatYMD } from '../../utils/calendarGrid';
 import { getLunarDateInfo } from '../../utils/lunar';
 import { splitTaskDueDate } from '../../utils/taskDateTime';
-import { extractTaskTimeRange, formatMinutesToTime } from '../../utils/calendarLayout';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { UiGlass } from '../ui/UiGlass';
 
@@ -85,31 +85,7 @@ export function DesktopAgendaStream({
     const start = agendaDays[0].dateStr;
     const end = agendaDays[agendaDays.length - 1].dateStr;
 
-    const map = new Map<string, TaskOccurrence[]>();
-    for (const t of tasks) {
-      const occurrences = expandTaskOccurrences(t, start, end);
-      for (const occ of occurrences) {
-        const isDone = occ.task.status === 'completed';
-        if (!showCompleted && isDone) continue;
-        const list = map.get(occ.dateKey) || [];
-        list.push(occ);
-        map.set(occ.dateKey, list);
-      }
-    }
-
-    // Sort each day's occurrences by start time then priority
-    for (const list of map.values()) {
-      list.sort((a, b) => {
-        const timeA = extractTaskTimeRange(a.task);
-        const timeB = extractTaskTimeRange(b.task);
-        if (timeA.isAllDay !== timeB.isAllDay) {
-          return timeA.isAllDay ? -1 : 1;
-        }
-        return timeA.startMinutes - timeB.startMinutes;
-      });
-    }
-
-    return map;
+    return desktopCalendarTasksByDate(tasks, start, end, showCompleted);
   }, [agendaDays, tasks, showCompleted]);
 
   return (
@@ -195,7 +171,7 @@ export function DesktopAgendaStream({
                   const project = projects.find((p) => p.id === t.projectId);
                   const style = getTaskEventStyle(t, project?.color, !isLight, true);
                   const isDone = t.status === 'completed';
-                  const timeRange = extractTaskTimeRange(t);
+                  const dueTime = splitTaskDueDate(occurrence.dueDate).time;
                   const isUpdating = updatingTaskIds.has(t.id);
 
                   return (
@@ -243,9 +219,7 @@ export function DesktopAgendaStream({
                           </span>
                         )}
                         <span className="font-mono">
-                          {timeRange.isAllDay
-                            ? tr('calendar:calendarView.allDay', { defaultValue: '全天' })
-                            : `${formatMinutesToTime(timeRange.startMinutes)}`}
+                          {dueTime || tr('calendar:calendarView.allDay', { defaultValue: '全天' })}
                         </span>
                       </div>
                     </div>

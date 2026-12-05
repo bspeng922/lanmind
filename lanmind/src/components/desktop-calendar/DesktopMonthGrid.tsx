@@ -23,7 +23,8 @@ import { Task, Project, WeekStartDay } from '../../types';
 import { tr } from '../../i18n';
 import { generateCalendarGrid, getWeekdayHeaders, formatYMD } from '../../utils/calendarGrid';
 import { getLunarDateInfo } from '../../utils/lunar';
-import { expandTaskOccurrences, TaskOccurrence } from '../../utils/recurrence';
+import type { TaskOccurrence } from '../../utils/recurrence';
+import { desktopCalendarTasksByDate } from '../../utils/desktopCalendar';
 import { splitTaskDueDate } from '../../utils/taskDateTime';
 import { PriorityFlag } from '../PriorityFlag';
 import { ThemeCheckbox } from '../ThemeCheckbox';
@@ -117,18 +118,7 @@ export function DesktopMonthGrid({
     const start = gridCells[0].dateStr;
     const end = gridCells[gridCells.length - 1].dateStr;
 
-    const map = new Map<string, TaskOccurrence[]>();
-    for (const t of tasks) {
-      const occurrences = expandTaskOccurrences(t, start, end);
-      for (const occ of occurrences) {
-        const isDone = occ.task.status === 'completed';
-        if (!showCompleted && isDone) continue;
-        const list = map.get(occ.dateKey) || [];
-        list.push(occ);
-        map.set(occ.dateKey, list);
-      }
-    }
-    return map;
+    return desktopCalendarTasksByDate(tasks, start, end, showCompleted);
   }, [gridCells, tasks, showCompleted]);
 
   const closeDayPopover = useCallback(() => {

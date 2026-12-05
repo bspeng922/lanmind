@@ -226,7 +226,7 @@ if (view === 'task-layout-multi') {
   const base = tasks[0];
   tasks.splice(0, tasks.length,
     { ...base, id: 'multi-a', title: '今日产品待办', tags: ['产品'] },
-    { ...base, id: 'multi-b', title: '今日交付进行中', priority: 'P2', status: 'in_progress', tags: ['交付'], assigneeId: peer.id },
+    { ...base, id: 'multi-b', title: '今日交付进行中', dueDate: params.has('timed') ? '2026-09-14T18:00' : base.dueDate, priority: 'P2', status: 'in_progress', tags: ['交付'], assigneeId: peer.id },
     { ...base, id: 'multi-c', title: '明日另一项目', priority: 'P2', dueDate: '2026-09-15', projectId: 'other-project', tags: ['产品'] },
     { ...base, id: 'multi-d', title: '明日无项目任务', dueDate: '2026-09-15', projectId: null, tags: ['交付'], assigneeId: peer.id },
     { ...base, id: 'multi-repeat', title: '每日循环产品检查', dueDate: '2026-09-01T09:00', recurrence: 'daily', tags: ['产品'] },
@@ -273,9 +273,9 @@ if (view !== 'settings' || !settingsProjectCount) ApiService.getTasks = async ()
 if (view === 'calendar-window') {
   if (params.has('dense')) {
     tasks.push(
-      { ...tasks[0], id: 'task-dense-1', title: '评审需求方案', priority: 'P1', status: 'todo', dueDate: '2026-09-14T09:30' },
+      { ...tasks[2], id: 'task-dense-3', title: '整理测试清单', priority: 'P3', status: 'todo', startDate: '2026-09-14T08:00', dueDate: '2026-09-14T16:30', projectId: null },
       { ...tasks[1], id: 'task-dense-2', title: '同步接口文档', priority: 'P2', status: 'in_progress', dueDate: '2026-09-14T14:00' },
-      { ...tasks[2], id: 'task-dense-3', title: '整理测试清单', priority: 'P3', status: 'todo', dueDate: '2026-09-14T16:30', projectId: null },
+      { ...tasks[0], id: 'task-dense-1', title: '评审需求方案', priority: 'P1', status: 'todo', dueDate: '2026-09-14T09:30' },
     );
   }
   ApiService.getBootstrap = async () => ({

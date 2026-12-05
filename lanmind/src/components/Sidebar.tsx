@@ -1,4 +1,6 @@
 import { useTaskToday } from '../utils/taskLayout';
+import { isTaskUpcoming } from '../utils/taskDateTime';
+import { isPending } from '../utils/workItemState';
 import { scopedStorageKey } from "../utils/workspaceContext";
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -293,8 +295,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       tasks.filter(
         (task) =>
           !task.parentTaskId &&
-          task.status !== 'completed' &&
-          task.status !== 'abandoned' &&
+          isPending(task) &&
           (!task.projectId || !archivedProjectIds.has(task.projectId)),
       ),
     [tasks, archivedProjectIds],
@@ -310,7 +311,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navCount = (id: MainView) => {
     if (id === 'inbox') return incompleteTasks.length;
     if (id === 'today') return incompleteTasks.filter((task) => task.dueDate?.slice(0, 10) === todayKey || task.status === 'in_progress').length;
-    if (id === 'upcoming') return incompleteTasks.filter((task) => Boolean(task.dueDate && task.dueDate.slice(0, 10) > todayKey)).length;
+    if (id === 'upcoming') return incompleteTasks.filter((task) => isTaskUpcoming(task.dueDate, todayKey)).length;
     return 0;
   };
 

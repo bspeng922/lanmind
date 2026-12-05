@@ -22,6 +22,7 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  Circle,
   Clock,
   ListChecks,
   Search,
@@ -30,6 +31,8 @@ import {
   Tag as TagIcon,
   X,
 } from 'lucide-react';
+
+const STATUS_ICONS = { backlog: Circle, unstarted: Circle, started: Clock, completed: CheckCircle2, cancelled: X };
 
 export interface ReportTaskListProps {
   tasks: Array<Task | ReportSourceTask>;
@@ -212,13 +215,14 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
             <button
               type="button"
               onClick={() => toggleStatusFilter('done')}
+              aria-pressed={activeFilters.has('done')}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition-all ${
                 activeFilters.has('done')
                   ? 'border-success/50 bg-success/20 text-success font-semibold shadow-xs'
                   : 'border-success/25 bg-success/10 text-success hover:border-success/40'
               }`}
             >
-              <CheckCircle2 className="h-3 w-3" />
+              <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
               <span className="font-semibold">{stats.completed}</span>
               <span>{tr("reports:reportTaskList.completed")}</span>
             </button>
@@ -257,12 +261,14 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
               <button
                 type="button"
                 onClick={() => toggleStatusFilter('todo')}
+                aria-pressed={activeFilters.has('todo')}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition-all ${
                     activeFilters.has('todo')
                     ? 'border-subtle bg-card text-main font-semibold shadow-xs'
                     : 'border-subtle bg-surface/70 text-sub hover:border-edge hover:text-main'
                 }`}
               >
+                <Circle aria-hidden="true" className="h-4 w-4" />
                 <span className="font-semibold">{stats.todo}</span>
                 <span>{tr("reports:reportTaskList.toDo")}</span>
               </button>
@@ -324,7 +330,8 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
               resolvedName === STATE_GROUP_LABELS[group]
                 ? (blocked ? tr("common:reportDateRange.blocked") : status.label)
                 : resolvedName;
-            const statusClassName = blocked ? 'border-subtle text-danger' : status.className;
+            const statusClassName = blocked ? 'border-danger/40 bg-danger/10 text-danger' : status.className;
+            const StatusIcon = blocked ? AlertCircle : STATUS_ICONS[group];
             const projectName = task.projectId
               ? projectNames.get(task.projectId) || task.projectId
               : tr("reports:reportTaskList.personalTask");
@@ -346,8 +353,9 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
                         {task.title}
                       </h3>
                       <span
-                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${statusClassName}`}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${statusClassName}`}
                       >
+                        <StatusIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                         {statusLabel}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-md border border-subtle bg-canvas/50 px-2 py-0.5 text-[10px] font-medium text-sub">
