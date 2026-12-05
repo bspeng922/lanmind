@@ -3,6 +3,7 @@
 //! allow creation only; existing files are never replaced or removed remotely.
 use super::*;
 use cap_std::fs::{Dir, OpenOptions as CapOptions};
+use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,7 +66,7 @@ fn valid_name(name: &str) -> ShareResult<()> {
         || name == ".."
         || name.len() > 255
         || name.ends_with([' ', '.'])
-        || name.starts_with(".lanmind-")
+        || name.get(..9).is_some_and(|prefix| prefix.eq_ignore_ascii_case(".lanmind-"))
         || name
             .chars()
             .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
@@ -653,10 +654,7 @@ impl SharedFiles {
                     return Err(failure("CHECKSUM"));
                 }
                 io(upload.file.sync_all())?;
-                // Atomic no-clobber commit, including files created locally during upload.
-                io(upload
-                    .parent
-                    .hard_link(&upload.temp, &upload.parent, &upload.name))?;
+                publish_file(&upload.parent, &upload.temp, upload.name.as_ref())?;
                 Ok(json!({}))
             }
             ShareRequest::Abort { upload_id } => {
@@ -689,6 +687,78 @@ fn hash_reader(reader: &mut impl Read) -> ShareResult<String> {
         hasher.update(&buffer[..count]);
     }
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn publish_file(parent: &Dir, temp: &str, name: &std::ffi::OsStr) -> ShareResult<()> {
+    match parent.hard_link(temp, parent, name) {
+        Ok(()) => return Ok(()),
+        Err(error) if matches!(error.kind(), ErrorKind::AlreadyExists | ErrorKind::NotFound) => {
+            return io(Err(error));
+        }
+        // Some filesystems disallow hard links but support exclusive file creation.
+        Err(_) => (),
+    }
+    match rename_no_clobber(parent, temp, name) {
+        Ok(()) => Ok(()),
+        Err(error) if matches!(error.kind(), ErrorKind::AlreadyExists | ErrorKind::NotFound) => io(Err(error)),
+        Err(_) => copy_no_clobber(parent, temp, name),
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn rename_no_clobber(parent: &Dir, temp: &str, name: &std::ffi::OsStr) -> std::io::Result<()> {
+    use std::{ffi::CString, os::unix::{ffi::OsStrExt, io::AsRawFd}};
+    let from = CString::new(temp)?;
+    let to = CString::new(name.as_bytes())?;
+    let fd = parent.as_raw_fd();
+    // Both names are validated single components relative to the open directory.
+    #[cfg(target_os = "linux")]
+    let status = unsafe { libc::renameat2(fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_NOREPLACE) };
+    #[cfg(target_os = "macos")]
+    let status = unsafe { libc::renameatx_np(fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_EXCL) };
+    if status == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
+
+#[cfg(windows)]
+fn rename_no_clobber(parent: &Dir, temp: &str, name: &std::ffi::OsStr) -> std::io::Result<()> {
+    use cap_std::fs::OpenOptionsExt;
+    use std::{mem::{offset_of, size_of}, os::windows::{ffi::OsStrExt, io::AsRawHandle}};
+    use windows_sys::Wdk::Storage::FileSystem::{NtSetInformationFile, FileRenameInformation, FILE_RENAME_INFORMATION};
+    use windows_sys::Win32::{Foundation::RtlNtStatusToDosError, Storage::FileSystem::DELETE, System::IO::IO_STATUS_BLOCK};
+
+    let source = parent.open_with(temp, CapOptions::new().access_mode(DELETE).follow(FollowSymlinks::No))?;
+    let filename: Vec<u16> = name.encode_wide().collect();
+    let name_length = filename.len() * size_of::<u16>();
+    let size = (offset_of!(FILE_RENAME_INFORMATION, FileName) + name_length).max(size_of::<FILE_RENAME_INFORMATION>());
+    let mut aligned = vec![0usize; size.div_ceil(size_of::<usize>())];
+    let info = aligned.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+    // RootDirectory is the already-open destination capability and the filename
+    // occupies the trailing, variable-sized field of the Windows record.
+    let status = unsafe {
+        let mut io_status: IO_STATUS_BLOCK = std::mem::zeroed();
+        (*info).RootDirectory = parent.as_raw_handle();
+        (*info).FileNameLength = name_length as u32;
+        std::ptr::copy_nonoverlapping(filename.as_ptr(), std::ptr::addr_of_mut!((*info).FileName).cast(), filename.len());
+        NtSetInformationFile(source.as_raw_handle(), &mut io_status, info.cast(), size as u32, FileRenameInformation)
+    };
+    if status >= 0 { Ok(()) }
+    else { Err(std::io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(status) } as i32)) }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn rename_no_clobber(_: &Dir, _: &str, _: &std::ffi::OsStr) -> std::io::Result<()> {
+    Err(ErrorKind::Unsupported.into())
+}
+
+fn copy_no_clobber(parent: &Dir, temp: &str, name: &std::ffi::OsStr) -> ShareResult<()> {
+    let mut source = io(parent.open_with(temp, CapOptions::new().read(true).follow(FollowSymlinks::No)))?;
+    let mut target = io(parent.open_with(name, CapOptions::new().write(true).create_new(true)))?;
+    let result = io(std::io::copy(&mut source, &mut target)).and_then(|_| io(target.sync_all()));
+    if result.is_err() {
+        drop(target);
+        let _ = parent.remove_file(name);
+    }
+    result
 }
 
 /// Share requests reuse the authenticated workspace channel, with bounded frames
@@ -1007,26 +1077,51 @@ fn download_directory(
         destination,
         cap_std::ambient_authority(),
     ))?;
-    let marker = format!("{user_id}:{share_id}:{path}");
-    match parent.create_dir(name) {
-        Ok(()) => {
-            let target = io(parent.open_dir(name))?;
-            io(target.write(".lanmind-download", marker.as_bytes()))?;
-        }
+    let source = format!("{user_id}:{share_id}:{path}");
+    let created = match parent.create_dir(name) {
+        Ok(()) => true,
         Err(e) if e.kind() == ErrorKind::AlreadyExists => {
             if is_link(&io(parent.symlink_metadata(name))?) {
                 return Err(failure("PATH"));
             }
-            let target = io(parent.open_dir(name))?;
-            if target.read_to_string(".lanmind-download").ok().as_deref() != Some(&marker) {
-                return Err(failure("EXISTS"));
-            }
+            false
         }
         Err(e) => return Err(io::<()>(Err(e)).unwrap_err()),
-    }
+    };
     let target = io(parent.open_dir(name))?;
+    const MARKER: &str = ".lanmind-download";
+    let mut marker = target.open_with(MARKER, CapOptions::new().read(true).write(true)
+        .create_new(created).follow(FollowSymlinks::No))
+        .map_err(|_| failure("EXISTS"))?.into_std();
+    marker.try_lock().map_err(|_| failure("EXISTS"))?;
+    if created { io(writeln!(&mut marker, "{source}"))?; }
+    else { io(marker.seek(SeekFrom::Start(0)))?; }
+    let mut installed = HashMap::new();
+    if !created {
+        use std::io::BufRead;
+        let mut lines = std::io::BufReader::new(&mut marker).lines();
+        if lines.next().transpose().map_err(|_| failure("IO"))?.as_deref() != Some(&source) {
+            return Err(failure("EXISTS"));
+        }
+        for line in lines {
+            let line = io(line)?;
+            if let Ok((path, hash)) = serde_json::from_str::<(String, Option<String>)>(&line) {
+                installed.insert(path, hash);
+            }
+        }
+        io(marker.seek(SeekFrom::End(0)))?;
+        // Legacy markers have no newline. A torn last write must not corrupt the next entry.
+        io(writeln!(&mut marker))?;
+    }
+    let record = |marker: &mut std::fs::File, local: &str, sha256: Option<&str>| {
+        let line = serde_json::to_string(&(local, sha256)).map_err(|_| failure("IO"))?;
+        // On Windows, seeking with a live file lock is safe and keeps all writes journaled.
+        io(writeln!(marker, "{line}"))?;
+        io(marker.sync_data())
+    };
     let mut pending = vec![(path.to_string(), String::new(), 0)];
     let mut visited = 0;
+    let mut listed = std::collections::HashSet::new();
     while let Some((remote, local, depth)) = pending.pop() {
         if depth > 64 {
             return Err(failure("LIMIT"));
@@ -1051,23 +1146,28 @@ fn download_directory(
                 valid_name(child_name)?;
                 let remote_child = join_relative(&remote, child_name);
                 let local_child = join_relative(&local, child_name);
+                if !listed.insert(local_child.clone()) {
+                    return Err(failure("INVALID"));
+                }
                 if entry["isDirectory"].as_bool() == Some(true) {
                     match target.create_dir(&local_child) {
-                        Ok(()) => (),
+                        Ok(()) => record(&mut marker, &local_child, None)?,
                         Err(e) if e.kind() == ErrorKind::AlreadyExists => (),
                         Err(e) => return Err(io::<()>(Err(e)).unwrap_err()),
                     }
                     ensure_local_path(&target, &local_child)?;
                     pending.push((remote_child, local_child, depth + 1));
                 } else {
-                    download_one(
+                    if let Some(digest) = download_one(
                         client,
                         share_id,
                         &remote_child,
                         &target,
                         &local_child,
                         progress,
-                    )?;
+                    )? {
+                        record(&mut marker, &local_child, Some(&digest))?;
+                    }
                 }
             }
             offset += entries.len();
@@ -1082,7 +1182,33 @@ fn download_directory(
         }
     }
     client.check()?;
-    io(target.remove_file(".lanmind-download"))?;
+    prune_interrupted_download(&target, installed, &listed)?;
+    io(target.remove_file(MARKER))?;
+    Ok(())
+}
+
+fn prune_interrupted_download(
+    target: &Dir,
+    installed: HashMap<String, Option<String>>,
+    listed: &std::collections::HashSet<String>,
+) -> ShareResult<()> {
+    let mut stale: Vec<_> = installed.into_iter()
+        .filter(|(path, _)| !listed.contains(path)).collect();
+    stale.sort_unstable_by_key(|(path, _)| std::cmp::Reverse(path.len()));
+    for (path, digest) in stale {
+        if path.is_empty() || ensure_local_path(target, &path).is_err() { continue; }
+        if let Some(digest) = digest {
+            let Ok(mut file) = target.open_with(&path, CapOptions::new().read(true).follow(FollowSymlinks::No)) else { continue; };
+            if io(file.metadata())?.is_file() && hash_reader(&mut file)? == digest {
+                drop(file);
+                io(target.remove_file(&path))?;
+            }
+        } else if let Err(error) = target.remove_dir(&path) {
+            if !matches!(error.kind(), ErrorKind::DirectoryNotEmpty | ErrorKind::NotADirectory | ErrorKind::NotFound) {
+                return io(Err(error));
+            }
+        }
+    }
     Ok(())
 }
 struct Job<'a> {
@@ -1122,7 +1248,7 @@ fn download_one(
     target: &Dir,
     local: &str,
     progress: &impl Fn(&str, u64, u64),
-) -> ShareResult<()> {
+) -> ShareResult<Option<String>> {
     let stat = client.call(ShareRequest::Stat {
         share_id: share_id.into(),
         path: path.into(),
@@ -1154,9 +1280,9 @@ fn download_one(
         if is_link(&metadata) || !metadata.is_file() {
             return Err(failure("EXISTS"));
         }
-        let mut existing = io(parent.open(name))?;
+        let mut existing = io(parent.open_with(name, CapOptions::new().read(true).follow(FollowSymlinks::No)))?;
         if metadata.len() == size && hash_reader(&mut existing)? == sha256 {
-            return Ok(());
+            return Ok(None);
         }
         return Err(failure("EXISTS"));
     }
@@ -1169,8 +1295,9 @@ fn download_one(
             return Err(failure("PATH"));
         }
     }
-    let mut file =
-        io(parent.open_with(&temp, CapOptions::new().create(true).read(true).write(true)))?;
+    let mut file = io(parent.open_with(&temp, CapOptions::new().create(true).read(true)
+        .write(true).follow(FollowSymlinks::No)))?.into_std();
+    file.try_lock().map_err(|_| failure("EXISTS"))?;
     let mut offset = io(file.metadata())?.len();
     if offset > size {
         io(file.set_len(0))?;
@@ -1204,10 +1331,12 @@ fn download_one(
     }
     io(file.sync_all())?;
     client.check()?;
-    io(parent.hard_link(&temp, &parent, name))?;
+    publish_file(&parent, &temp, name)?;
     drop(file);
-    io(parent.remove_file(&temp))?;
-    Ok(())
+    if let Err(error) = parent.remove_file(&temp) {
+        if error.kind() != ErrorKind::NotFound { return io(Err(error)); }
+    }
+    Ok(Some(sha256.into()))
 }
 
 #[derive(Deserialize)]

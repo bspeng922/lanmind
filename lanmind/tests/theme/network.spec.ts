@@ -279,6 +279,7 @@ for (const readOnly of [true, false]) {
     await page.getByRole('button', { name: '项目布局', exact: true }).click();
     await page.getByRole('dialog', { name: '项目布局设置' }).getByRole('button', { name: '日历', exact: true }).click();
     await page.locator('.project-toolbar h2').click();
+    const originalTaskTitle = '\u7f51\u7edc\u4e2d\u7684\u4efb\u52a1';
     const day = page.locator('[data-calendar-date="2026-09-30"]');
     const more = day.getByRole('button', { name: '查看 2026-09-30 的全部 19 项任务', exact: true });
     for (const zoom of [1, 1.5]) {
@@ -295,8 +296,9 @@ for (const readOnly of [true, false]) {
       await more.click();
       const dialog = page.locator('.calendar-view');
       await expect(dialog.locator('[data-calendar-task]')).toHaveCount(19);
-      await expect(dialog.locator('[data-calendar-task]').first()).toBeVisible();
-      await dialog.locator('[data-calendar-task]').first().click();
+      const task = dialog.locator('[data-calendar-task]').filter({ hasText: originalTaskTitle });
+      await expect(task).toBeVisible();
+      await task.click();
       const popover = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '网络中的任务', exact: true }) });
       await expect(popover).toBeVisible();
       const bounds = await popover.boundingBox();

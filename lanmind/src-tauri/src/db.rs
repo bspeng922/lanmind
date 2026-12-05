@@ -11,10 +11,11 @@ use crate::models::{
     Workspace, WorkspaceJoinRequest, WorkspaceMember,
 };
 use base64::Engine;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use rand::{rngs::OsRng, RngCore};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use uuid::Uuid;
@@ -26,6 +27,7 @@ mod task_recycle;
 pub struct ReportTaskRecord {
     pub task: Task,
     pub status_as_of: String,
+    pub state_name_as_of: String,
     pub due_date_as_of: Option<String>,
     pub created_in_period: bool,
     pub completed_in_period: bool,
@@ -49,6 +51,11 @@ struct TaskRisks<'a> {
     overdue: Vec<&'a Task>,
     blocked: Vec<&'a Task>,
     imminent: Vec<&'a Task>,
+}
+
+fn is_blocked_state_name(name: &str) -> bool {
+    let name = name.trim();
+    name.eq_ignore_ascii_case("Blocked") || name == "\u{5df2}\u{963b}\u{585e}"
 }
 
 fn report_local_date(value: &str) -> Option<NaiveDate> {
@@ -102,7 +109,17 @@ fn parse_task_datetime(value: &str) -> Option<NaiveDateTime> {
 }
 
 fn is_valid_task_datetime(value: &str) -> bool {
-    parse_task_datetime(value).is_some() || DateTime::parse_from_rfc3339(value).is_ok()
+    parse_task_datetime(value).is_some() || parse_task_zoned_datetime(value).is_some()
+}
+
+fn parse_task_zoned_datetime(value: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(value).ok().or_else(|| {
+        if matches!(value.as_bytes().get(16), Some(b'Z' | b'z' | b'+' | b'-')) {
+            let (date, offset) = value.split_at(16);
+            return DateTime::parse_from_rfc3339(&format!("{date}:00{offset}")).ok();
+        }
+        None
+    })
 }
 
 fn validate_archived_task(task: &Task) -> Result<(), String> {
@@ -206,8 +223,13 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
         return None;
     }
     let raw_due = task.due_date.as_deref()?;
-    let current = parse_task_datetime(raw_due)?;
-    let after = Local::now().naive_local().max(current);
+    let zoned_due = parse_task_zoned_datetime(raw_due);
+    let current = zoned_due.as_ref().map(DateTime::naive_local)
+        .or_else(|| parse_task_datetime(raw_due))?;
+    let now = Local::now();
+    let after = zoned_due.as_ref()
+        .map_or_else(|| now.naive_local(), |due| now.with_timezone(due.offset()).naive_local())
+        .max(current);
     let rule = task.recurrence_rule.as_ref();
     let interval = i64::from(rule.map(|rule| rule.interval.max(1)).unwrap_or(1));
     let configured_time = rule
@@ -222,11 +244,12 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
 
     let candidate = match recurrence {
         "daily" => {
-            let mut candidate = current.date().and_hms_opt(hour, minute, 0)?;
-            while candidate <= after {
-                candidate += Duration::days(interval);
+            let anchor = current.date().and_hms_opt(hour, minute, 0)?;
+            let step = (after.date() - current.date()).num_days().div_euclid(interval).max(1);
+            let candidate = anchor.checked_add_signed(Duration::days(step * interval))?;
+            if candidate > after { candidate } else {
+                candidate.checked_add_signed(Duration::days(interval))?
             }
-            candidate
         }
         "weekly" => {
             let mut days = rule
@@ -240,13 +263,15 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
             let monday = current.date()
                 - Duration::days(i64::from(current.weekday().num_days_from_monday()));
             let mut found = None;
-            'cycles: for cycle in 0..10_000i64 {
-                let cycle_monday = monday + Duration::days(cycle * interval * 7);
+            let cycle_days = interval * 7;
+            let first_cycle = (after.date() - monday).num_days().div_euclid(cycle_days);
+            'cycles: for cycle in first_cycle..=first_cycle + 1 {
+                let cycle_monday = monday.checked_add_signed(Duration::days(cycle * cycle_days))?;
                 for weekday in &days {
                     if !(1..=7).contains(weekday) {
                         continue;
                     }
-                    let date = cycle_monday + Duration::days(i64::from(*weekday - 1));
+                    let date = cycle_monday.checked_add_signed(Duration::days(i64::from(*weekday - 1)))?;
                     let candidate = date.and_hms_opt(hour, minute, 0)?;
                     if candidate > current && candidate > after {
                         found = Some(candidate);
@@ -262,10 +287,12 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
                     .unwrap_or(current.day() as u8),
             );
             let mut found = None;
-            for step in 1..10_000u32 {
-                let total_months =
-                    current.year() * 12 + current.month0() as i32 + (step as i32 * interval as i32);
-                let year = total_months.div_euclid(12);
+            let anchor_month = i64::from(current.year()) * 12 + i64::from(current.month0());
+            let after_month = i64::from(after.year()) * 12 + i64::from(after.month0());
+            let first_step = ((after_month - anchor_month) / interval).max(1);
+            for step in first_step..=first_step + 1 {
+                let total_months = anchor_month + step * interval;
+                let year = i32::try_from(total_months.div_euclid(12)).ok()?;
                 let month = total_months.rem_euclid(12) as u32 + 1;
                 let candidate = occurrence_at(year, month, day, hour, minute)?;
                 if candidate > after {
@@ -285,9 +312,10 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
                     .unwrap_or(current.day() as u8),
             );
             let mut found = None;
-            for step in 1..10_000i32 {
+            let first_step = (i64::from(after.year() - current.year()) / interval).max(1);
+            for step in first_step..=first_step + 1 {
                 let candidate = occurrence_at(
-                    current.year() + step * interval as i32,
+                    i32::try_from(i64::from(current.year()) + step * interval).ok()?,
                     month,
                     day,
                     hour,
@@ -302,6 +330,10 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
         }
         _ => return None,
     };
+    if let Some(due) = zoned_due {
+        let candidate = candidate.with_second(due.second())?.with_nanosecond(due.nanosecond())?;
+        return due.offset().from_local_datetime(&candidate).single().map(|date| date.to_rfc3339());
+    }
     Some(if include_time {
         candidate.format("%Y-%m-%dT%H:%M").to_string()
     } else {
@@ -309,14 +341,43 @@ fn next_recurrence_due(task: &Task) -> Option<String> {
     })
 }
 
+pub(crate) fn local_task_instant(value: &str) -> Option<DateTime<Local>> {
+    if let Some(instant) = parse_task_zoned_datetime(value) {
+        return Some(instant.with_timezone(&Local));
+    }
+    let local = parse_task_datetime(value)?;
+    if let Some(instant) = Local.from_local_datetime(&local).earliest() {
+        return Some(instant);
+    }
+    // Resolve a skipped wall time by advancing by the size of the clock change.
+    let previous = Local.from_local_datetime(&local.checked_sub_signed(Duration::days(1))?).latest()?;
+    let next = Local.from_local_datetime(&local.checked_add_signed(Duration::days(1))?).earliest()?;
+    let gap = i64::from(next.offset().local_minus_utc() - previous.offset().local_minus_utc());
+    Local.from_local_datetime(&local.checked_add_signed(Duration::seconds(gap))?).earliest()
+}
+
+fn shift_occurrence_date(value: &str, previous_due: &str, next_due: &str) -> Option<String> {
+    let wall = |value: &str| parse_task_zoned_datetime(value)
+        .map(|date| date.naive_local()).or_else(|| parse_task_datetime(value));
+    let days = wall(next_due)?.date().signed_duration_since(wall(previous_due)?.date());
+    if let Some(date) = parse_task_zoned_datetime(value) {
+        return date.checked_add_signed(days).map(|date| date.to_rfc3339());
+    }
+    let shifted = wall(value)?.checked_add_signed(days)?;
+    Some(shifted.format(if value.len() == 10 { "%Y-%m-%d" } else { "%Y-%m-%dT%H:%M" }).to_string())
+}
+
 fn next_reminder_time(task: &Task, next_due: &str) -> Option<String> {
-    let current_due = parse_task_datetime(task.due_date.as_deref()?)?;
-    let current_reminder = parse_task_datetime(task.reminder_time.as_deref()?)?;
+    let current_due = local_task_instant(task.due_date.as_deref()?)?;
+    let current_reminder = local_task_instant(task.reminder_time.as_deref()?)?;
     let lead = current_due.signed_duration_since(current_reminder);
     if lead < Duration::zero() {
         return None;
     }
-    let reminder = parse_task_datetime(next_due)? - lead;
+    if let Some(next) = parse_task_zoned_datetime(next_due) {
+        return next.checked_sub_signed(lead).map(|date| date.to_rfc3339());
+    }
+    let reminder = local_task_instant(next_due)?.checked_sub_signed(lead)?;
     Some(reminder.format("%Y-%m-%dT%H:%M").to_string())
 }
 
@@ -1374,7 +1435,7 @@ impl Database {
     /// `started` group, so a group comparison would turn every P1 in-progress
     /// task into a risk warning.
     fn task_is_blocked(&self, task: &Task) -> bool {
-        self.state_name_for_task(task) == "Blocked"
+        is_blocked_state_name(&self.state_name_for_task(task))
     }
 
     fn state_name_for_task(&self, task: &Task) -> String {
@@ -3406,15 +3467,16 @@ impl Database {
     ) -> Result<Option<models::WorkspaceOverview>, String> {
         self.validate_workspace_context(context)?;
         self.cleanup_expired_tasks()?;
-        let (today, tomorrow) = Self::risk_days(now);
+        let (today, tomorrow) = Self::risk_days(&now);
         let data_version: i64 = self.conn
             .pragma_query_value(None, "data_version", |row| row.get(0))
             .map_err(|error| error.to_string())?;
         let total_changes = self.conn.total_changes();
         // Cover writes on this connection and other SQLite connections. Take the
         // revision before reading so concurrent changes force the next refresh.
+        let minute = now.timestamp().div_euclid(60);
         let revision = format!(
-            "{}:{}:{total_changes}:{data_version}:{today}:{tomorrow}",
+            "{}:{}:{total_changes}:{data_version}:{today}:{tomorrow}:{minute}",
             context.workspace_id, context.revision,
         );
         if if_revision == Some(revision.as_str()) {
@@ -3428,7 +3490,7 @@ impl Database {
         let states = self.states_for_projects(user, &projects)?;
         let workspace = self.workspace_record()?;
         let workspace_members = self.workspace_members(&workspace.id)?;
-        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &today, &tomorrow);
+        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &now);
         let risk_count = [overdue, blocked, imminent].iter().filter(|tasks| !tasks.is_empty()).count();
         Ok(Some(models::WorkspaceOverview {
             revision,
@@ -4059,7 +4121,7 @@ impl Database {
             return Err("批量创建每次需要 1 至 500 条任务".into());
         }
         self.workspace_transaction("create_tasks", || {
-            values.into_iter().map(|value| self.create_task_inner(value, operator)).collect()
+            values.into_iter().map(|value| self.create_task_inner(value, operator, None)).collect()
         })
     }
 
@@ -4067,7 +4129,7 @@ impl Database {
         self.conn
             .execute_batch("SAVEPOINT create_task")
             .map_err(|error| error.to_string())?;
-        let result = self.create_task_inner(value, operator);
+        let result = self.create_task_inner(value, operator, None);
         match result {
             Ok(task) => {
                 self.conn
@@ -4084,7 +4146,7 @@ impl Database {
         }
     }
 
-    fn create_task_inner(&self, value: Value, operator: &str) -> Result<Task, String> {
+    fn create_task_inner(&self, value: Value, operator: &str, fixed_id: Option<String>) -> Result<Task, String> {
         let now = Utc::now().to_rfc3339();
         let mut map = value.as_object().cloned().unwrap_or_default();
         self.stamp_workspace(&mut map)?;
@@ -4115,7 +4177,7 @@ impl Database {
         }
         map.insert(
             "id".into(),
-            json!(format!("task-{}", Uuid::new_v4().simple())),
+            json!(fixed_id.unwrap_or_else(|| format!("task-{}", Uuid::new_v4().simple()))),
         );
         map.insert("createdAt".into(), json!(now));
         map.insert("updatedAt".into(), json!(Utc::now().to_rfc3339()));
@@ -4381,6 +4443,12 @@ impl Database {
         let task: Task = serde_json::from_value(merged.clone()).map_err(|e| e.to_string())?;
         validate_archived_task(&task)?;
         self.validate_task_parent(&task, operator)?;
+        if task.project_id != current.project_id && self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks WHERE workspace_id=active_workspace_id() AND deleted=0 AND json_extract(payload_json,'$.parentTaskId')=?)",
+            [id], |row| row.get::<_, bool>(0),
+        ).map_err(|error| error.to_string())? {
+            return Err("\u{5305}\u{542b}\u{5b50}\u{4efb}\u{52a1}\u{65f6}\u{4e0d}\u{80fd}\u{66f4}\u{6539}\u{5f52}\u{5c5e}\u{9879}\u{76ee}".into());
+        }
         if let Some(project_id) = task.project_id.as_deref() {
             let project = self
                 .projects(None)?
@@ -4405,12 +4473,15 @@ impl Database {
         let assignee_changed = task.assignee_id != current.assignee_id;
         let mut operation_payload = safe_updates;
         if let Some(payload) = operation_payload.as_object_mut() {
-            payload.insert("status".into(), json!(task.status));
-            payload.insert("progress".into(), json!(task.progress));
-            payload.insert("abandonedAt".into(), json!(task.abandoned_at));
-            payload.insert("stateId".into(), json!(task.state_id));
-            payload.insert("stateGroup".into(), json!(task.state_group));
-            payload.insert("stateName".into(), json!(task.state_name));
+            payload.insert("updatedAt".into(), json!(task.updated_at));
+            payload.insert("_taskVersion".into(), json!(task.version));
+            let state_fields = ["status", "progress", "abandonedAt", "stateId", "stateGroup", "stateName"];
+            let before = serde_json::to_value(&current).map_err(|error| error.to_string())?;
+            if state_fields.iter().any(|field| payload.contains_key(*field) || before[*field] != merged[*field]) {
+                for field in state_fields {
+                    payload.insert(field.into(), merged[field].clone());
+                }
+            }
         }
         if task.status != current.status {
             if let Some(payload) = operation_payload.as_object_mut() {
@@ -4481,21 +4552,41 @@ impl Database {
         let should_spawn = Self::task_group(&current) != StateGroup::Completed
             && Self::task_group(&task) == StateGroup::Completed
             && task.recurrence.as_deref().is_some_and(|value| value != "none");
-        let next_task = if should_spawn {
+        let successor_id = format!("task-recurrence-{:x}", Sha256::digest(task.id.as_bytes()));
+        let successor_exists = should_spawn && self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM tasks WHERE workspace_id=active_workspace_id() AND id=?)",
+            [&successor_id], |row| row.get::<_, bool>(0),
+        ).map_err(|error| error.to_string())?;
+        let next_task = if should_spawn && !successor_exists {
             let next_due = next_recurrence_due(&task)
                 .ok_or_else(|| "循环任务缺少有效的到期日期或循环规则".to_string())?;
             let next_reminder = next_reminder_time(&task, &next_due);
+            let next_start = task.start_date.as_deref().zip(task.due_date.as_deref())
+                .and_then(|(start, due)| shift_occurrence_date(start, due, &next_due));
+            let mut next_rule = task.recurrence_rule.clone();
+            if let Some(due) = task.due_date.as_deref().and_then(|value| {
+                parse_task_zoned_datetime(value).map(|time| time.naive_local())
+                    .or_else(|| parse_task_datetime(value))
+            }).filter(|_| matches!(task.recurrence.as_deref(), Some("monthly" | "yearly"))) {
+                let rule = next_rule.get_or_insert(models::RecurrenceRule {
+                    interval: 1, days_of_week: Vec::new(), day_of_month: None, month_of_year: None, time_of_day: None,
+                });
+                rule.day_of_month.get_or_insert(due.day() as u8);
+                if task.recurrence.as_deref() == Some("yearly") {
+                    rule.month_of_year.get_or_insert(due.month() as u8);
+                }
+            }
             let value = json!({
                 "title": task.title.clone(),
                 "description": crate::task_markdown::reset_checklist(&task.description),
                 "priority": task.priority.clone(),
                 "status": "todo",
                 "progress": 0,
-                "startDate": task.start_date.clone(),
+                "startDate": next_start,
                 "dueDate": next_due,
                 "reminderTime": next_reminder,
                 "recurrence": task.recurrence.clone(),
-                "recurrenceRule": task.recurrence_rule.clone(),
+                "recurrenceRule": next_rule,
                 "assigneeId": task.assignee_id.clone(),
                 "projectId": task.project_id.clone(),
                 "parentTaskId": task.parent_task_id.clone(),
@@ -4509,7 +4600,7 @@ impl Database {
                 "tags": task.tags.clone(),
                 "attachments": task.attachments.clone(),
             });
-            Some(self.create_task(value, operator)?)
+            Some(self.create_task_inner(value, operator, Some(successor_id))?)
         } else {
             None
         };
@@ -4992,6 +5083,71 @@ impl Database {
         else { let _=self.conn.execute_batch("ROLLBACK TO apply_workspace_operation; RELEASE apply_workspace_operation"); }
         result
     }
+    pub(crate) fn save_replicated_task(&self, payload: &Value) -> Result<(), String> {
+        let task: Task = serde_json::from_value(payload.clone()).map_err(|error| error.to_string())?;
+        self.conn.execute(
+            "UPDATE tasks SET payload_json=?,project_id=?,creator_id=?,assignee_id=?,updated_at=?,version=?,state_id=?,state_group=?,state_name=? WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0",
+            params![payload.to_string(), task.project_id, task.creator_id, task.assignee_id, task.updated_at, task.version, task.state_id, task.state_group, task.state_name, task.id],
+        ).map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    pub(crate) fn replay_task_updates(&self, payload: &mut Value, task_id: &str, snapshot_version: i64, after: Option<&SyncOperation>) -> Result<(), String> {
+        let mut stmt = self.conn.prepare(
+            "SELECT payload_json,version FROM sync_operations
+             WHERE workspace_id=active_workspace_id() AND entity_type='task' AND entity_id=?1 AND action='update'
+               AND version>?2 AND (version,id)>(?3,?4) ORDER BY version,id",
+        ).map_err(|error| error.to_string())?;
+        let position = after.map_or((0, ""), |op| (op.version, op.id.as_str()));
+        let mut rows = stmt.query(params![task_id, snapshot_version, position.0, position.1])
+            .map_err(|error| error.to_string())?;
+        while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+            let raw: String = row.get(0).map_err(|error| error.to_string())?;
+            let version: i64 = row.get(1).map_err(|error| error.to_string())?;
+            let patch = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+            apply_task_patch(payload, patch, version);
+        }
+        Ok(())
+    }
+
+    fn apply_task_update(&self, op: &SyncOperation) -> Result<(), String> {
+        let row: Option<(String, i64)> = self.conn.query_row(
+            "SELECT payload_json, CASE WHEN deletion_version=0 THEN 0 ELSE COALESCE(NULLIF(restored_version,0), (
+                 SELECT MAX(op.version) FROM sync_operations op, json_each(op.payload_json,'$.items') entry
+                 WHERE op.workspace_id=tasks.workspace_id AND op.entity_type='task' AND op.action='restore'
+                   AND json_extract(entry.value,'$.task.id')=tasks.id
+                   AND json_extract(entry.value,'$.deletionId')=tasks.deletion_id
+             ), deletion_version) END FROM tasks
+             WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0",
+            [&op.entity_id], |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional().map_err(|error| error.to_string())?;
+        let Some((raw, snapshot_version)) = row else { return Ok(()); };
+        // A restore is a new snapshot, including edits already reflected in it.
+        if op.version <= snapshot_version { return Ok(()); }
+        let mut payload = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+        apply_task_patch(&mut payload, op.payload.clone(), op.version);
+        // Reapply newer field writes in a stable order so delivery order cannot erase
+        // independent edits or give replicas different winners for the same field.
+        self.replay_task_updates(&mut payload, &op.entity_id, snapshot_version, Some(op))?;
+        self.save_replicated_task(&payload)
+    }
+
+    fn reconcile_recurrence_create(&self, op: &SyncOperation) -> Result<(), String> {
+        let previous: Option<(i64, String)> = self.conn.query_row(
+            "SELECT version,id FROM sync_operations WHERE workspace_id=active_workspace_id()
+             AND entity_type='task' AND entity_id=? AND action='create' ORDER BY version DESC,id DESC LIMIT 1",
+            [&op.entity_id], |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional().map_err(|error| error.to_string())?;
+        if previous.is_some_and(|(clock, id)| (clock, id.as_str()) >= (op.version, op.id.as_str())) {
+            return Ok(());
+        }
+        let mut payload = op.payload.clone();
+        self.fill_task_state_from_payload(&mut payload)?;
+        if payload["id"].as_str() != Some(&op.entity_id) { return Err("Invalid recurring task identity".into()); }
+        self.replay_task_updates(&mut payload, &op.entity_id, 0, None)?;
+        self.save_replicated_task(&payload)
+    }
+
     fn apply_workspace_operation_inner(&self, op: &SyncOperation) -> Result<bool, String> {
         if let Some(workspace_id) = op.workspace_id.as_deref() {
             if self.workspace_is_dissolved(workspace_id)? { return Err("工作区已解散".into()); }
@@ -5022,7 +5178,7 @@ impl Database {
                 let existing_task = self
                     .conn
                     .query_row(
-                        "SELECT version, deleted FROM tasks WHERE workspace_id=active_workspace_id() AND id=?",
+                        "SELECT deletion_version, deleted FROM tasks WHERE workspace_id=active_workspace_id() AND id=?",
                         params![op.entity_id],
                         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
                     )
@@ -5033,27 +5189,17 @@ impl Database {
                 if existing_task.is_none() {
                     let mut payload = op.payload.clone();
                     self.fill_task_state_from_payload(&mut payload)?;
-                    let _ = self.insert_task_value(&payload, false)?;
-                }
-            }
-            ("task", "update") => {
-                let current: Option<String> = self.conn.query_row(
-                    "SELECT payload_json FROM tasks WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0 AND version<?",
-                    params![op.entity_id, op.version], |row| row.get(0),
-                ).optional().map_err(|error| error.to_string())?;
-                if let Some(current) = current {
-                    let mut merged = serde_json::from_str(&current).map_err(|e| e.to_string())?;
-                    let mut task_updates = op.payload.clone();
-                    if let Some(payload) = task_updates.as_object_mut() {
-                        payload.remove("_statusTransition");
+                    let inserted = self.insert_task_value(&payload, false)?;
+                    let mut payload = serde_json::to_value(inserted).map_err(|error| error.to_string())?;
+                    self.replay_task_updates(&mut payload, &op.entity_id, op.version, None)?;
+                    self.save_replicated_task(&payload)?;
+                } else if let Some((0, false)) = existing_task {
+                    if op.entity_id.starts_with("task-recurrence-") {
+                        self.reconcile_recurrence_create(op)?;
                     }
-                    merge_json(&mut merged, task_updates);
-                    merged["version"] = json!(op.version);
-                    let task: Task =
-                        serde_json::from_value(merged.clone()).map_err(|e| e.to_string())?;
-                    self.conn.execute("UPDATE tasks SET payload_json=?,project_id=?,creator_id=?,assignee_id=?,updated_at=?,version=?,state_id=?,state_group=?,state_name=? WHERE workspace_id=active_workspace_id() AND id=? AND version<?", params![merged.to_string(),task.project_id,task.creator_id,task.assignee_id,task.updated_at,op.version,task.state_id,task.state_group,task.state_name,op.entity_id,op.version]).map_err(|e| e.to_string())?;
                 }
             }
+            ("task", "update") => self.apply_task_update(op)?,
             ("task", "delete") => {
                 self.conn
                     .execute(
@@ -5302,24 +5448,25 @@ impl Database {
         Ok(true)
     }
 
-    fn risk_days(now: DateTime<Local>) -> (String, String) {
-        (
-            now.format("%Y-%m-%d").to_string(),
-            (now + Duration::days(1)).format("%Y-%m-%d").to_string(),
-        )
+    fn risk_days(now: &DateTime<Local>) -> (NaiveDate, NaiveDate) {
+        let today = now.date_naive();
+        (today, today.succ_opt().unwrap_or(today))
     }
 
-    fn task_risks<'a>(&self, tasks: &'a [Task], today: &str, tomorrow: &str) -> TaskRisks<'a> {
+    fn task_risks<'a>(&self, tasks: &'a [Task], now: &DateTime<Local>) -> TaskRisks<'a> {
         let mut risks = TaskRisks::default();
+        let (today, tomorrow) = Self::risk_days(now);
         for task in tasks {
             if !matches!(Self::task_group(task), StateGroup::Backlog | StateGroup::Unstarted | StateGroup::Started) {
                 continue;
             }
             if let Some(due) = task.due_date.as_deref() {
-                let day = due.get(..10).unwrap_or(due);
-                if day < today {
+                let all_day = NaiveDate::parse_from_str(due, "%Y-%m-%d").ok();
+                let timed = all_day.is_none().then(|| local_task_instant(due)).flatten();
+                let day = all_day.or_else(|| timed.as_ref().map(DateTime::date_naive));
+                if all_day.is_some_and(|date| date < today) || timed.as_ref().is_some_and(|instant| instant < now) {
                     risks.overdue.push(task);
-                } else if day <= tomorrow {
+                } else if day.is_some_and(|date| date <= tomorrow) {
                     risks.imminent.push(task);
                 }
             }
@@ -5332,8 +5479,7 @@ impl Database {
 
     pub fn risks(&self, user_id: Option<&str>) -> Result<Vec<RiskWarning>, String> {
         let tasks = self.tasks(user_id)?;
-        let (today, tomorrow) = Self::risk_days(Local::now());
-        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &today, &tomorrow);
+        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &Local::now());
         let mut warnings = Vec::new();
         if !overdue.is_empty() {
             warnings.push(RiskWarning {
@@ -5664,7 +5810,7 @@ impl Database {
             // Name-based, not group-based: `Blocked` and `In Progress` share the
             // `started` group, so the payload's state name has to be consulted
             // instead of the normalized group.
-            let blocked_as_of = status_as_of_name == "Blocked";
+            let blocked_as_of = is_blocked_state_name(&status_as_of_name);
             let overdue_as_of =
                 status != "completed" && due_day.map(|date| date < as_of).unwrap_or(false);
             let due_in_actual = status != "completed"
@@ -5688,6 +5834,7 @@ impl Database {
             records.push(ReportTaskRecord {
                 task,
                 status_as_of: status,
+                state_name_as_of: status_as_of_name,
                 due_date_as_of: due_date,
                 created_in_period,
                 completed_in_period,
@@ -6757,6 +6904,18 @@ impl Database {
     }
 }
 
+fn apply_task_patch(base: &mut Value, mut patch: Value, version: i64) {
+    let Some(fields) = patch.as_object_mut() else { return; };
+    let task_version = fields.remove("_taskVersion").and_then(|value| value.as_i64())
+        .filter(|&value| value.checked_add(1) == Some(version)).unwrap_or(version);
+    for field in ["_statusTransition", "id", "workspaceId", "creatorId", "createdAt", "version"] {
+        fields.remove(field);
+    }
+    let latest = base["version"].as_i64().unwrap_or(0).max(task_version);
+    merge_json(base, patch);
+    base["version"] = json!(latest);
+}
+
 fn merge_json(base: &mut Value, patch: Value) {
     if let (Some(base_obj), Some(patch_obj)) = (base.as_object_mut(), patch.as_object()) {
         for (key, value) in patch_obj {
@@ -7759,6 +7918,99 @@ mod tests {
             )
             .expect("repeated completion should remain idempotent");
         assert!(repeated.next_task.is_none());
+    }
+
+    #[test]
+    fn task_edits_converge_on_two_replicas_and_merge_independent_fields() {
+        let (left, project) = project_database();
+        let right = database();
+        join_test_workspace(&right, &left);
+        for user in left.users().unwrap() { right.upsert_workspace_test_user(&user).unwrap(); }
+        let task = left.create_task(task_value("original", Some(&project.id), PROJECT_ADMIN), PROJECT_ADMIN).unwrap();
+        for operation in left.sync_operations(0).unwrap().0 {
+            right.apply_operation(&operation).unwrap();
+        }
+        let edit = |id: &str, version, payload| SyncOperation {
+            id: id.into(), entity_type: "task".into(), entity_id: task.id.clone(),
+            action: "update".into(), version, payload, node_id: PROJECT_ADMIN.into(),
+            timestamp: "2026-10-01T10:00:00Z".into(), scope_id: Some(project.id.clone()),
+            workspace_id: task.workspace_id.clone(),
+        };
+        let version = task.version + 100;
+        let a = edit("edit-a", version, json!({"title": "first", "description": "independent change"}));
+        let b = edit("edit-b", version, json!({"title": "winner"}));
+        left.apply_operation(&a).unwrap();
+        left.apply_operation(&b).unwrap();
+        right.apply_operation(&b).unwrap();
+        right.apply_operation(&a).unwrap();
+        let read = |db: &Database| {
+            let task = db.active_task(&task.id).unwrap();
+            (task.title, task.description, task.version)
+        };
+        assert_eq!(read(&left), ("winner".into(), "independent change".into(), version));
+        assert_eq!(read(&left), read(&right));
+    }
+
+    #[test]
+    fn completing_one_recurrence_on_two_peers_keeps_a_single_successor() {
+        let (left, project) = project_database();
+        let right = database();
+        join_test_workspace(&right, &left);
+        for user in left.users().unwrap() { right.upsert_workspace_test_user(&user).unwrap(); }
+        let mut value = task_value("weekly review", Some(&project.id), PROJECT_ADMIN);
+        value["dueDate"] = json!("2099-01-31T09:00+02:00");
+        value["startDate"] = json!("2099-01-31T08:00+02:00");
+        value["recurrence"] = json!("monthly");
+        let original = left.create_task(value, PROJECT_ADMIN).unwrap();
+        for operation in left.sync_operations(0).unwrap().0 {
+            right.apply_operation(&operation).unwrap();
+        }
+        let complete = |db: &Database, user| db.update_task_with_recurrence(
+            &original.id, json!({"status":"completed"}), user, None,
+        ).unwrap().next_task.unwrap();
+        let a = complete(&left, PROJECT_ADMIN);
+        let b = complete(&right, PROJECT_CO_ADMIN);
+        assert_eq!(a.id, b.id);
+        assert_eq!(a.due_date.as_deref(), Some("2099-02-28T09:00:00+02:00"));
+        assert_eq!(a.start_date.as_deref(), Some("2099-02-28T08:00:00+02:00"));
+        assert_eq!(a.recurrence_rule.as_ref().unwrap().day_of_month, Some(31));
+        let ops = |db: &Database| db.sync_operations(0).unwrap().0.into_iter()
+            .filter(|op| op.entity_id == a.id || (op.entity_id == original.id && op.action == "update"))
+            .collect::<Vec<_>>();
+        let left_ops = ops(&left);
+        let right_ops = ops(&right);
+        for op in &left_ops { right.apply_operation(op).unwrap(); }
+        for op in &right_ops { left.apply_operation(op).unwrap(); }
+        for db in [&left, &right] {
+            assert_eq!(db.tasks(None).unwrap().len(), 2);
+        }
+        let snapshot = |db: &Database| serde_json::to_value(db.active_task(&a.id).unwrap()).unwrap();
+        assert_eq!(snapshot(&left), snapshot(&right));
+    }
+
+    #[test]
+    fn task_restoration_preserves_only_updates_newer_than_the_restored_snapshot() {
+        let db = database();
+        let user = db.current_user_id().unwrap();
+        let task = db.create_task(task_value("restore me", None, &user), &user).unwrap();
+        db.trash_task(&task.id, &user, false, None).unwrap();
+        let (_, meta, _) = db.recycle_task(&task.id).unwrap();
+        let deletion_version = meta["deletionVersion"].as_i64().unwrap();
+        let edit = |id: &str, version, payload| SyncOperation {
+            id: id.into(), entity_type: "task".into(), entity_id: task.id.clone(),
+            action: "update".into(), version, payload, node_id: user.clone(),
+            timestamp: Utc::now().to_rfc3339(), scope_id: None,
+            workspace_id: task.workspace_id.clone(),
+        };
+        db.apply_operation(&edit("while-trashed", deletion_version + 1, json!({"title":"ignored"}))).unwrap();
+        db.restore_trashed_tasks(&json!([{"id":task.id,"deletionId":meta["deletionId"]}]), &user, true).unwrap();
+        let restored = db.active_task(&task.id).unwrap();
+        assert!(restored.version > deletion_version + 1);
+        db.apply_operation(&edit("late-old-edit", deletion_version + 1, json!({"title":"still ignored"}))).unwrap();
+        db.apply_operation(&edit("new-edit", restored.version + 1, json!({"description":"new"}))).unwrap();
+        let final_task = db.active_task(&task.id).unwrap();
+        assert_eq!(final_task.title, "restore me");
+        assert_eq!(final_task.description, "new");
     }
 
     #[test]

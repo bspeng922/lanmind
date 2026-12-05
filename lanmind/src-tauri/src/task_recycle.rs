@@ -14,6 +14,7 @@ impl Database {
             self.ensure_column("tasks", column, "TEXT")?;
         }
         self.ensure_column("tasks", "deletion_version", "INTEGER NOT NULL DEFAULT 0")?;
+        self.ensure_column("tasks", "restored_version", "INTEGER NOT NULL DEFAULT 0")?;
         self.conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_tasks_recycle ON tasks(workspace_id,deleted,expires_at,deleted_at);").map_err(|e| e.to_string())?;
         // Unknown historical deletion dates receive a full migration grace period.
         let now = Utc::now();
@@ -282,7 +283,7 @@ impl Database {
                     if let Some(group)=StateGroup::parse(&state.group) {task.status=group.legacy_status().into();}
                 }
                 // A restored overdue reminder must never be delivered as a fresh reminder.
-                if task.reminder_time.as_deref().and_then(parse_task_datetime).is_some_and(|at|at<=Local::now().naive_local()) {
+                if task.reminder_time.as_deref().and_then(crate::db::local_task_instant).is_some_and(|at|at<=Local::now()) {
                     task.reminder_time=None; warnings.push(json!({"id":id,"kind":"reminder"}));
                 }
                 task.updated_at=Utc::now().to_rfc3339();
@@ -512,7 +513,13 @@ impl Database {
             let raw = serde_json::to_string(&task).map_err(|e| e.to_string())?;
             self.conn.execute("INSERT INTO tasks(id,payload_json,project_id,creator_id,assignee_id,updated_at,version,deleted,state_id,state_group,state_name,workspace_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,active_workspace_id()) ON CONFLICT(workspace_id,id) DO UPDATE SET payload_json=excluded.payload_json,version=excluded.version,updated_at=excluded.updated_at,deleted=excluded.deleted,state_id=excluded.state_id,state_group=excluded.state_group,state_name=excluded.state_name,assignee_id=excluded.assignee_id",params![task.id,raw,task.project_id,task.creator_id,task.assignee_id,task.updated_at,version,action!="restore",task.state_id,task.state_group,task.state_name]).map_err(|e|e.to_string())?;
             if action != "restore" {
-                self.conn.execute("UPDATE tasks SET deletion_id=?,deletion_batch=?,deleted_at=?,deleted_by=?,expires_at=?,purged_at=?,deletion_version=? WHERE workspace_id=active_workspace_id() AND id=?",params![entry["deletionId"].as_str(),entry["batchId"].as_str(),entry["deletedAt"].as_str(),entry["deletedBy"].as_str(),entry["expiresAt"].as_str(),if action=="purge" {Some(timestamp)}else{None},deletion_version,task.id]).map_err(|e|e.to_string())?;
+                self.conn.execute("UPDATE tasks SET deletion_id=?,deletion_batch=?,deleted_at=?,deleted_by=?,expires_at=?,purged_at=?,deletion_version=?,restored_version=0 WHERE workspace_id=active_workspace_id() AND id=?",params![entry["deletionId"].as_str(),entry["batchId"].as_str(),entry["deletedAt"].as_str(),entry["deletedBy"].as_str(),entry["expiresAt"].as_str(),if action=="purge" {Some(timestamp)}else{None},deletion_version,task.id]).map_err(|e|e.to_string())?;
+            } else {
+                self.conn.execute("UPDATE tasks SET restored_version=? WHERE workspace_id=active_workspace_id() AND id=?",
+                    params![version, task.id]).map_err(|error| error.to_string())?;
+                let mut restored = serde_json::to_value(&task).map_err(|error| error.to_string())?;
+                self.replay_task_updates(&mut restored, &task.id, version, None)?;
+                self.save_replicated_task(&restored)?;
             }
             if action == "trash" {
                 // A newer generation may arrive after an older generation was purged.

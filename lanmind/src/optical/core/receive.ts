@@ -5,14 +5,13 @@ import { OpticalTransferError, opticalError } from './errors';
 import { FecObjectDecoder } from './fec';
 import { hash, Sha256Stream } from './hash';
 import { decodeDescriptor, decodeManifest, decodePacket, packetHeaderKey } from './protocol';
-import { generationForObjectId } from './types';
+import { generationForObjectId, MAX_BLOB_OUTPUT } from './types';
 import type { Descriptor, Manifest, ManifestRecord, PacketHeader } from './types';
 import type { OpticalObjectStore } from '../storage/objectStore';
 import { OpticalSessionStore, type OpticalSessionMetadata } from '../storage/sessionStore';
 
 const MAX_ACTIVE_OBJECTS = 64;
 const MAX_CANDIDATE_TRANSFERS = 4;
-const MAX_BLOB_OUTPUT = 64 * 1024 * 1024;
 
 interface ObjectState {
   identity: string;

@@ -460,6 +460,8 @@ export interface ReportSection {
 }
 
 export interface ReportSourceTask {
+  stateName?: string;
+  blockedAsOf?: boolean;
   id: string;
   title: string;
   description: string;

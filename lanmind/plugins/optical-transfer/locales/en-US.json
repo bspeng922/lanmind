@@ -58,6 +58,8 @@
   "opticalTransferApp.resumeLastReception": "Resume last reception",
   "opticalTransferApp.discardAndClear": "Discard and clear",
   "opticalTransferApp.verifiedAndSaved": "Verified and saved: {{value0}}",
+  "opticalTransferApp.downloadVerifiedFile": "Download verified file",
+  "opticalTransferApp.largeOutputUnavailable": "This browser cannot save files over 64 MiB here. Open the receiver in a browser with file streaming support or use the desktop app.",
   "opticalTransferApp.verifyAndSave": "Verify and save",
   "opticalTransferApp.finalFilesAreCreatedOnlyAfterIntegrity": "Final files are created only after integrity checks. Reception requires no return connection.",
   "senderPanel.readingAndCompressingFile": "Reading and compressing file",

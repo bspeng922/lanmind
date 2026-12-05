@@ -53,6 +53,7 @@ fn duplicate(a: &Entry, b: &Entry) -> bool {
             !a.fingerprint.is_empty() && a.fingerprint == b.fingerprint
         } else {
             a.name == b.name && a.username == b.username && a.urls == b.urls
+                && a.password == b.password
         }
 }
 fn decode(
@@ -246,7 +247,15 @@ impl Runtime {
         }
         let (mut imported, warnings) = decode(&payload, &bytes)?;
         self.with(expected,|conn,key,c|{
-            let duplicates=imported.entries.iter().filter(|e|c.entries.iter().any(|old|duplicate(e,old))).count();
+            let mut known: Vec<&Entry> = c.entries.iter().collect();
+            let mut duplicates = 0;
+            for entry in &imported.entries {
+                if known.iter().any(|old| duplicate(entry, old)) {
+                    duplicates += 1;
+                } else {
+                    known.push(entry);
+                }
+            }
             if !commit {return Ok(json!({"count":imported.entries.len(),"folderCount":imported.folders.len(),"duplicates":duplicates,"warnings":warnings,"fileHash":hash,"entries":imported.entries.iter().map(Entry::summary).collect::<Vec<_>>(),"folders":imported.folders}));}
             if payload["format"]=="encrypted" {
                 if ![1,5,15,30,60].contains(&imported.idle_minutes){return Err("VAULT_FORMAT".into());}

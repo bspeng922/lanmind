@@ -15,7 +15,8 @@
  */
 
 import React from 'react';
-import { Task, Project, WorkItemState } from '../../types';
+import { Project, WorkItemState } from '../../types';
+import type { TaskOccurrence } from '../../utils/recurrence';
 import { tr } from '../../i18n';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { isCompleted } from '../../utils/workItemState';
@@ -23,15 +24,16 @@ import { useIsDarkTheme } from '../../context/ThemeContext';
 
 interface AllDayRowProps {
   days: { dateStr: string; dateObj: Date }[];
-  allDayTasksByDate: Map<string, Task[]>;
+  allDayTasksByDate: Map<string, TaskOccurrence[]>;
   projects?: Project[];
   states?: WorkItemState[];
-  onTaskClick: (task: Task, rect: DOMRect, element: Element) => void;
+  onTaskClick: (occurrence: TaskOccurrence, rect: DOMRect, element: Element) => void;
   onCreateTask: (dateStr: string) => void;
   unscheduledCount?: number;
   showUndated?: boolean;
   onToggleUndated?: () => void;
   compact?: boolean;
+  readOnly?: boolean;
 }
 
 export function AllDayRow({
@@ -45,6 +47,7 @@ export function AllDayRow({
   showUndated = false,
   onToggleUndated,
   compact = false,
+  readOnly = false,
 }: AllDayRowProps) {
   const isDark = useIsDarkTheme();
   // Find maximum number of all-day chips in any visible day
@@ -59,7 +62,7 @@ export function AllDayRow({
   return (
     <div
       className="flex w-full max-h-32 shrink-0 border-b border-edge bg-surface/90 select-none overflow-y-auto overflow-x-hidden"
-      style={{ minHeight: `${rowHeight}px`, scrollbarGutter: 'stable' }}
+      style={{ height: `${rowHeight}px`, scrollbarGutter: 'stable' }}
     >
       {/* Left Axis: All-Day Label & Undated Capsule Button (Per Decision 3) */}
       <div className="sticky left-0 z-20 flex w-14 shrink-0 flex-col items-center justify-center border-r border-edge bg-surface/95 px-1 py-1">
@@ -88,13 +91,14 @@ export function AllDayRow({
             <div
               key={day.dateStr}
               onClick={(e) => {
-                if (e.target === e.currentTarget) {
+                if (!readOnly && e.target === e.currentTarget) {
                   onCreateTask(day.dateStr);
                 }
               }}
               className="flex flex-1 min-w-0 flex-col gap-1 border-r border-edge/60 p-1 last:border-r-0 hover:bg-hover/30 transition-colors"
             >
-              {tasks.map((task) => {
+              {tasks.map((occurrence) => {
+                const { task } = occurrence;
                 const project = projects.find((p) => p.id === task.projectId);
                 const style = getTaskEventStyle(task, project?.color, isDark);
                 const completed = isCompleted(task, states);
@@ -106,7 +110,7 @@ export function AllDayRow({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onTaskClick(task, e.currentTarget.getBoundingClientRect(), e.currentTarget);
+                      onTaskClick(occurrence, e.currentTarget.getBoundingClientRect(), e.currentTarget);
                     }}
                     style={{
                       backgroundColor: style.background,

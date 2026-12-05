@@ -37,7 +37,7 @@ import {
   searchWiki,
   type WikiSearchHit,
 } from './wikiStore';
-import { WIKI_SAVE_EVENT, wikiSaveBlocked, wikiSaveError, resetWikiQueue, rememberWikiBaseline } from './wikiPersistence';
+import { WIKI_SAVE_EVENT, wikiSaveBlocked, wikiSaveError, resetWikiQueue, rememberWikiBaseline, readWikiConflictDraft } from './wikiPersistence';
 import type { WikiDocument, WikiState } from './wikiTypes';
 import { useWikiProjects } from './useWikiProjects';
 import type { User } from '../../types';
@@ -77,6 +77,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
   const [query, setQuery] = useState('');
   const storageKey = getWikiStorageKey(workspaceId, scope);
   const [saveError, setSaveError] = useState(() => wikiSaveError(storageKey));
+  const [hasConflictDraft, setHasConflictDraft] = useState(() => Boolean(readWikiConflictDraft(storageKey)));
   const [storageOk, setStorageOk] = useState(() => !wikiSaveError(storageKey));
   const saveErrorRef = useRef(saveError);
   const [pendingSave, setPendingSave] = useState(false);
@@ -135,7 +136,11 @@ export const WikiView: React.FC<WikiViewProps> = ({
       const detail = (event as CustomEvent<{key: string; error?: string; documents?: WikiDocument[]; pending?: boolean}>).detail;
       if (detail.key !== storageKey || !sameWorkspace(scope)) return;
       setPendingSave(!!detail.pending || !!pendingRef.current);
-      if (detail.error) { saveErrorRef.current = detail.error; setSaveError(detail.error); setStorageOk(false); return; }
+      if (detail.error) {
+        saveErrorRef.current = detail.error; setSaveError(detail.error); setStorageOk(false);
+        setHasConflictDraft(Boolean(readWikiConflictDraft(storageKey)));
+        return;
+      }
       if (!detail.documents?.length) return;
       const byId = new Map(detail.documents.map(doc => [doc.id, doc]));
       // 本窗口保存图标、标签后，尚未发布的正文草稿仍基于这次已确认的版本。
@@ -161,6 +166,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
   const reloadAfterConflict = async () => {
     try {
       localStorage.setItem(`${storageKey}:conflict-draft`, JSON.stringify(currentDraft()));
+      setHasConflictDraft(true);
       const generation = touchedRef.current;
       const latest = await ApiService.getWorkspaceData('wiki') as WikiState | null;
       if (!latest || !sameWorkspace(scope) || generation !== touchedRef.current) return;
@@ -174,10 +180,12 @@ export const WikiView: React.FC<WikiViewProps> = ({
     } catch (error) { setSaveError(String(error)); }
   };
   const currentDraft = () => {
-    const current = stateRef.current;
+    const current = readWikiConflictDraft(storageKey) ?? stateRef.current;
     return { ...current, documents: current.documents.map(doc => {
       let next = doc;
-      for (const patch of [pendingRef.current, editorDraftRef.current]) if (patch?.pageId === doc.id) next = { ...next, ...patch.patch };
+      for (const patch of [pendingRef.current, editorDraftRef.current]) {
+        if (saveErrorRef.current && patch?.pageId === doc.id) next = { ...next, ...patch.patch };
+      }
       return next;
     }) };
   };
@@ -591,8 +599,8 @@ export const WikiView: React.FC<WikiViewProps> = ({
         ) : null}
       </div>
 
-      {saveError && <div role="alert" className="mx-4 my-3 shrink-0 rounded-lg border border-subtle bg-surface p-3 text-xs text-main shadow-soft">
-        <p>{tr('wiki:persistence.conflict')}</p><p className="mt-1 text-sub">{saveError}</p>
+      {(saveError || hasConflictDraft) && <div role={saveError ? 'alert' : undefined} className="mx-4 my-3 shrink-0 rounded-lg border border-subtle bg-surface p-3 text-xs text-main shadow-soft">
+        {saveError && <><p>{tr('wiki:persistence.conflict')}</p><p className="mt-1 text-sub">{saveError}</p></>}
           <button type="button" className="mt-2 underline" onClick={async () => {
             const notifyExport = beginExportNotice();
             try {
@@ -603,7 +611,7 @@ export const WikiView: React.FC<WikiViewProps> = ({
               showToast(tr('common:fileTransfer.couldNotSaveFile'), 'error');
             }
           }}>{tr('wiki:persistence.exportDraft')}</button>
-        <button className="ml-4 underline" onClick={() => void reloadAfterConflict()}>{tr('wiki:persistence.reload')}</button>
+        {saveError && <button className="ml-4 underline" onClick={() => void reloadAfterConflict()}>{tr('wiki:persistence.reload')}</button>}
       </div>}
       <ConfirmDialog
         open={Boolean(deleteTarget)}

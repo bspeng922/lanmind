@@ -92,8 +92,8 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
 }) => {
   const { locale } = useLocale();
   const { currentTheme } = useTheme();
-  const { now, today } = useTaskClock(tasks);
-  const visibleTasks = useMemo(() => layout ? filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00'), 'kanban') : tasks, [tasks, layout, searchQuery, today, locale]);
+  const { now } = useTaskClock(tasks);
+  const visibleTasks = useMemo(() => layout ? filterTasksByLayout(tasks, layout, searchQuery, now, 'kanban') : tasks, [tasks, layout, searchQuery, now, locale]);
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const userById = useMemo(() => new Map((users || []).map((u) => [u.id, u])), [users]);
   const pendingMove = useRef<{ id: string; targetColumnId: string } | null>(null);

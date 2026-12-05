@@ -1,16 +1,13 @@
-const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/;
+const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/i;
 
 export function splitTaskDueDate(value: string | null | undefined): {
   date: string;
   time: string;
 } {
-  if (!value) return { date: '', time: '' };
-  const match = value.match(DATE_TIME_PATTERN);
-  if (!match) return { date: '', time: '' };
-  return {
-    date: `${match[1]}-${match[2]}-${match[3]}`,
-    time: match[4] && match[5] ? `${match[4]}:${match[5]}` : '',
-  };
+  const parsed = parseTaskDateTime(value);
+  if (!parsed) return { date: '', time: '' };
+  const [date, time = ''] = formatLocalTaskDateTime(parsed, Boolean(value?.match(DATE_TIME_PATTERN)?.[4])).split('T');
+  return { date, time };
 }
 
 export function combineTaskDueDate(date: string, time: string): string | null {
@@ -22,14 +19,26 @@ export function parseTaskDateTime(value: string | null | undefined): Date | null
   if (!value) return null;
   const match = value.match(DATE_TIME_PATTERN);
   if (!match) return null;
-  const parsed = new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-    Number(match[4] || 0),
-    Number(match[5] || 0)
-  );
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, offset] = match;
+  const year = Number(yearText);
+  const month = Number(monthText) - 1;
+  const day = Number(dayText);
+  const hour = Number(hourText || 0);
+  const minute = Number(minuteText || 0);
+  const second = Number(secondText || 0);
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(year, month, day);
+  if (calendar.getUTCMonth() !== month || calendar.getUTCDate() !== day ||
+      hour > 23 || minute > 59 || second > 59) return null;
+
+  if (offset) {
+    const instant = new Date(value.replace(' ', 'T'));
+    return Number.isNaN(instant.getTime()) ? null : instant;
+  }
+  const local = new Date(0);
+  local.setFullYear(year, month, day);
+  local.setHours(hour, minute, second, 0);
+  return local;
 }
 
 export function startOfNextLocalDay(date: Date): Date {
@@ -37,7 +46,7 @@ export function startOfNextLocalDay(date: Date): Date {
 }
 
 export function isTaskUpcoming(dueDate: string | null | undefined, today: string): boolean {
-  const date = dueDate?.slice(0, 10);
+  const date = splitTaskDueDate(dueDate).date;
   return Boolean(date && date > today);
 }
 
@@ -45,7 +54,7 @@ export function isTaskUpcoming(dueDate: string | null | undefined, today: string
 export function taskOverdueAt(dueDate: string | null | undefined): number | null {
   const due = parseTaskDateTime(dueDate);
   if (!due) return null;
-  return splitTaskDueDate(dueDate).time ? due.getTime() + 1 : startOfNextLocalDay(due).getTime();
+  return dueDate?.match(DATE_TIME_PATTERN)?.[4] ? due.getTime() + 1 : startOfNextLocalDay(due).getTime();
 }
 
 export function isTaskOverdue(dueDate: string | null | undefined, now = new Date()): boolean {
@@ -54,7 +63,7 @@ export function isTaskOverdue(dueDate: string | null | undefined, now = new Date
 }
 
 export function formatLocalTaskDateTime(date: Date, includeTime = true): string {
-  const year = date.getFullYear();
+  const year = String(date.getFullYear()).padStart(4, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   const datePart = `${year}-${month}-${day}`;

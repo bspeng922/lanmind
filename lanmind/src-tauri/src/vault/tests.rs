@@ -538,6 +538,20 @@ fn import_database_failure_rolls_back_the_entire_encrypted_snapshot() {
 }
 
 #[test]
+fn skip_duplicates_preserves_changed_passwords_and_matches_the_preview() {
+    let (dir, vault, version) = runtime();
+    let path = dir.path().join("passwords.csv");
+    std::fs::write(&path,
+        "name,username,password,url\nAccount,alice,old,https://example.com\nAccount,alice,new,https://example.com\nAccount,alice,new,https://example.com\n"
+    ).unwrap();
+    let mut payload = json!({"path":path,"format":"csv","skipDuplicates":true});
+    let preview = vault.import(payload.clone(), version, false).unwrap();
+    assert_eq!(preview["duplicates"], 1);
+    payload["fileHash"] = preview["fileHash"].clone();
+    assert_eq!(vault.import(payload, version, true).unwrap()["added"], 2);
+}
+
+#[test]
 fn shares_minimize_secrets_bind_the_selected_recipient_and_save_atomically() {
     let owner = crate::db::Database::open(Path::new(":memory:")).unwrap();
     let recipient = peer(&owner);

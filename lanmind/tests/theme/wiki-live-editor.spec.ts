@@ -131,7 +131,7 @@ test('source undo and redo survive round trips through inline editing', async ({
   await live(page).click();
   await openWikiSource(page);
   await body(page).press('Control+End');
-  await body(page).pressSequentially(' source edit');
+  await page.keyboard.insertText(' source edit');
   await expect(body(page)).toHaveValue(edited);
   await live(page).click();
   await openWikiSource(page);

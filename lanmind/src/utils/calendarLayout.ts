@@ -78,7 +78,8 @@ export interface TaskTimeRange {
  */
 export function extractTaskTimeRange(
   task: Pick<Task, 'startDate' | 'dueDate'>,
-  defaultDurationMinutes = 60
+  defaultDurationMinutes = 60,
+  displayDay?: string,
 ): TaskTimeRange {
   const startParts = splitTaskDueDate(task.startDate);
   const dueParts = splitTaskDueDate(task.dueDate);
@@ -98,6 +99,9 @@ export function extractTaskTimeRange(
     if (startParts.date === dueParts.date) {
       start = startTimeMinutes;
       end = Math.max(startTimeMinutes + MIN_TASK_MINUTES, dueTimeMinutes);
+    } else if (displayDay === dueParts.date) {
+      end = dueTimeMinutes;
+      start = Math.max(0, end - defaultDurationMinutes);
     } else {
       // Cross-day or start is on current day
       start = startTimeMinutes;
@@ -114,8 +118,8 @@ export function extractTaskTimeRange(
 
   return {
     isAllDay: false,
-    startMinutes: start,
-    endMinutes: end,
+    startMinutes: Math.min(start, 1440 - MIN_TASK_MINUTES),
+    endMinutes: Math.min(1440, Math.max(start + MIN_TASK_MINUTES, end)),
   };
 }
 

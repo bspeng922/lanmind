@@ -483,6 +483,49 @@ fn recursive_directory_download_preserves_nested_empty_folders_and_resumes() {
 }
 
 #[test]
+fn directory_resume_removes_only_unmodified_files_previously_downloaded() {
+    let (source, shares, id) = setup();
+    let remote = source.path().join("资料");
+    for filename in ["a-stale.txt", "b-user-edited.txt", "z-last.txt"] {
+        std::fs::write(remote.join(filename), filename).unwrap();
+    }
+    let (mut client, thread) = connection(shares);
+    let destination = tempdir().unwrap();
+    let cancel = client.cancel.clone();
+    let result = download_directory(&mut client, "owner", &id, "", "资料", destination.path(), &|name, _, _| {
+        if name == "z-last.txt" { cancel.store(true, Ordering::Release); }
+    });
+    assert_eq!(result.unwrap_err(), failure("CANCELLED"));
+    cancel.store(false, Ordering::Release);
+    std::fs::remove_file(remote.join("a-stale.txt")).unwrap();
+    std::fs::remove_file(remote.join("b-user-edited.txt")).unwrap();
+    let local = destination.path().join("资料");
+    std::fs::write(local.join("b-user-edited.txt"), "local changes").unwrap();
+    std::fs::write(local.join("user-added.txt"), "local file").unwrap();
+    download_directory(&mut client, "owner", &id, "", "资料", destination.path(), &|_, _, _| {}).unwrap();
+    assert!(!local.join("a-stale.txt").exists());
+    assert_eq!(std::fs::read_to_string(local.join("b-user-edited.txt")).unwrap(), "local changes");
+    assert!(local.join("user-added.txt").exists());
+    assert!(local.join("z-last.txt").exists());
+    drop(client);
+    thread.join().unwrap();
+}
+
+#[test]
+fn native_fallback_rename_preserves_existing_destinations() {
+    let temp = tempdir().unwrap();
+    let dir = Dir::open_ambient_dir(temp.path(), cap_std::ambient_authority()).unwrap();
+    dir.write("part", b"verified").unwrap();
+    dir.write("existing", b"local").unwrap();
+    assert!(rename_no_clobber(&dir, "part", "existing".as_ref()).is_err());
+    assert_eq!(dir.read("existing").unwrap(), b"local");
+    assert_eq!(dir.read("part").unwrap(), b"verified");
+    rename_no_clobber(&dir, "part", "finished".as_ref()).unwrap();
+    assert!(!dir.exists("part"));
+    assert_eq!(dir.read("finished").unwrap(), b"verified");
+}
+
+#[test]
 fn standalone_file_shares_reject_siblings_and_changed_download_versions() {
     let directory = tempdir().unwrap();
     let source = directory.path().join("public.txt");

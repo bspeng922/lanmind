@@ -13,6 +13,8 @@ import { tr, useLocale } from "../i18n";
  *   />
  */
 
+import { useTaskToday } from '../utils/taskLayout';
+import { parseTaskDateTime, formatLocalTaskDateTime, splitTaskDueDate, startOfNextLocalDay } from '../utils/taskDateTime';
 import React, { useMemo, useState } from 'react';
 import { PriorityFlag } from './PriorityFlag';
 import { Project, ReportSourceTask, Task, User, WorkItemState } from '../types';
@@ -92,13 +94,11 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
 
   const stats = useMemo(() => calculateTaskStats(tasks, states), [tasks, states]);
   const availableTags = useMemo(() => Array.from(new Set(tasks.flatMap((task) => task.tags || []).filter(Boolean))).sort(), [tasks]);
-  const dateKeys = useMemo(() => {
-    const today = new Date();
-    const toKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
-    return { today: toKey(today), tomorrow: toKey(tomorrow) };
-  }, []);
+  const today = useTaskToday();
+  const dateKeys = useMemo(() => ({
+    today,
+    tomorrow: formatLocalTaskDateTime(startOfNextLocalDay(parseTaskDateTime(today) ?? new Date()), false),
+  }), [today]);
 
   const completionRate = useMemo(() => {
     if (stats.total === 0) return 0;
@@ -112,7 +112,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
       if (activeFilters.size > 0 && !activeFilters.has(statusFilterFor(task, states))) return false;
       if (priorityFilters.size > 0 && !priorityFilters.has(task.priority as PriorityFilter)) return false;
       if (dateFilters.size > 0) {
-        const dueDate = task.dueDate?.slice(0, 10);
+        const dueDate = splitTaskDueDate(task.dueDate).date;
         const matchesDate = (dateFilters.has('today') && dueDate === dateKeys.today) || (dateFilters.has('tomorrow') && dueDate === dateKeys.tomorrow);
         if (!matchesDate) return false;
       }
@@ -396,7 +396,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
                       {task.dueDate && (
                         <span className="inline-flex items-center gap-1 text-sub">
                           <Calendar className="h-3 w-3 text-quiet" />
-                          <span>{tr("reports:reportTaskList.due", { value0: task.dueDate.slice(0, 10) })}</span>
+                          <span>{tr("reports:reportTaskList.due", { value0: splitTaskDueDate(task.dueDate).date })}</span>
                         </span>
                       )}
 

@@ -375,7 +375,7 @@ impl ActiveRun {
     }
 }
 
-fn prepare_transaction<T>(db: &Database, f: impl FnOnce() -> AiResult<T>) -> AiResult<T> {
+pub(crate) fn prepare_transaction<T>(db: &Database, f: impl FnOnce() -> AiResult<T>) -> AiResult<T> {
     db.conn.execute_batch("SAVEPOINT ai_runtime_prepare")?;
     match f() {
         Ok(value) => {

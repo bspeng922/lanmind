@@ -37,20 +37,6 @@ jobs:
       - name: Prepare draft release
         id: release
         uses: actions/github-script@v7
-        env:
-          RELEASE_BODY: |
-            ## LanMind v0.2.5
-
-            - **插件**支持桌面通知和双人局域网会话。对方可以通过桌面通知或现有私聊中的邀请消息加入会话。接口见 [插件文档](https://github.com/bspeng922/lanmind/blob/v0.2.5/docs/web-plugins.md)。
-            - **性能**优化任务、Wiki、AI 对话、聊天和密码库。
-            - **任务**统一快速创建任务时的模态框遮罩样式。
-
-            ## 安装与升级
-
-            - Windows x64 提供 NSIS 和中英文 MSI，Linux x86_64 提供 AppImage、DEB 和 RPM。macOS 可从源码构建。
-            - 升级前退出应用并备份完整应用数据目录。
-
-            安装及配置见 [使用文档](https://github.com/bspeng922/lanmind/blob/v0.2.5/README.md)。
         with:
           script: |
             const fs = require('node:fs');
@@ -60,6 +46,14 @@ jobs:
               throw new Error(`Release builds must run on the version tag ${tag}; select that tag for workflow_dispatch.`);
             }
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const source = `https://github.com/${repo.owner}/${repo.repo}/blob/${tag}`;
+            const body = [
+              `## LanMind ${tag}`,
+              '',
+              `- [Installation and configuration](${source}/README.md)`,
+              `- [Plugin documentation](${source}/docs/web-plugins.md)`,
+              '',
+            ].join('\n');
             const releases = await github.paginate(github.rest.repos.listReleases, { ...repo, per_page: 100 });
             let release = releases.find(item => item.tag_name === tag);
             if (release && !release.draft) {
@@ -68,7 +62,7 @@ jobs:
             if (!release) {
               release = (await github.rest.repos.createRelease({
                 ...repo, tag_name: tag, target_commitish: context.sha,
-                name: `LanMind ${tag}`, body: process.env.RELEASE_BODY,
+                name: `LanMind ${tag}`, body,
                 draft: true, prerelease: false, generate_release_notes: true,
               })).data;
             }

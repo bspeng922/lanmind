@@ -606,6 +606,10 @@ pub struct ReportSection {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportSourceTask {
+    #[serde(default)]
+    pub state_name: Option<String>,
+    #[serde(default)]
+    pub blocked_as_of: bool,
     pub id: String,
     pub title: String,
     pub description: String,

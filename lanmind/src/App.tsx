@@ -19,8 +19,8 @@ import { Header } from './components/Header';
 import { Sidebar, MainView } from './components/Sidebar';
 import { taskIdFromLink } from './utils/taskLinks';
 import { getTaskTagUsage } from './utils/taskTags';
-import { filterTasksByLayout, useTaskLayout, useTaskToday } from './utils/taskLayout';
-import { isTaskUpcoming } from './utils/taskDateTime';
+import { filterTasksByLayout, useTaskClock, useTaskLayout } from './utils/taskLayout';
+import { isTaskUpcoming, splitTaskDueDate } from './utils/taskDateTime';
 import { expandTaskOccurrences } from './utils/recurrence';
 import type { SettingsTab } from './components/SettingsModal';
 import type { AppContextMenuItem } from './components/AppContextMenu';
@@ -100,7 +100,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
 
   const tagSuggestions = useMemo(() => getTaskTagUsage(tasks), [tasks]);
   const { layout: projectLayout, updateLayout: updateProjectLayout } = useTaskLayout(currentUser.id, selectedProjectId);
-  const taskToday = useTaskToday();
+  const { now: taskNow, today: taskToday } = useTaskClock(tasks);
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === selectedProjectId),
     [projects, selectedProjectId],
@@ -409,7 +409,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
       if (t.parentTaskId) return false;
       if (t.projectId && archivedProjectIds.has(t.projectId)) return false;
       if (currentView === 'today') {
-        return t.dueDate?.slice(0, 10) === taskToday || t.status === 'in_progress';
+        return splitTaskDueDate(t.dueDate).date === taskToday || t.status === 'in_progress';
       }
       if (currentView === 'upcoming') {
         return isTaskUpcoming(t.dueDate, taskToday);
@@ -419,23 +419,23 @@ function MainApp({ initialUser }: { initialUser: User }) {
   }, [tasks, selectedProjectId, archivedProjectIds, currentView, taskToday]);
 
   const visibleTasks = useMemo(() => {
-    const layout = selectedProjectId ? projectLayout : { ...projectLayout, projectFilter: [] };
+    const layout = projectLayout;
     const filtered = filterTasksByLayout(
       displayTasks,
       layout,
       searchQuery,
-      new Date(taskToday + 'T12:00:00'),
+      taskNow,
       activeView === 'kanban' ? 'kanban' : layout.view,
     );
     if (!selectedProjectId && taskListDateFilter) {
       return filtered.filter(
         (task) =>
-          task.dueDate?.slice(0, 10) === taskListDateFilter ||
+          splitTaskDueDate(task.dueDate).date === taskListDateFilter ||
           expandTaskOccurrences(task, taskListDateFilter, taskListDateFilter).length > 0,
       );
     }
     return filtered;
-  }, [displayTasks, selectedProjectId, searchQuery, taskToday, projectLayout, taskListDateFilter, activeView]);
+  }, [displayTasks, selectedProjectId, searchQuery, taskNow, projectLayout, taskListDateFilter, activeView]);
 
   const navigateTo = useCallback((view: MainView) => {
     const owner = featureForView(view);

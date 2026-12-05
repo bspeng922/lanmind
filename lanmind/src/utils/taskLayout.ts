@@ -3,7 +3,7 @@ import { currentLocale } from '../i18n/core';
 import { useEffect, useState } from 'react';
 import { Priority, StateGroup, Task } from '../types';
 import { LEGACY_STATUS_GROUP, STATE_GROUPS, legacyStatusToGroup, resolveTaskGroup } from './workItemState';
-import { formatLocalTaskDateTime, formatTaskDueDate, isTaskUpcoming, startOfNextLocalDay, taskOverdueAt } from './taskDateTime';
+import { formatLocalTaskDateTime, isTaskOverdue, isTaskUpcoming, parseTaskDateTime, splitTaskDueDate, startOfNextLocalDay, taskOverdueAt } from './taskDateTime';
 
 export type ProjectView = 'project' | 'kanban' | 'calendar' | 'timeline';
 export type TaskGroupMode = 'none' | 'date' | 'day' | 'week' | 'priority' | 'status' | 'tag' | 'assignee';
@@ -164,7 +164,7 @@ export function useTaskClock(tasks?: readonly Task[]) {
         const overdueAt = taskOverdueAt(task.dueDate);
         if (overdueAt !== null && overdueAt > time && overdueAt < nextRefresh) nextRefresh = overdueAt;
       }
-      timer = window.setTimeout(refresh, nextRefresh - Date.now());
+      timer = window.setTimeout(refresh, Math.min(30_000, Math.max(1, nextRefresh - Date.now())));
     };
     refresh();
     window.addEventListener('focus', refresh);
@@ -224,7 +224,7 @@ export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'stat
   if (!filters.length) return true;
   const today = formatLocalTaskDateTime(now, false);
   const tomorrow = formatLocalTaskDateTime(startOfNextLocalDay(now), false);
-  const date = task.dueDate?.slice(0, 10);
+  const date = splitTaskDueDate(task.dueDate).date;
   return filters.some((filter) => {
     switch (filter) {
       case 'today': return date === today;
@@ -232,7 +232,7 @@ export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'stat
       case 'upcoming': return isTaskUpcoming(task.dueDate, today);
       case 'overdue': {
         const group = resolveTaskGroup(task);
-        return Boolean(date && date < today && group !== 'completed' && group !== 'cancelled');
+        return group !== 'completed' && group !== 'cancelled' && isTaskOverdue(task.dueDate, now);
       }
       case 'unscheduled': return !task.startDate && !task.dueDate;
     }
@@ -241,10 +241,13 @@ export function matchesTaskDate(task: Pick<Task, 'dueDate' | 'startDate' | 'stat
 export function compareTasks(left: Task, right: Task, layout: Pick<ProjectLayout, 'sortMode' | 'sortDirection'>): number {
   const { sortMode, sortDirection } = layout;
   const isTaskDate = sortMode === 'dueDate' || sortMode === 'startDate';
-  const a = isTaskDate ? formatTaskDueDate(left[sortMode]) : left[sortMode];
-  const b = isTaskDate ? formatTaskDueDate(right[sortMode]) : right[sortMode];
-  if (!a || !b) return a ? -1 : b ? 1 : left.id.localeCompare(right.id);
-  return (sortDirection === 'desc' ? -1 : 1) * a.localeCompare(b, currentLocale()) || left.id.localeCompare(right.id);
+  const a = isTaskDate ? parseTaskDateTime(left[sortMode])?.getTime() : left[sortMode];
+  const b = isTaskDate ? parseTaskDateTime(right[sortMode])?.getTime() : right[sortMode];
+  const aMissing = a == null || a === '';
+  const bMissing = b == null || b === '';
+  if (aMissing || bMissing) return Number(aMissing) - Number(bMissing) || left.id.localeCompare(right.id);
+  const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), currentLocale());
+  return (sortDirection === 'desc' ? -1 : 1) * order || left.id.localeCompare(right.id);
 }
 export function filterTasksByLayout(tasks: Task[], layout: ProjectLayout, searchQuery: string, now = new Date(), view = layout.view): Task[] {
   return tasks.filter((task) => matchesTaskFields(task, layout, searchQuery, view) && matchesTaskDate(task, layout.dateFilter, now))

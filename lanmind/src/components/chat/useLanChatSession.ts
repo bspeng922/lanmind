@@ -249,15 +249,22 @@ export function useLanChatSession({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const readObserverRef = useRef<IntersectionObserver | null>(null);
+  const tallMessageObserverRef = useRef<IntersectionObserver | null>(null);
   const onConversationReadRef = useRef(onConversationRead);
   onConversationReadRef.current = onConversationRead;
   const registerMessageElement = useCallback((id: string, element: HTMLDivElement | null) => {
     const previous = messageElementRefs.current[id];
     if (previous === element) return;
-    if (previous) readObserverRef.current?.unobserve(previous);
+    if (previous) {
+      readObserverRef.current?.unobserve(previous);
+      const marker = previous.querySelector('[data-chat-read-marker]');
+      if (marker) tallMessageObserverRef.current?.unobserve(marker);
+    }
     if (element) {
       messageElementRefs.current[id] = element;
       readObserverRef.current?.observe(element);
+      const marker = element.querySelector('[data-chat-read-marker]');
+      if (marker) tallMessageObserverRef.current?.observe(marker);
     } else {
       delete messageElementRefs.current[id];
     }
@@ -513,22 +520,34 @@ export function useLanChatSession({
   }, [isOpen, loadOlderHistory]);
 
   useEffect(() => {
-    if (!isOpen || activeTarget.type !== 'group' || !activeTarget.group?.id) { setAnnouncements([]); return; }
-    if (isTauri()) ApiService.getGroupAnnouncements(activeTarget.group.id).then(setAnnouncements).catch(console.error);
+    setAnnouncements([]);
+    if (!isOpen || activeTarget.type !== 'group' || !isTauri()) return;
+    let disposed = false;
+    const key = conversationKeyForTarget(activeTarget);
+    void ApiService.getGroupAnnouncements(activeTarget.group.id).then(items => {
+      if (!disposed && conversationKeyForTarget(activeTargetRef.current) === key) setAnnouncements(items);
+    }).catch(console.error);
+    return () => { disposed = true; };
   }, [isOpen, activeTarget]);
 
   useEffect(() => {
-    if (!isOpen || !messagesContainerRef.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (readObserverRef.current !== observer) return;
+    const root = messagesContainerRef.current;
+    if (!isOpen || !root || typeof IntersectionObserver === 'undefined') return;
+    let disposed = false;
+    const markRead = (entries: IntersectionObserverEntry[], tall: boolean) => {
+        if (disposed) return;
         const unreadIds = entries
-          .filter((e) => e.isIntersecting && e.intersectionRatio >= 0.5)
-          .map((e) => (e.target as HTMLElement).dataset.chatMessageId)
+          .filter((entry) => {
+            if (!entry.isIntersecting) return false;
+            if (!tall) return entry.intersectionRatio >= 0.5;
+            const row = entry.target.closest('[data-chat-message-id]');
+            return !!row && row.getBoundingClientRect().height >= root.clientHeight * 2;
+          })
+          .map((entry) => entry.target.closest<HTMLElement>('[data-chat-message-id]')?.dataset.chatMessageId)
           .filter((id): id is string => Boolean(id))
           .filter((id) => {
-            const m = messagesByIdRef.current.get(id);
-            return Boolean(m && m.senderId !== currentUser.id && !m.readBy?.includes(currentUser.id));
+            const message = messagesByIdRef.current.get(id);
+            return Boolean(message && message.senderId !== currentUser.id && !message.readBy?.includes(currentUser.id));
           });
         if (!unreadIds.length) return;
         const unreadSet = new Set(unreadIds);
@@ -537,14 +556,23 @@ export function useLanChatSession({
         );
         onConversationReadRef.current?.(activeConversationKey, unreadIds);
         if (isTauri()) ApiService.markChatMessagesRead(unreadIds, currentUser.id).catch(console.error);
-      },
-      { root: messagesContainerRef.current, threshold: [0.5] },
-    );
+    };
+    const observer = new IntersectionObserver(entries => markRead(entries, false), { root, threshold: 0.5 });
+    const tallObserver = new IntersectionObserver(entries => markRead(entries, true), { root });
     readObserverRef.current = observer;
-    Object.values(messageElementRefs.current).forEach((el) => { if (el) observer.observe(el); });
+    tallMessageObserverRef.current = tallObserver;
+    for (const element of Object.values(messageElementRefs.current)) {
+      if (!element) continue;
+      observer.observe(element);
+      const marker = element.querySelector('[data-chat-read-marker]');
+      if (marker) tallObserver.observe(marker);
+    }
     return () => {
+      disposed = true;
       readObserverRef.current = null;
+      tallMessageObserverRef.current = null;
       observer.disconnect();
+      tallObserver.disconnect();
     };
   }, [activeConversationKey, currentUser.id, isOpen]);
 

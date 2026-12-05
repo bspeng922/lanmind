@@ -1,5 +1,5 @@
 import { useTaskToday } from '../utils/taskLayout';
-import { isTaskUpcoming } from '../utils/taskDateTime';
+import { isTaskUpcoming, splitTaskDueDate } from '../utils/taskDateTime';
 import { isPending } from '../utils/workItemState';
 import { scopedStorageKey } from "../utils/workspaceContext";
 import { tr, useLocale } from "../i18n";
@@ -310,7 +310,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [incompleteTasks]);
   const navCount = (id: MainView) => {
     if (id === 'inbox') return incompleteTasks.length;
-    if (id === 'today') return incompleteTasks.filter((task) => task.dueDate?.slice(0, 10) === todayKey || task.status === 'in_progress').length;
+    if (id === 'today') return incompleteTasks.filter((task) => splitTaskDueDate(task.dueDate).date === todayKey || task.status === 'in_progress').length;
     if (id === 'upcoming') return incompleteTasks.filter((task) => isTaskUpcoming(task.dueDate, todayKey)).length;
     return 0;
   };

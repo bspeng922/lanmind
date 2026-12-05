@@ -330,7 +330,7 @@ export function DesktopMonthGrid({
                           <div
                             key={`${t.id}-${occ.dueDate}`}
                             data-desktop-cal-task={t.id}
-                            onClick={() => onTaskClick?.(t)}
+                            onClick={occ.isVirtual ? undefined : () => onTaskClick?.(t)}
                             onDoubleClick={(e) => e.stopPropagation()}
                             style={{
                               backgroundColor: style.background,
@@ -343,7 +343,7 @@ export function DesktopMonthGrid({
                             <div onClick={(e) => e.stopPropagation()} className="shrink-0 flex items-center">
                               <ThemeCheckbox
                                 checked={isDone}
-                                disabled={isUpdating}
+                                disabled={isUpdating || occ.isVirtual}
                                 onChange={() => onToggleTask(t)}
                                 size="xs"
                                 ariaLabel={t.title}
@@ -504,7 +504,7 @@ export function DesktopMonthGrid({
                       data-desktop-cal-popover-task={t.id}
                       onClick={() => {
                         closeDayPopover();
-                        onTaskClick?.(t);
+                        if (!occ.isVirtual) onTaskClick?.(t);
                       }}
                       style={{
                         backgroundColor: style.background,
@@ -517,7 +517,7 @@ export function DesktopMonthGrid({
                       <div onClick={(e) => e.stopPropagation()} className="shrink-0 flex items-center">
                         <ThemeCheckbox
                           checked={isDone}
-                          disabled={isUpdating}
+                          disabled={isUpdating || occ.isVirtual}
                           onChange={() => onToggleTask(t)}
                           size="xs"
                           ariaLabel={t.title}

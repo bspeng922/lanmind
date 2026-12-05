@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock3, Layers3 } from 'lucide-react';
 import { Project, StateGroup, Task, User, WorkItemState } from '../types';
 import { getStoredRestDays } from '../utils/restDays';
-import { filterTasksByLayout, ProjectLayout, useTaskToday } from '../utils/taskLayout';
+import { filterTasksByLayout, ProjectLayout, useTaskClock } from '../utils/taskLayout';
 import { isBlocked, resolveTaskGroup, resolveTaskStateName } from '../utils/workItemState';
 import { TaskFilterButton } from './TaskFilterButton';
 import { TaskFilterSummary } from './TaskFilterSummary';
@@ -37,14 +37,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
   const rangeStart = range.start;
   const rangeDays = range.days;
   const rangeEnd = addDays(rangeStart, rangeDays - 1);
-  const todayKey = useTaskToday();
+  const { now, today: todayKey } = useTaskClock(tasks);
   const restDays = getStoredRestDays();
   const days = useMemo(() => Array.from({ length: rangeDays }, (_, index) => addDays(rangeStart, index)), [rangeStart, rangeDays]);
   const rowStyle = { gridTemplateColumns: `${TASK_COLUMN_WIDTH}px minmax(0, 1fr)` };
   const daysStyle = { gridTemplateColumns: `repeat(${rangeDays}, minmax(0, 1fr))` };
   const visibleTasks = useMemo(
-    () => layout ? filterTasksByLayout(tasks, layout, searchQuery, new Date(todayKey + 'T12:00:00')) : tasks,
-    [tasks, layout, searchQuery, todayKey, locale],
+    () => layout ? filterTasksByLayout(tasks, layout, searchQuery, now) : tasks,
+    [tasks, layout, searchQuery, now, locale],
   );
 
   const moveRange = (amount: number) => setRange((current) => ({ ...current, start: addDays(current.start, amount * current.days) }));

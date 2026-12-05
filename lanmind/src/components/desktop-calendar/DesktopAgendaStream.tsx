@@ -55,6 +55,12 @@ export function DesktopAgendaStream({
 }: DesktopAgendaStreamProps) {
   const todayYMD = formatYMD(new Date());
 
+  // Compare calendar days across daylight-saving transitions.
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dayAfterTomorrow = new Date(tomorrow);
+  dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 1);
+
   // 3 consecutive days
   const agendaDays = useMemo(() => {
     const list: { dateStr: string; dateObj: Date; label: string }[] = [];
@@ -66,9 +72,9 @@ export function DesktopAgendaStream({
       let label = '';
       if (dateStr === todayYMD) {
         label = tr('calendar:calendarView.today');
-      } else if (i === 1 && formatYMD(new Date(Date.now() + 86400000)) === dateStr) {
+      } else if (i === 1 && formatYMD(tomorrow) === dateStr) {
         label = tr('calendar:calendarView.tomorrow');
-      } else if (i === 2 && formatYMD(new Date(Date.now() + 172800000)) === dateStr) {
+      } else if (i === 2 && formatYMD(dayAfterTomorrow) === dateStr) {
         label = tr('calendar:calendarView.dayAfterTomorrow');
       } else {
         label = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(d);
@@ -177,7 +183,7 @@ export function DesktopAgendaStream({
                   return (
                     <div
                       key={`${t.id}-${occurrence.dueDate}`}
-                      onClick={() => onTaskClick?.(t)}
+                      onClick={occurrence.isVirtual ? undefined : () => onTaskClick?.(t)}
                       style={{
                         backgroundColor: style.background,
                         borderColor: style.borderColor,
@@ -190,7 +196,7 @@ export function DesktopAgendaStream({
                         <div onClick={(e) => e.stopPropagation()} className="shrink-0 flex items-center">
                           <ThemeCheckbox
                             checked={isDone}
-                            disabled={isUpdating}
+                            disabled={isUpdating || occurrence.isVirtual}
                             onChange={() => onToggleTask(t)}
                             size="sm"
                             ariaLabel={t.title}

@@ -11,7 +11,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } });
 Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
 const { ApiService } = await import('../../services/api');
-const { enqueueWikiSave, rememberWikiBaseline, resetWikiQueue, wikiSaveBlocked, WIKI_SAVE_EVENT } = await import('./wikiPersistence');
+const { enqueueWikiSave, rememberWikiBaseline, resetWikiQueue, readWikiConflictDraft, wikiSaveBlocked, WIKI_SAVE_EVENT } = await import('./wikiPersistence');
 const scope: WorkspaceContext = { workspaceId: 'ws', userId: 'me', revision: 1 };
 const doc = (id: string, version = 1): WikiDocument => ({
   id, version, title: id, content: 'original', parentId: null, projectId: null,
@@ -114,4 +114,26 @@ test('Wiki saves captured before a workspace switch never reach the new workspac
   setWorkspaceContext({ ...scope, workspaceId: 'other', revision: 2 });
   await enqueueWikiSave('old-scope', state([doc('A')]), [], scope);
   assert.equal(save.mock.callCount(), 0);
+});
+
+test('workspace changes preserve a queued edit for recovery after an in-flight save finishes', async t => {
+  setWorkspaceContext(scope);
+  const a = doc('A');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const save = t.mock.method(ApiService, 'saveWikiChanges', async () => {
+    await gate;
+    return { documents: [{ ...a, version: 2, content: 'sent' }] };
+  });
+  rememberWikiBaseline('queued-scope', [a]);
+  const inFlight = enqueueWikiSave('queued-scope', state([{ ...a, content: 'sent' }]), [a], scope);
+  const queued = enqueueWikiSave('queued-scope', state([{ ...a, content: 'recover this edit' }]), [a], scope);
+  await new Promise(resolve => setImmediate(resolve));
+  setWorkspaceContext({ ...scope, workspaceId: 'other', revision: 2 });
+  release();
+  await Promise.all([inFlight, queued]);
+  assert.equal(save.mock.callCount(), 1);
+  assert.equal(readWikiConflictDraft('queued-scope')?.documents[0].content, 'recover this edit');
+  resetWikiQueue('queued-scope');
+  assert.equal(readWikiConflictDraft('queued-scope')?.documents[0].content, 'recover this edit');
 });

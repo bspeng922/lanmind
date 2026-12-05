@@ -37,7 +37,7 @@ import {
  * 统计与排序只需要状态的归属信息，因此只要求这几个字段。
  * 状态字段保持可选：历史汇报记录（ReportSourceTask）可能只带旧 status。
  */
-type StatefulTask = Pick<Task, 'status'> & Partial<Pick<Task, 'stateGroup' | 'stateId' | 'stateName'>>;
+type StatefulTask = { blockedAsOf?: boolean } & Pick<Task, 'status'> & Partial<Pick<Task, 'stateGroup' | 'stateId' | 'stateName'>>;
 
 /**
  * 判断一条工作项记录是否阻塞。
@@ -47,6 +47,7 @@ type StatefulTask = Pick<Task, 'status'> & Partial<Pick<Task, 'stateGroup' | 'st
  * 否则这些记录会从「已阻塞」计数里消失。写入路径不会产生这种记录。
  */
 export const isBlockedTask = (task: StatefulTask, states: WorkItemState[] = []): boolean => {
+  if (task.blockedAsOf !== undefined) return task.blockedAsOf;
   if (isBlocked(task, states)) return true;
   const hasStateInfo = Boolean(task.stateName || task.stateId || task.stateGroup);
   return !hasStateInfo && task.status === 'blocked';

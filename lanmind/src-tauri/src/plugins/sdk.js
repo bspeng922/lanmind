@@ -16,7 +16,12 @@
   const api = Object.freeze({
     version: 1,
     context: Object.freeze({ get: () => call('context.get') }),
-    storage: Object.freeze({ get: key => call('storage.get', { key }), set: (key, value) => call('storage.set', { key, value }), delete: key => call('storage.delete', { key }) }),
+    storage: Object.freeze({
+      get: key => call('storage.get', { key }),
+      set: (key, value) => call('storage.set', { key, value }),
+      compareAndSet: (key, expected, value) => call('storage.compareAndSet', { key, expected, value }),
+      delete: key => call('storage.delete', { key }),
+    }),
     tasks: Object.freeze({ list: (args = {}) => call('tasks.list', args), get: taskId => call('tasks.get', { taskId }), create: args => call('tasks.create', args), update: args => call('tasks.update', args) }),
     projects: Object.freeze({ list: () => call('projects.list') }),
     states: Object.freeze({ list: () => call('states.list') }),

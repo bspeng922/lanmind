@@ -41,7 +41,9 @@ test('offline receiver decodes and saves a Zstd-compressed transfer', async ({ p
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
   });
   await page.goto('/receiver/');
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  const imageInput = page.locator('input[type=file][accept="image/*"]');
+  await expect(imageInput).toBeAttached();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('#root')).toBeVisible();
@@ -66,7 +68,7 @@ test('offline receiver decodes and saves a Zstd-compressed transfer', async ({ p
     }
     return canvas.toDataURL('image/png').split(',')[1];
   }, matrices);
-  await page.locator('input[type=file][accept="image/*"]').setInputFiles({
+  await imageInput.setInputFiles({
     name: 'frames.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64'),
   });
   const save = page.getByRole('button', { name: /verify and save/i });

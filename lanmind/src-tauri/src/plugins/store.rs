@@ -130,7 +130,12 @@ impl Database {
                 raw.map(|s| serde_json::from_str(&s).map_err(|_| fail("STORAGE")))
                     .unwrap_or(Ok(Value::Null))
             }
-            "storage.set" => {
+            "storage.set" | "storage.compareAndSet" => {
+                let expected = if method == "storage.compareAndSet" {
+                    Some(payload.get("expected").ok_or_else(|| fail("ARGUMENTS"))?)
+                } else {
+                    None
+                };
                 let value = payload
                     .get("value")
                     .ok_or_else(|| fail("ARGUMENTS"))?
@@ -142,8 +147,32 @@ impl Database {
                 if used + value.len() as u64 + name.len() as u64 > 10 * 1024 * 1024 {
                     return Err(fail("STORAGE_LIMIT"));
                 }
-                self.conn.execute("INSERT INTO plugin_storage VALUES(?,?,?,?,?) ON CONFLICT(plugin_key,workspace_id,user_id,key) DO UPDATE SET value_json=excluded.value_json",params![key,scope.workspace_id,scope.user_id,name,value]).map_err(|_|fail("STORAGE"))?;
-                Ok(Value::Null)
+                if let Some(expected) = expected {
+                    let raw: Option<String> = self.conn.query_row(
+                        "SELECT value_json FROM plugin_storage WHERE plugin_key=? AND workspace_id=? AND user_id=? AND key=?",
+                        params![key, scope.workspace_id, scope.user_id, name], |row| row.get(0),
+                    ).optional().map_err(|_| fail("STORAGE"))?;
+                    let current: Value = raw.as_deref().map(serde_json::from_str).transpose()
+                        .map_err(|_| fail("STORAGE"))?.unwrap_or(Value::Null);
+                    if &current != expected {
+                        return Ok(json!(false));
+                    }
+                    let changed = if let Some(raw) = raw {
+                        self.conn.execute(
+                            "UPDATE plugin_storage SET value_json=? WHERE plugin_key=? AND workspace_id=? AND user_id=? AND key=? AND value_json=?",
+                            params![value, key, scope.workspace_id, scope.user_id, name, raw],
+                        )
+                    } else {
+                        self.conn.execute(
+                            "INSERT INTO plugin_storage VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
+                            params![key, scope.workspace_id, scope.user_id, name, value],
+                        )
+                    }.map_err(|_| fail("STORAGE"))?;
+                    Ok(json!(changed == 1))
+                } else {
+                    self.conn.execute("INSERT INTO plugin_storage VALUES(?,?,?,?,?) ON CONFLICT(plugin_key,workspace_id,user_id,key) DO UPDATE SET value_json=excluded.value_json",params![key,scope.workspace_id,scope.user_id,name,value]).map_err(|_|fail("STORAGE"))?;
+                    Ok(Value::Null)
+                }
             }
             "storage.delete" => {
                 self.conn.execute("DELETE FROM plugin_storage WHERE plugin_key=? AND workspace_id=? AND user_id=? AND key=?",params![key,scope.workspace_id,scope.user_id,name]).map_err(|_|fail("STORAGE"))?;

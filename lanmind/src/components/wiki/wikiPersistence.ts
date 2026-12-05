@@ -14,6 +14,12 @@ export function wikiSaveError(key: string) {
   try { return queues.get(key)?.error || localStorage.getItem(`${key}:save-error`) || ''; }
   catch { return queues.get(key)?.error || ''; }
 }
+export function readWikiConflictDraft(key: string): WikiState | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(`${key}:conflict-draft`) ?? 'null') as WikiState | null;
+    return Array.isArray(value?.documents) && Array.isArray(value.expandedIds) ? value : null;
+  } catch { return null; }
+}
 export function wikiSaveBlocked(key: string) {
   const q = queues.get(key);
   return !!q?.pending || !!wikiSaveError(key);
@@ -52,7 +58,7 @@ export function enqueueWikiSave(
   queue.pending++;
   window.dispatchEvent(new CustomEvent(WIKI_SAVE_EVENT, { detail: { key, pending: true } }));
   queue.tail = queue.tail.then(async () => {
-    if (!sameWorkspace(scope)) return;
+    if (!sameWorkspace(scope)) throw new Error('WORKSPACE_CHANGED');
     if (queue.error || wikiSaveError(key)) throw new Error(queue.error || wikiSaveError(key));
     const desiredIds = new Set<string>();
     const changes = [];
@@ -73,12 +79,12 @@ export function enqueueWikiSave(
       initialized: true, selectedId: desired.selectedId, expandedIds: desired.expandedIds,
       favorites,
     } }, scope);
-    if (!sameWorkspace(scope)) return;
     for (const { id } of deletions) queue.base.delete(id);
     for (const saved of result.documents) queue.base.set(saved.id, saved);
     for (const { document } of changes) {
       if (!queue.base.has(document.id)) queue.base.set(document.id, document);
     }
+    if (!sameWorkspace(scope)) return;
     window.dispatchEvent(new CustomEvent(WIKI_SAVE_EVENT, { detail: { key, documents: result.documents, pending: queue.pending > 1 } }));
   }).catch(error => {
     queue.error = error instanceof Error ? error.message : String(error);

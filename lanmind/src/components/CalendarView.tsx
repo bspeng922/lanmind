@@ -22,8 +22,9 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Task, Project, WeekStartDay, WorkItemState } from '../types';
 import { tr, useLocale } from '../i18n';
-import { DEFAULT_PROJECT_LAYOUT, ProjectLayout, useTaskToday } from '../utils/taskLayout';
+import { DEFAULT_PROJECT_LAYOUT, ProjectLayout, useTaskClock } from '../utils/taskLayout';
 import { selectCalendarTasks } from '../utils/taskCalendarLayout';
+import type { TaskOccurrence } from '../utils/recurrence';
 import { TaskFilterContext } from './TaskLayoutPanel';
 import { TaskFilterSummary } from './TaskFilterSummary';
 import { TaskFilterButton } from './TaskFilterButton';
@@ -82,7 +83,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [showUndated, setShowUndated] = useState(false);
-  const [popoverTarget, setPopoverTarget] = useState<{ task: Task; rect: DOMRect; element: Element } | null>(null);
+  const [popoverTarget, setPopoverTarget] = useState<{ occurrence: TaskOccurrence; rect: DOMRect; element: Element } | null>(null);
 
   const [weekStartDay, setWeekStartDay] = useState<WeekStartDay>(getStoredWeekStartDay);
 
@@ -140,20 +141,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   }, [viewMode, currentDate, activeWeekDays, year, month, weekStartDay]);
 
   const activeLayout = layout || DEFAULT_PROJECT_LAYOUT;
-  const taskToday = useTaskToday();
+  const { now, today: taskToday } = useTaskClock(tasks);
   const todayDate = useMemo(() => new Date(`${taskToday}T00:00:00`), [taskToday]);
 
   // Filter tasks via existing taskCalendarLayout utility
-  const { tasksByDate, undated } = useMemo(() => {
+  const { tasksByDate, startsByDate, undated } = useMemo(() => {
     return selectCalendarTasks(
       tasks,
       activeLayout,
       searchQuery,
       activeRange.start,
       activeRange.end,
-      todayDate
+      now
     );
-  }, [tasks, activeLayout, searchQuery, activeRange, todayDate]);
+  }, [tasks, activeLayout, searchQuery, activeRange, now]);
 
   // Navigation handlers
   const handlePrev = () => {
@@ -161,7 +162,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const d = new Date(prev);
       if (viewMode === 'day') d.setDate(d.getDate() - 1);
       else if (viewMode === 'week') d.setDate(d.getDate() - 7);
-      else d.setMonth(d.getMonth() - 1);
+      else { d.setDate(1); d.setMonth(d.getMonth() - 1); }
       return d;
     });
     setPopoverTarget(null);
@@ -172,7 +173,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const d = new Date(prev);
       if (viewMode === 'day') d.setDate(d.getDate() + 1);
       else if (viewMode === 'week') d.setDate(d.getDate() + 7);
-      else d.setMonth(d.getMonth() + 1);
+      else { d.setDate(1); d.setMonth(d.getMonth() + 1); }
       return d;
     });
     setPopoverTarget(null);
@@ -239,16 +240,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   // Separate all-day tasks from timed tasks for visible days
   const allDayTasksByDate = useMemo(() => {
-    const map = new Map<string, Task[]>();
+    const map = new Map<string, TaskOccurrence[]>();
     for (const day of visibleDays) {
       const occurrences = tasksByDate.get(day.dateStr) || [];
       const allDays = occurrences
-        .map((o) => o.task)
-        .filter((t) => extractTaskTimeRange(t).isAllDay);
+        .filter(({ task, dueDate, isVirtual }) => extractTaskTimeRange(
+          isVirtual ? { dueDate } : task
+        ).isAllDay);
       map.set(day.dateStr, allDays);
     }
     return map;
   }, [visibleDays, tasksByDate]);
+
+  const timedByDate = useMemo(() => new Map(visibleDays.map(({ dateStr }) => [
+    dateStr,
+    [...(tasksByDate.get(dateStr) ?? []), ...(startsByDate.get(dateStr) ?? [])],
+  ])), [visibleDays, tasksByDate, startsByDate]);
+  const openOccurrence = (occurrence: TaskOccurrence, rect: DOMRect, element: Element) =>
+    setPopoverTarget({ occurrence, rect, element });
+  const selectedOccurrence = popoverTarget?.occurrence;
+  const selectedTask = selectedOccurrence?.isVirtual
+    ? { ...selectedOccurrence.task, startDate: undefined, dueDate: selectedOccurrence.dueDate }
+    : selectedOccurrence?.task;
 
   const handleOpenCreateWithTime = (dateStr: string, timeRange?: { start: string; end: string }) => {
     onOpenCreateTaskWithDate(dateStr, timeRange);
@@ -332,7 +345,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           tasksByDate={tasksByDate}
           projects={projects}
           states={states}
-          onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
+          onTaskClick={openOccurrence}
           onOpenCreateTaskWithDate={onOpenCreateTaskWithDate}
           onSelectDay={(dateStr) => {
             const parts = dateStr.split('-');
@@ -380,7 +393,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               allDayTasksByDate={allDayTasksByDate}
               projects={projects}
               states={states}
-              onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
+              onTaskClick={openOccurrence}
+              readOnly={readOnly}
               onCreateTask={onOpenCreateTaskWithDate}
               unscheduledCount={undated.length}
               showUndated={showUndated}
@@ -391,10 +405,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             {/* 24h Time Grid */}
             <TimeGrid
               days={visibleDays}
-              tasks={tasks}
+              occurrencesByDate={timedByDate}
               projects={projects}
               states={states}
-              onTaskClick={(task, rect, element) => setPopoverTarget({ task, rect, element })}
+              onTaskClick={openOccurrence}
+              readOnly={readOnly}
               onOpenCreateTaskWithDate={handleOpenCreateWithTime}
               onUpdateTask={onUpdateTask}
               canEditTask={canEditTask}
@@ -405,7 +420,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
       {/* Task Anchor Popover */}
       <TaskEventPopover
-        task={popoverTarget?.task || null}
+        task={selectedTask ?? null}
         triggerRect={popoverTarget?.rect || null}
         triggerElement={popoverTarget?.element || null}
         onClose={() => setPopoverTarget(null)}
@@ -414,7 +429,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         onOpenEditTask={onOpenEditTask}
         onUpdateTask={onUpdateTask}
         onDeleteTask={onDeleteTask}
-        canEditTask={canEditTask}
+        canEditTask={(task) => !readOnly && !selectedOccurrence?.isVirtual && canEditTask(task)}
       />
     </div>
   );

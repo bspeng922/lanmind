@@ -555,6 +555,8 @@ async fn generate_ai_report(
             description: record.task.description.clone(),
             priority: record.task.priority.clone(),
             status: record.status_as_of.clone(),
+            state_name: Some(record.state_name_as_of.clone()),
+            blocked_as_of: record.blocked_as_of,
             due_date: record.due_date_as_of.clone(),
             assignee_id: record.task.assignee_id.clone(),
             project_id: record.task.project_id.clone(),
@@ -1351,6 +1353,7 @@ mod ai_generation_tests {
             records: vec![ReportTaskRecord {
                 task,
                 status_as_of: "completed".into(),
+                state_name_as_of: "Completed".into(),
                 due_date_as_of: Some("2026-07-25".into()),
                 created_in_period: false,
                 completed_in_period: true,

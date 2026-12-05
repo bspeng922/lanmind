@@ -7,6 +7,7 @@ import { Task, Project, User, Priority, WeekStartDay, WorkItemState, TaskAttachm
 import { getStoredWeekStartDay, WEEK_START_CHANGE_EVENT } from '../utils/calendarGrid';
 import { resolveTaskGroup } from '../utils/taskGrouping';
 import { expandTaskOccurrences } from '../utils/recurrence';
+import { splitTaskDueDate } from '../utils/taskDateTime';
 import { filterTasksByLayout, ProjectLayout, useTaskClock, useTaskLayout } from '../utils/taskLayout';
 import {
   defaultStateFor,
@@ -161,15 +162,15 @@ export const ListView: React.FC<ListViewProps> = ({
   const locale = currentLocale();
   const filteredTasks = useMemo(
     () =>
-      filterTasksByLayout(tasks, layout, searchQuery, new Date(today + 'T12:00:00')).filter((task) => {
+      filterTasksByLayout(tasks, layout, searchQuery, now).filter((task) => {
         if (task.parentTaskId || (selectedProjectId && task.projectId !== selectedProjectId)) return false;
         return (
           !dateFilter ||
-          task.dueDate?.slice(0, 10) === dateFilter ||
+          splitTaskDueDate(task.dueDate).date === dateFilter ||
           expandTaskOccurrences(task, dateFilter, dateFilter).length > 0
         );
       }),
-    [tasks, layout, searchQuery, today, selectedProjectId, dateFilter, locale],
+    [tasks, layout, searchQuery, now, selectedProjectId, dateFilter, locale],
   );
 
   const { rows, groupCounts } = useMemo(() => {

@@ -18,6 +18,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type { OpticalReceiverSession, ReceiverProgress } from './core/receive';
+import { MAX_BLOB_OUTPUT } from './core/types';
+import { prepareBrowserOutput, supportsBrowserOutput } from './storage/browserOutput';
 import { createOpticalObjectStore, type OpticalObjectStore } from './storage/objectStore';
 import { OpticalSessionStore } from './storage/sessionStore';
 import { opticalApi } from '../services/opticalApi';
@@ -29,6 +31,9 @@ const SenderPanel = React.lazy(() =>
 );
 
 type Tab = 'send' | 'receive';
+type SavePickerWindow = Window & {
+  showSaveFilePicker?(options: { suggestedName: string }): Promise<FileSystemFileHandle>;
+};
 
 const EMPTY_PROGRESS: ReceiverProgress = {
   descriptor: false,
@@ -124,7 +129,11 @@ function ReceiverPanel({ active }: { active: boolean }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ blob: Blob; name: string; mime: string } | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const [download, setDownload] = useState<Awaited<ReturnType<typeof prepareBrowserOutput>> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const downloadClicked = useRef(false);
   const [stageSource, setStageSource] = useState<'none' | 'camera' | 'video' | 'image'>('none');
   const [stageStatus, setStageStatus] = useState('');
   const [stageProgress, setStageProgress] = useState(0);
@@ -138,6 +147,19 @@ function ReceiverPanel({ active }: { active: boolean }) {
   const cameraRequestRef = useRef(0);
   const previewEpochRef = useRef(0);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+  const nativeOutput = opticalApi.available();
+  const picker = (window as SavePickerWindow).showSaveFilePicker;
+  const browserOutput = supportsBrowserOutput();
+  const largeOutput = progress.totalBytes > MAX_BLOB_OUTPUT;
+  const outputUnavailable = largeOutput && !nativeOutput && !picker && !browserOutput;
+
+  useEffect(() => {
+    if (!download) return;
+    return () => {
+      if (downloadClicked.current) window.setTimeout(download.dispose, 60_000);
+      else download.dispose();
+    };
+  }, [download]);
 
   const drawPreview = useCallback((source: CanvasImageSource) => {
     const preview = previewCanvasRef.current;
@@ -474,11 +496,14 @@ function ReceiverPanel({ active }: { active: boolean }) {
   };
 
   const saveFile = async () => {
+    const session = sessionRef.current;
+    if (!session || savingRef.current || outputUnavailable) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError('');
     try {
-      const session = sessionRef.current;
-      if (!session) return;
       const suggestedName = session.getFileName() || progress.fileName || 'received-file';
-      if (opticalApi.available()) {
+      if (nativeOutput) {
         const { save: saveNative } = await import('@tauri-apps/plugin-dialog');
         const target = await saveNative({ defaultPath: suggestedName });
         if (!target) return;
@@ -489,54 +514,59 @@ function ReceiverPanel({ active }: { active: boolean }) {
             close: async () => { await opticalApi.finalizeOutput(outputId); },
             abort: () => opticalApi.abortOutput(outputId),
           });
-          setResult({ blob: new Blob(), name: output.name || suggestedName, mime: output.mime });
+          setResult(output.name || suggestedName);
         } catch (error) {
           await opticalApi.abortOutput(outputId);
           throw error;
         }
         return;
       }
-      const picker = (window as unknown as {
-        showSaveFilePicker?: (options?: unknown) => Promise<{
-          createWritable(): Promise<{
-            write(data: Uint8Array): Promise<void>;
-            close(): Promise<void>;
-            abort?(): Promise<void>;
-          }>;
-        }>;
-      }).showSaveFilePicker;
-
       if (picker) {
         let handle;
         try {
-          handle = await picker({
-            suggestedName,
-          });
+          handle = await picker.call(window, { suggestedName });
         } catch (err: unknown) {
           if (err instanceof DOMException && err.name === 'AbortError') return;
-          throw err;
+          if (!(err instanceof DOMException) || err.name !== 'SecurityError') throw err;
         }
-        const output = await session.writeFile(await handle.createWritable());
-        setResult({ blob: new Blob(), name: output.name || suggestedName, mime: output.mime });
+        if (handle) {
+          const output = await session.writeFile(await handle.createWritable());
+          setResult(output.name || suggestedName);
+          return;
+        }
+      }
+      if (largeOutput) {
+        if (!browserOutput) throw new Error(tr('optical:opticalTransferApp.largeOutputUnavailable'));
+        const prepared = await prepareBrowserOutput(session);
+        if (sessionRef.current !== session) { prepared.dispose(); return; }
+        downloadClicked.current = false;
+        setDownload(prepared);
       } else {
         const output = await session.buildFile();
-        setResult(output);
+        setResult(output.name || suggestedName);
         const url = URL.createObjectURL(output.blob);
         const anchor = document.createElement('a');
         anchor.href = url;
         anchor.download = output.name || suggestedName;
+        document.body.append(anchor);
         anchor.click();
+        anchor.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
       }
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
       setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
   const restoreSession = async () => {
     try {
       const session = await getSession();
+      setDownload(null);
+      setResult(null);
       setProgress(await session.restoreLatest(password || undefined));
       setError('');
     } catch (cause) {
@@ -548,6 +578,8 @@ function ReceiverPanel({ active }: { active: boolean }) {
     try {
       const session = await getSession();
       await session.abandon();
+      setDownload(null);
+      setResult(null);
       setProgress(EMPTY_PROGRESS);
       setHasRecovery(false);
       setError('');
@@ -708,11 +740,11 @@ function ReceiverPanel({ active }: { active: boolean }) {
         <div className="optical-action-row">
           <button
             className="optical-secondary"
-            disabled={!storageReady || !hasRecovery}
+            disabled={saving || !storageReady || !hasRecovery}
             onClick={() => void restoreSession()}
           >
             {tr("optical:opticalTransferApp.resumeLastReception")}</button>
-          <button className="optical-secondary" disabled={!progress.descriptor && !hasRecovery} onClick={() => void abandonSession()}>
+          <button className="optical-secondary" disabled={saving || (!progress.descriptor && !hasRecovery)} onClick={() => void abandonSession()}>
             {tr("optical:opticalTransferApp.discardAndClear")}</button>
         </div>
 
@@ -720,19 +752,26 @@ function ReceiverPanel({ active }: { active: boolean }) {
           {result && (
             <div className="optical-saved">
               <CheckCircle2 size={18} />
-              <span>{tr("optical:opticalTransferApp.verifiedAndSaved", { value0: result.name })}</span>
+              <span>{tr("optical:opticalTransferApp.verifiedAndSaved", { value0: result })}</span>
             </div>
           )}
-          <button
+          {download ? (
+            <a className="optical-primary w-full" href={download.url} download={download.name}
+              onClick={() => { downloadClicked.current = true; setDownload(null); }}>
+              <Download size={15} />
+              {tr('optical:opticalTransferApp.downloadVerifiedFile')}
+            </a>
+          ) : <button
             className="optical-primary w-full"
-            disabled={!progress.complete}
+            disabled={!progress.complete || saving || outputUnavailable}
             onClick={() => void saveFile()}
           >
             <Download size={15} />
             <span>{tr("optical:opticalTransferApp.verifyAndSave")}</span>
-          </button>
+          </button>}
           <p className="optical-hint">
-            {tr("optical:opticalTransferApp.finalFilesAreCreatedOnlyAfterIntegrity")}</p>
+            {outputUnavailable ? tr('optical:opticalTransferApp.largeOutputUnavailable')
+              : tr("optical:opticalTransferApp.finalFilesAreCreatedOnlyAfterIntegrity")}</p>
         </div>
       </div>
     </section>

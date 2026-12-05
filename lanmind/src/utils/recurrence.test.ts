@@ -108,6 +108,22 @@ test('completed recurring tasks do not project virtual future occurrences', () =
   assert.equal(occurrences[0].isVirtual, false);
 });
 
+test('a distant calendar range includes recurring tasks older than 5,000 cycles', () => {
+  const items = expandTaskOccurrences(task({ dueDate: '2000-01-01', recurrence: 'daily', recurrenceRule: null }),
+    '2026-10-01', '2026-10-02');
+  assert.deepEqual(items.map(item => item.dueDate), ['2026-10-01', '2026-10-02']);
+  assert.ok(items.every(item => item.isVirtual));
+});
+
+test('fixed offsets keep the original weekday and time across local DST changes', () => {
+  const dueDate = '2026-03-07T23:30-05:00';
+  const items = expandTaskOccurrences(task({ dueDate, recurrence: 'daily', recurrenceRule: null }),
+    '2026-03-08', '2026-03-12');
+  assert.ok(items.some(item => item.dueDate === '2026-03-09T23:30-05:00' && item.isVirtual));
+  assert.equal(calculateNextDueDate(dueDate, 'daily', null, dueDate), '2026-03-08T23:30-05:00');
+  assert.equal(calculateNextDueDate(dueDate, 'weekly', null, dueDate), '2026-03-14T23:30-05:00');
+});
+
 test('formats complete Chinese recurrence summaries', () => {
   assert.equal(
     formatRecurrenceLabel(

@@ -20,7 +20,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, X, Clock, AlertOctagon, Circle, CheckCircle2 } from 'lucide-react';
 import { tr } from '../../i18n';
-import { Task, Project, WorkItemState, WeekStartDay } from '../../types';
+import { Project, WorkItemState, WeekStartDay } from '../../types';
 import { TaskOccurrence } from '../../utils/recurrence';
 import { formatYMD, generateCalendarGrid, getWeekdayHeaders } from '../../utils/calendarGrid';
 import { getLunarDateInfo } from '../../utils/lunar';
@@ -36,7 +36,7 @@ interface MonthGridProps {
   tasksByDate: Map<string, TaskOccurrence[]>;
   projects?: Project[];
   states?: WorkItemState[];
-  onTaskClick: (task: Task, rect: DOMRect, element: Element) => void;
+  onTaskClick: (occurrence: TaskOccurrence, rect: DOMRect, element: Element) => void;
   onOpenCreateTaskWithDate: (dateStr: string) => void;
   onSelectDay?: (dateStr: string) => void;
   readOnly?: boolean;
@@ -207,7 +207,7 @@ export function MonthGrid({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onTaskClick(t, e.currentTarget.getBoundingClientRect(), e.currentTarget);
+                        onTaskClick(occurrence, e.currentTarget.getBoundingClientRect(), e.currentTarget);
                       }}
                       style={{
                         backgroundColor: style.background,

@@ -11,8 +11,8 @@ import { Project, Task, User } from './types';
 import { ListView } from './components/ListView';
 import { TaskCreateButton } from './components/TaskCreateButton';
 import { PROJECT_VIEWS, TaskLayoutPanel } from './components/TaskLayoutPanel';
-import { countTaskLayoutSettings, filterTasksByLayout, useTaskLayout, useTaskToday, parseGroupFilterValue } from './utils/taskLayout';
-import { isTaskUpcoming } from './utils/taskDateTime';
+import { countTaskLayoutSettings, filterTasksByLayout, useTaskLayout, useTaskClock, parseGroupFilterValue } from './utils/taskLayout';
+import { isTaskUpcoming, splitTaskDueDate } from './utils/taskDateTime';
 import { canWriteTask } from './utils/taskPermissions';
 import { taskIdFromLink } from './utils/taskLinks';
 import { buildTaskDuplicate } from './utils/taskDuplicate';
@@ -56,7 +56,7 @@ export const NetworkApp: React.FC = () => {
   const [sharedAIId, setSharedAIId] = useState<string | null>(() => aiConversationIdFromLink(window.location.href, false));
   const [activity, setActivity] = useState<Task | null>(null);
   const { layout, updateLayout } = useTaskLayout(session?.currentUser.id || 'network', projectId);
-  const taskToday = useTaskToday();
+  const { now: taskNow, today: taskToday } = useTaskClock(tasks);
   const requestRef = useRef(0);
   const resetSession = useCallback(() => {
     requestRef.current += 1;
@@ -191,10 +191,12 @@ export const NetworkApp: React.FC = () => {
   const selectedProject = projects.find((project) => project.id === projectId);
   const CurrentViewIcon = PROJECT_VIEWS.find((item) => item.value === layout.view)?.icon || ListTodo;
   const activeCount = countTaskLayoutSettings(layout);
-  const writable = (task: Task) => !readOnly && canWriteTask(task, currentUser.id, projects);
+  const archivedProjectIds = new Set(projects.filter((project) => project.isArchived).map((project) => project.id));
+  const activeTasks = tasks.filter((task) => !task.projectId || !archivedProjectIds.has(task.projectId));
+  const writable = (task: Task) => !readOnly && (!task.projectId || !archivedProjectIds.has(task.projectId)) && canWriteTask(task, currentUser.id, projects);
   const today = taskToday;
-  const baseTasks = tasks.filter((task) => projectId ? task.projectId === projectId : view === 'today' ? task.dueDate?.slice(0, 10) === today || task.status === 'in_progress' : view === 'upcoming' ? isTaskUpcoming(task.dueDate, today) : true);
-  const shown = filterTasksByLayout(baseTasks, layout, query, new Date(today + 'T12:00:00'));
+  const baseTasks = (projectId ? tasks : activeTasks).filter((task) => projectId ? task.projectId === projectId : view === 'today' ? splitTaskDueDate(task.dueDate).date === today || task.status === 'in_progress' : view === 'upcoming' ? isTaskUpcoming(task.dueDate, today) : true);
+  const shown = filterTasksByLayout(baseTasks, layout, query, taskNow);
   const open = (task: Task) => { if (writable(task)) setEdit({ task }); else setInfoId(task.id); };
   const update = async (id: string, updates: Partial<Task>) => {
     try { await ApiService.updateTask(id, updates, currentUser.id); await refresh(); } catch (reason) { setError(String(reason)); }
@@ -242,9 +244,9 @@ export const NetworkApp: React.FC = () => {
   };
 
   const countActiveTopLevel = (items: Task[]) => items.filter((task) => !task.parentTaskId && isPending(task)).length;
-  const allOpenCount = countActiveTopLevel(tasks);
-  const todayOpenCount = countActiveTopLevel(tasks.filter((task) => task.dueDate?.slice(0, 10) === today || task.status === 'in_progress'));
-  const upcomingOpenCount = countActiveTopLevel(tasks.filter((task) => isTaskUpcoming(task.dueDate, today)));
+  const allOpenCount = countActiveTopLevel(activeTasks);
+  const todayOpenCount = countActiveTopLevel(activeTasks.filter((task) => splitTaskDueDate(task.dueDate).date === today || task.status === 'in_progress'));
+  const upcomingOpenCount = countActiveTopLevel(activeTasks.filter((task) => isTaskUpcoming(task.dueDate, today)));
   const statusPill = (displayClass = 'inline-flex') => (
     <span
       className={`${displayClass} items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium border whitespace-nowrap shrink-0 ${
@@ -362,7 +364,7 @@ export const NetworkApp: React.FC = () => {
           {nav(tr("network:networkApp.todaySSchedule"), 'today', false, todayOpenCount)}
           {nav(tr("network:networkApp.upcomingMilestones"), 'upcoming', false, upcomingOpenCount)}
           <h2 className="mt-4 mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-quiet">{tr("network:networkApp.sharedProject")}</h2>
-          {projects.map((project) => nav(project.name, project.id, true, countActiveTopLevel(tasks.filter((task) => task.projectId === project.id))))}
+          {projects.map((project) => nav(project.name, project.id, true, countActiveTopLevel(activeTasks.filter((task) => task.projectId === project.id))))}
         </div>
         <div className="shrink-0 border-t border-subtle p-2.5">
           <button
@@ -404,7 +406,7 @@ export const NetworkApp: React.FC = () => {
         {view === 'task_recycle' ? <React.Suspense fallback={loadingView}><TaskRecycleBin key={`${currentUser.id}:${taskRecycleProject}`} currentUser={currentUser} users={users} projects={projects} initialProjectId={taskRecycleProject} readOnly={readOnly} onChanged={refresh} /></React.Suspense> : selectedProject && layout.view === 'kanban' ? <div className="flex min-h-0 flex-1"><React.Suspense fallback={loadingView}><KanbanView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} users={users} currentUserId={currentUser.id} projects={projects} readOnly={readOnly} canEditTask={writable} onOpenEditTask={open} onUpdateTaskState={(id, stateId) => { const group=(parseGroupFilterValue(stateId) || 'unstarted'); void update(id, { stateId: null, stateGroup: group, status: GROUP_TO_LEGACY_STATUS[group] }); }} onOpenCreateTaskWithState={(stateId) => create(undefined, GROUP_TO_LEGACY_STATUS[parseGroupFilterValue(stateId) || 'unstarted'])} /></React.Suspense></div>
           : selectedProject && layout.view === 'calendar' ? <div className="flex min-h-0 flex-1"><React.Suspense fallback={loadingView}><CalendarView compact tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} users={users} currentUserId={currentUser.id} projects={projects} readOnly={readOnly} canEditTask={writable} onOpenEditTask={open} onUpdateTask={(id, updates) => void update(id, updates)} onOpenCreateTaskWithDate={(date) => create(date)} /></React.Suspense></div>
             : selectedProject && layout.view === 'timeline' ? <React.Suspense fallback={loadingView}><TimelineView tasks={baseTasks} layout={layout} onLayoutChange={updateLayout} scope="project" searchQuery={query} currentUserId={currentUser.id} projects={projects} users={users} canEditTask={() => true} onOpenEditTask={open} /></React.Suspense>
-              : <ListView tasks={baseTasks} allTasks={tasks} projects={projects} users={users} currentUser={currentUser} readOnly={readOnly} onUpdateTask={(id, updates) => void update(id, updates)} onDeleteTask={remove} onOpenCreateTask={() => create()} onOpenEditTask={open} searchQuery={query} selectedProjectId={projectId} projectLayout={projectId ? layout : undefined} onLayoutChange={updateLayout} viewTitle={view === 'today' ? tr("network:networkApp.todaySSchedule") : view === 'upcoming' ? tr("network:networkApp.upcomingMilestones") : tr("network:networkApp.allTasks")} onOpenTaskActivity={setActivity} onDuplicateTask={async (task) => {
+              : <ListView tasks={baseTasks} allTasks={tasks} projects={projects} users={users} currentUser={currentUser} readOnly={readOnly} onUpdateTask={(id, updates) => void update(id, updates)} onDeleteTask={remove} onOpenCreateTask={() => create()} onOpenEditTask={open} searchQuery={query} selectedProjectId={projectId} projectLayout={layout} onLayoutChange={updateLayout} viewTitle={view === 'today' ? tr("network:networkApp.todaySSchedule") : view === 'upcoming' ? tr("network:networkApp.upcomingMilestones") : tr("network:networkApp.allTasks")} onOpenTaskActivity={setActivity} onDuplicateTask={async (task) => {
                 const copy = buildTaskDuplicate(task, tasks, currentUser.id);
                 try { await ApiService.saveTaskWithChildren(null, copy.task, copy.childTasks, [], currentUser.id); await refresh(); } catch (reason) { setError(String(reason)); }
               }} />}

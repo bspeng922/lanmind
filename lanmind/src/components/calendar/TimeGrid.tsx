@@ -36,6 +36,7 @@ import { useIsDarkTheme } from '../../context/ThemeContext';
 import { formatYMD } from '../../utils/calendarGrid';
 import { combineTaskDueDate, splitTaskDueDate } from '../../utils/taskDateTime';
 import { getLunarDateInfo } from '../../utils/lunar';
+import type { TaskOccurrence } from '../../utils/recurrence';
 
 const HOURS = Array.from({ length: 23 }, (_, i) => i + 1); // 1..23
 const DRAG_THRESHOLD = 4;
@@ -51,6 +52,7 @@ export interface VisibleDay {
 interface DragState {
   type: 'create' | 'move' | 'resize';
   task?: Task;
+  occurrence?: TaskOccurrence;
   dayIndex: number;
   anchorMinutes: number;
   currentMinutes: number;
@@ -62,19 +64,20 @@ interface DragState {
 
 interface TimeGridProps {
   days: VisibleDay[];
-  tasks: Task[];
+  occurrencesByDate: Map<string, TaskOccurrence[]>;
   projects?: Project[];
   states?: WorkItemState[];
-  onTaskClick: (task: Task, rect: DOMRect, element: Element) => void;
+  onTaskClick: (occurrence: TaskOccurrence, rect: DOMRect, element: Element) => void;
   onOpenCreateTaskWithDate: (dateStr: string, timeRange?: { start: string; end: string }) => void;
   onUpdateTask?: (id: string, updates: Partial<Task>) => void;
   canEditTask?: (task: Task) => boolean;
   showLunar?: boolean;
+  readOnly?: boolean;
 }
 
 export function TimeGrid({
   days,
-  tasks,
+  occurrencesByDate,
   projects = [],
   states = [],
   onTaskClick,
@@ -82,11 +85,12 @@ export function TimeGrid({
   onUpdateTask,
   canEditTask,
   showLunar = true,
+  readOnly = false,
 }: TimeGridProps) {
   const isDark = useIsDarkTheme();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const pointerStartRef = useRef<{ x: number; y: number; target: Element | null } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; target: Element | null; preview?: TaskOccurrence } | null>(null);
 
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -117,34 +121,25 @@ export function TimeGrid({
   // Filter and compute layout for each day
   const dayColumns = useMemo(() => {
     return days.map((day, dayIndex) => {
-      // Find all timed tasks for this day
-      const dayTasks = tasks.filter((t) => {
-        const dueParts = splitTaskDueDate(t.dueDate);
-        const startParts = splitTaskDueDate(t.startDate);
-        const matchesDate = dueParts.date === day.dateStr || startParts.date === day.dateStr;
-        if (!matchesDate) return false;
-        const timeRange = extractTaskTimeRange(t);
-        return !timeRange.isAllDay;
-      });
-
-      // Prepare items for collision layout
-      const timedItems = dayTasks.map((t) => {
+      const timedItems = (occurrencesByDate.get(day.dateStr) ?? []).flatMap((occurrence) => {
+        const { task, dueDate, isVirtual } = occurrence;
+        const range = extractTaskTimeRange(isVirtual ? { dueDate } : task, 60, day.dateStr);
+        if (range.isAllDay) return [];
         // If this task is being moved or resized, apply live drag preview
-        if (drag && drag.moved && drag.task?.id === t.id) {
+        if (!isVirtual && drag && drag.moved && drag.task?.id === task.id) {
           if (drag.dayIndex === dayIndex) {
-            return {
-              task: t,
+            return [{
+              task, occurrence,
               startMinutes: drag.startMinutes,
               endMinutes: drag.endMinutes,
-            };
+            }];
           }
         }
-        const range = extractTaskTimeRange(t);
-        return {
-          task: t,
+        return [{
+          task, occurrence,
           startMinutes: range.startMinutes,
           endMinutes: range.endMinutes,
-        };
+        }];
       });
 
       // If dragging to move a task into this day from another day
@@ -152,12 +147,13 @@ export function TimeGrid({
         drag &&
         drag.moved &&
         drag.type === 'move' &&
-        drag.task &&
+        drag.task && drag.occurrence &&
         drag.dayIndex === dayIndex &&
-        !timedItems.some((it) => it.task.id === drag.task!.id)
+        !timedItems.some((it) => !it.occurrence.isVirtual && it.task.id === drag.task!.id)
       ) {
         timedItems.push({
           task: drag.task,
+          occurrence: drag.occurrence,
           startMinutes: drag.startMinutes,
           endMinutes: drag.endMinutes,
         });
@@ -165,7 +161,7 @@ export function TimeGrid({
 
       return layoutDay(timedItems);
     });
-  }, [days, tasks, drag]);
+  }, [days, occurrencesByDate, drag]);
 
   // Coordinate mapping helper
   function pointToSlot(clientX: number, clientY: number) {
@@ -190,16 +186,20 @@ export function TimeGrid({
 
     if (eventCard) {
       const taskId = eventCard.dataset.taskId;
-      const task = tasks.find((t) => t.id === taskId);
-      if (!task) return;
-      const range = extractTaskTimeRange(task);
-      const editable = canEditTask ? canEditTask(task) : true;
-
-      if (!editable) return;
+      const occurrence = occurrencesByDate.get(days[dayIndex].dateStr)?.find((item) =>
+        item.task.id === taskId && String(item.isVirtual) === eventCard.dataset.virtual);
+      if (!occurrence) return;
+      const { task } = occurrence;
+      if (readOnly || occurrence.isVirtual || !onUpdateTask || (canEditTask && !canEditTask(task))) {
+        pointerStartRef.current.preview = occurrence;
+        return;
+      }
+      const range = extractTaskTimeRange(task, 60, days[dayIndex].dateStr);
 
       setDrag({
         type: isResize ? 'resize' : 'move',
         task,
+        occurrence,
         dayIndex,
         anchorMinutes: minutes,
         currentMinutes: minutes,
@@ -208,7 +208,7 @@ export function TimeGrid({
         grabOffsetMinutes: minutes - range.startMinutes,
         moved: false,
       });
-    } else {
+    } else if (!readOnly) {
       const snapped = snap(minutes);
       setDrag({
         type: 'create',
@@ -257,7 +257,12 @@ export function TimeGrid({
     setDrag(null);
     pointerStartRef.current = null;
 
-    if (!curDrag) return;
+    if (!curDrag) {
+      if (start?.preview && start.target && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= DRAG_THRESHOLD) {
+        onTaskClick(start.preview, start.target.getBoundingClientRect(), start.target);
+      }
+      return;
+    }
 
     if (curDrag.type === 'create') {
       const targetDay = days[curDrag.dayIndex];
@@ -278,8 +283,8 @@ export function TimeGrid({
 
     if (!curDrag.moved) {
       // Clean click on task: open TaskEventPopover
-      if (curDrag.task && start?.target) {
-        onTaskClick(curDrag.task, start.target.getBoundingClientRect(), start.target);
+      if (curDrag.occurrence && start?.target) {
+        onTaskClick(curDrag.occurrence, start.target.getBoundingClientRect(), start.target);
       }
       return;
     }
@@ -339,7 +344,7 @@ export function TimeGrid({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={() => setDrag(null)}
+          onPointerCancel={() => { setDrag(null); pointerStartRef.current = null; }}
         >
           {days.map((day, dayIndex) => {
             const layoutItems = dayColumns[dayIndex] || [];
@@ -366,13 +371,22 @@ export function TimeGrid({
                   const style = getTaskEventStyle(item.task, project?.color, isDark);
                   const completed = isCompleted(item.task, states);
                   const height = Math.max(20, minutesToPx(item.endMinutes - item.startMinutes) - 2);
-                  const isBeingDragged = drag?.moved && drag.task?.id === item.task.id;
+                  const isBeingDragged = !item.occurrence.isVirtual && drag?.moved && drag.task?.id === item.task.id;
+                  const editable = !readOnly && !item.occurrence.isVirtual && onUpdateTask && (!canEditTask || canEditTask(item.task));
 
                   return (
                     <div
-                      key={item.task.id}
+                      key={`${item.task.id}-${item.occurrence.isVirtual}`}
                       data-task-id={item.task.id}
+                      data-virtual={item.occurrence.isVirtual}
                       data-calendar-task={item.task.id}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        onTaskClick(item.occurrence, event.currentTarget.getBoundingClientRect(), event.currentTarget);
+                      }}
                       style={{
                         top: `${minutesToPx(item.startMinutes) + 1}px`,
                         height: `${height}px`,
@@ -386,7 +400,7 @@ export function TimeGrid({
                       className={`group absolute flex flex-col justify-between overflow-hidden rounded-md border p-1.5 shadow-xs outline-none transition-shadow ${
                         isBeingDragged
                           ? 'opacity-90 shadow-xl cursor-grabbing ring-2 ring-accent'
-                          : 'cursor-grab hover:shadow-md'
+                          : editable ? 'cursor-grab hover:shadow-md' : 'cursor-pointer hover:shadow-md'
                       } ${completed ? 'opacity-65 line-through' : ''}`}
                     >
                       <div className="flex flex-col min-w-0">
@@ -404,11 +418,11 @@ export function TimeGrid({
                       </div>
 
                       {/* Bottom Resize Handle */}
-                      <span
+                      {editable && <span
                         data-resize
                         aria-hidden
                         className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize hover:bg-accent/40"
-                      />
+                      />}
                     </div>
                   );
                 })}

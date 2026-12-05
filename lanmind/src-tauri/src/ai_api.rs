@@ -1,6 +1,8 @@
 //! One scoped IPC boundary for the versioned AI subsystem.
-use crate::{ai_runtime::scoped, ai_types::*, workspace_scope::WorkspaceContext, AppState};
+use crate::{ai_runtime::{prepare_transaction, scoped}, ai_types::*, workspace_scope::WorkspaceContext, AppState};
+use chrono::{DateTime, Days, Local, NaiveTime, TimeZone, Utc};
 use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 use tokio_util::sync::CancellationToken;
@@ -396,8 +398,8 @@ pub async fn ai_api(
                     latest.last_run_id = Some(run.id.clone());
                     latest.revision += 1;
                     let _ = db.conn.execute(
-                        "UPDATE ai_schedules SET payload_json=? WHERE workspace_id=? AND user_id=? AND id=?",
-                        params![serde_json::to_string(&latest)?, scope.workspace_id, scope.user_id, latest.id],
+                        "UPDATE ai_schedules SET payload_json=json_set(payload_json,'$.lastRunId',?,'$.revision',?) WHERE workspace_id=? AND user_id=? AND id=?",
+                        params![latest.last_run_id, latest.revision, scope.workspace_id, scope.user_id, latest.id],
                     );
                 }
                 Ok(())
@@ -452,6 +454,33 @@ impl crate::db::Database {
         })
     }
 }
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredSchedule {
+    #[serde(flatten)]
+    schedule: AiSchedule,
+    #[serde(default)]
+    wall_time: Option<NaiveTime>,
+    #[serde(default)]
+    pending: Option<RunRequest>,
+}
+
+fn read_schedule(db: &crate::db::Database, id: &str) -> AiResult<Option<StoredSchedule>> {
+    let scope = db.workspace_context()?;
+    let raw: Option<String> = db.conn.query_row(
+        "SELECT payload_json FROM ai_schedules WHERE workspace_id=? AND user_id=? AND id=?",
+        params![scope.workspace_id, scope.user_id, id], |row| row.get(0),
+    ).optional()?;
+    raw.map(|raw| serde_json::from_str(&raw).map_err(Into::into)).transpose()
+}
+
+fn put_schedule(db: &crate::db::Database, stored: &StoredSchedule) -> AiResult<()> {
+    let scope = db.workspace_context()?;
+    let schedule = &stored.schedule;
+    db.conn.execute("INSERT INTO ai_schedules VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,id) DO UPDATE SET payload_json=excluded.payload_json,next_run_at=excluded.next_run_at,enabled=excluded.enabled",params![scope.workspace_id,scope.user_id,schedule.id,serde_json::to_string(stored)?,schedule.next_run_at,schedule.enabled])?;
+    Ok(())
+}
+
 fn schedules(db: &crate::db::Database) -> AiResult<Vec<AiSchedule>> {
     let ctx = db.workspace_context()?;
     let mut stmt=db.conn.prepare("SELECT payload_json FROM ai_schedules WHERE workspace_id=? AND user_id=? ORDER BY next_run_at")?;
@@ -484,10 +513,10 @@ fn save_schedule(db: &crate::db::Database, payload: Value) -> AiResult<AiSchedul
     if schedule.enabled {
         db.ai_resolve_model("agent", Some(&schedule.model_ref))?;
     }
-    let old = schedules(db)?.into_iter().find(|s| s.id == schedule.id);
+    let old = read_schedule(db, &schedule.id)?;
     if old
         .as_ref()
-        .is_some_and(|s| s.revision != schedule.revision)
+        .is_some_and(|s| s.schedule.revision != schedule.revision)
     {
         return Err(AiError::new("CONFIG_CONFLICT", "定时任务已修改"));
     }
@@ -496,11 +525,143 @@ fn save_schedule(db: &crate::db::Database, payload: Value) -> AiResult<AiSchedul
         schedule.last_run_id = None;
         schedule.last_error = None;
     }
-    schedule.revision = old.map_or(1, |s| s.revision + 1);
-    let ctx = db.workspace_context()?;
-    db.conn.execute("INSERT INTO ai_schedules VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,user_id,id) DO UPDATE SET payload_json=excluded.payload_json,next_run_at=excluded.next_run_at,enabled=excluded.enabled",params![ctx.workspace_id,ctx.user_id,schedule.id,serde_json::to_string(&schedule)?,schedule.next_run_at,schedule.enabled])?;
+    schedule.revision = old.as_ref().map_or(1, |s| s.schedule.revision + 1);
+    let keep_timing = old.filter(|s| s.schedule.next_run_at == schedule.next_run_at
+        && s.schedule.frequency == schedule.frequency);
+    let wall_time = keep_timing.as_ref().and_then(|s| s.wall_time)
+        .unwrap_or_else(|| date.with_timezone(&Local).time());
+    put_schedule(db, &StoredSchedule {
+        schedule: schedule.clone(),
+        wall_time: Some(wall_time),
+        pending: keep_timing.and_then(|s| s.pending),
+    })?;
     Ok(schedule)
 }
+fn next_schedule_run(
+    schedule: &AiSchedule,
+    wall_time: Option<NaiveTime>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    let anchor = DateTime::parse_from_rfc3339(&schedule.next_run_at).ok()?.with_timezone(&Utc);
+    if schedule.frequency == "hourly" {
+        let periods = now.signed_duration_since(anchor).num_hours().max(0) + 1;
+        return anchor.checked_add_signed(chrono::TimeDelta::try_hours(periods)?);
+    }
+    let days = match schedule.frequency.as_str() {
+        "daily" => 1,
+        "weekly" => 7,
+        _ => return None,
+    };
+    let anchor = anchor.with_timezone(&Local);
+    let time = wall_time.unwrap_or_else(|| anchor.time());
+    let today = now.with_timezone(&Local).date_naive();
+    let elapsed = today.signed_duration_since(anchor.date_naive()).num_days().max(0) as u64;
+    let mut periods = (elapsed / days).max(1);
+    loop {
+        let date = anchor.date_naive().checked_add_days(Days::new(periods.checked_mul(days)?))?;
+        let intended = date.and_time(time);
+        let candidate = if let Some(value) = Local.from_local_datetime(&intended).earliest() {
+            value.with_timezone(&Utc)
+        } else {
+            // Use the offset immediately before a skipped local time to shift by the gap.
+            let before = (1..=48).find_map(|hours| {
+                intended.checked_sub_signed(chrono::TimeDelta::hours(hours))
+                    .and_then(|value| Local.from_local_datetime(&value).latest())
+            })?;
+            intended.checked_sub_signed(chrono::TimeDelta::seconds(
+                i64::from(before.offset().local_minus_utc()),
+            ))?.and_utc()
+        };
+        if candidate > now {
+            return Some(candidate);
+        }
+        periods += 1;
+    }
+}
+
+fn prepare_scheduled_run(
+    db: &crate::db::Database,
+    due: &AiSchedule,
+    cutoff: &str,
+) -> AiResult<Option<RunRequest>> {
+    db.require_feature("ai")?;
+    prepare_transaction(db, || {
+        let Some(mut stored) = read_schedule(db, &due.id)? else { return Ok(None); };
+        let schedule = &stored.schedule;
+        if !schedule.enabled || schedule.next_run_at.as_str() > cutoff
+            || schedule.revision != due.revision {
+            return Ok(None);
+        }
+        if let Some(request) = stored.pending {
+            return Ok(Some(request));
+        }
+        let conversation = db.ai_create_conversation()?;
+        let conv = db.ai_patch_conversation(
+            &conversation.id, conversation.revision, json!({"title": schedule.name}),
+        )?;
+        let request = RunRequest {
+            client_request_id: format!("schedule:{}:{}", schedule.id, id("run")),
+            conversation_id: conv.id,
+            branch_id: conv.branch_id,
+            expected_head_message_id: conv.head_message_id,
+            expected_conversation_version: conv.revision,
+            input: RunInput::NewMessage {
+                client_message_id: id("scheduled-message"),
+                text: schedule.prompt.clone(),
+            },
+            model_ref: Some(schedule.model_ref.clone()),
+            mode: "workspace".into(),
+            skill_ids: schedule.skill_ids.clone(),
+            root_ids: vec![],
+            mcp_ids: vec![],
+            parameters: None,
+        };
+        if stored.wall_time.is_none() {
+            stored.wall_time = DateTime::parse_from_rfc3339(&schedule.next_run_at)
+                .ok().map(|date| date.with_timezone(&Local).time());
+        }
+        stored.pending = Some(request.clone());
+        put_schedule(db, &stored)?;
+        Ok(Some(request))
+    })
+}
+
+fn finish_scheduled_run(
+    db: &crate::db::Database,
+    scope: &WorkspaceContext,
+    schedule_id: &str,
+    request_id: &str,
+    result: &AiResult<AiRun>,
+) -> AiResult<()> {
+    let Some(mut stored) = read_schedule(db, schedule_id)? else { return Ok(()); };
+    if !stored.pending.as_ref().is_some_and(|pending| pending.client_request_id == request_id) {
+        return Ok(());
+    }
+    let schedule = &mut stored.schedule;
+    match result {
+        Ok(run) => {
+            schedule.last_run_id = Some(run.id.clone());
+            let latest = db.ai_run_in(scope, &run.id)?;
+            schedule.last_error = latest.error.map(|error| error.message).or_else(|| {
+                matches!(latest.status.as_str(), "cancelled" | "interrupted")
+                    .then(|| "??????????".to_string())
+            });
+        }
+        Err(error) => {
+            schedule.last_run_id = None;
+            schedule.last_error = Some(error.message.clone());
+        }
+    }
+    if let Some(next) = next_schedule_run(schedule, stored.wall_time, Utc::now()) {
+        schedule.next_run_at = next.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    } else {
+        schedule.enabled = false;
+    }
+    schedule.revision += 1;
+    stored.pending = None;
+    put_schedule(db, &stored)
+}
+
 pub fn spawn_scheduler(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
@@ -509,84 +670,29 @@ pub fn spawn_scheduler(app: AppHandle) {
             if state.app_lock.status().is_ok_and(|s| s.locked) {
                 continue;
             }
+            let cutoff = now();
             let prepared = (|| -> AiResult<_> {
-                let db = state.db.lock().map_err(|_| "数据库暂时不可用")?;
+                let db = state.db.lock().map_err(|_| "????????")?;
                 let scope = db.workspace_context()?;
                 db.require_feature("ai")?;
                 let due = schedules(&db)?
                     .into_iter()
-                    .filter(|s| s.enabled && s.next_run_at <= now())
+                    .filter(|schedule| schedule.enabled && schedule.next_run_at <= cutoff)
                     .take(5)
                     .collect::<Vec<_>>();
                 Ok((scope, due))
             })();
-            let Ok((scope, due)) = prepared else {
-                continue;
-            };
-            for mut schedule in due {
-                // Claim/advance before launch. A crash never replays an old scheduled write.
-                let claimed = scoped(&state.db, &scope, |db| {
-                    db.require_feature("ai")?;
-                    let current:Option<String>=db.conn.query_row("SELECT payload_json FROM ai_schedules WHERE workspace_id=? AND user_id=? AND id=? AND enabled=1 AND next_run_at=?",params![scope.workspace_id,scope.user_id,schedule.id,schedule.next_run_at],|r|r.get(0)).optional()?;
-                    if current.is_none() {
-                        return Ok(None);
-                    }
-                    let step = match schedule.frequency.as_str() {
-                        "hourly" => chrono::Duration::hours(1),
-                        "daily" => chrono::Duration::days(1),
-                        "weekly" => chrono::Duration::weeks(1),
-                        _ => chrono::Duration::zero(),
-                    };
-                    schedule.enabled = schedule.frequency != "once";
-                    schedule.next_run_at = (chrono::Utc::now() + step)
-                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-                    schedule.revision += 1;
-                    db.conn.execute("UPDATE ai_schedules SET next_run_at=?,enabled=?,payload_json=? WHERE workspace_id=? AND user_id=? AND id=?",params![schedule.next_run_at,schedule.enabled,serde_json::to_string(&schedule)?,scope.workspace_id,scope.user_id,schedule.id])?;
-                    let conversation = db.ai_create_conversation()?;
-                    let _ = db.ai_patch_conversation(
-                        &conversation.id,
-                        conversation.revision,
-                        json!({"title":schedule.name}),
-                    );
-                    Ok(Some(db.ai_conversation(&conversation.id)?))
-                });
-                let Ok(Some(conv)) = claimed else {
-                    continue;
-                };
-                let request = RunRequest {
-                    client_request_id: format!("schedule:{}:{}", schedule.id, schedule.revision),
-                    conversation_id: conv.id,
-                    branch_id: conv.branch_id,
-                    expected_head_message_id: conv.head_message_id,
-                    expected_conversation_version: conv.revision,
-                    input: RunInput::NewMessage {
-                        client_message_id: id("scheduled-message"),
-                        text: schedule.prompt.clone(),
-                    },
-                    model_ref: Some(schedule.model_ref.clone()),
-                    mode: "workspace".into(),
-                    skill_ids: schedule.skill_ids.clone(),
-                    root_ids: vec![],
-                    mcp_ids: vec![],
-                    parameters: None,
-                };
+            let Ok((scope, due)) = prepared else { continue; };
+            for schedule in due {
+                if state.app_lock.status().is_ok_and(|s| s.locked) {
+                    break;
+                }
+                let request = scoped(&state.db, &scope, |db| prepare_scheduled_run(db, &schedule, &cutoff));
+                let Ok(Some(request)) = request else { continue; };
+                let request_id = request.client_request_id.clone();
                 let result = state.ai.start(app.clone(), scope.clone(), request, true);
                 let _ = scoped(&state.db, &scope, |db| {
-                    let mut latest = schedules(db)?
-                        .into_iter()
-                        .find(|s| s.id == schedule.id)
-                        .ok_or("定时任务已删除")?;
-                    match &result {
-                        Ok(run) => {
-                            latest.last_run_id = Some(run.id.clone());
-                            latest.last_error =
-                                db.ai_run_in(&scope, &run.id)?.error.map(|e| e.message);
-                        }
-                        Err(error) => latest.last_error = Some(error.message.clone()),
-                    }
-                    latest.revision += 1;
-                    db.conn.execute("UPDATE ai_schedules SET payload_json=? WHERE workspace_id=? AND user_id=? AND id=?",params![serde_json::to_string(&latest)?,scope.workspace_id,scope.user_id,latest.id])?;
-                    Ok(())
+                    finish_scheduled_run(db, &scope, &schedule.id, &request_id, &result)
                 });
             }
         }
@@ -596,6 +702,48 @@ pub fn spawn_scheduler(app: AppHandle) {
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
+
+    #[test]
+    fn scheduled_claim_is_atomic_and_reuses_the_same_request_after_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("schedule.sqlite");
+        let db = crate::db::Database::open(&path).unwrap();
+        let schedule: AiSchedule = serde_json::from_value(json!({
+            "id": "due", "name": "Due review", "prompt": "Review tasks",
+            "frequency": "once", "nextRunAt": "2026-10-24T08:00:00.000Z",
+            "enabled": true, "revision": 1, "skillIds": [],
+            "modelRef": { "connectionId": "model", "modelEntryId": "entry" }
+        })).unwrap();
+        put_schedule(&db, &StoredSchedule { schedule: schedule.clone(), wall_time: None, pending: None }).unwrap();
+        let cutoff = "2026-10-24T09:00:00.000Z";
+        db.conn.execute_batch("CREATE TEMP TRIGGER fail_schedule_claim BEFORE UPDATE ON ai_schedules
+            BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;").unwrap();
+        assert!(prepare_scheduled_run(&db, &schedule, cutoff).is_err());
+        assert!(db.ai_conversations().unwrap().is_empty());
+        assert!(read_schedule(&db, "due").unwrap().unwrap().pending.is_none());
+        db.conn.execute_batch("DROP TRIGGER fail_schedule_claim").unwrap();
+        let first = prepare_scheduled_run(&db, &schedule, cutoff).unwrap().unwrap();
+        drop(db);
+        let db = crate::db::Database::open(&path).unwrap();
+        let second = prepare_scheduled_run(&db, &schedule, cutoff).unwrap().unwrap();
+        assert_eq!(first.client_request_id, second.client_request_id);
+        assert_eq!(first.conversation_id, second.conversation_id);
+        assert_eq!(db.ai_conversations().unwrap().len(), 1);
+        assert_eq!(schedules(&db).unwrap()[0].next_run_at, schedule.next_run_at);
+    }
+
+    #[test]
+    fn hourly_schedule_keeps_its_original_minute_after_missed_runs() {
+        let schedule: AiSchedule = serde_json::from_value(json!({
+            "id": "due", "name": "Due review", "prompt": "Review tasks",
+            "frequency": "hourly", "nextRunAt": "2026-10-24T08:17:00.000Z",
+            "enabled": true, "revision": 1,
+            "modelRef": { "connectionId": "model", "modelEntryId": "entry" }
+        })).unwrap();
+        let now = "2026-10-25T15:18:00Z".parse::<DateTime<Utc>>().unwrap();
+        let next = next_schedule_run(&schedule, None, now).unwrap();
+        assert_eq!(next.to_rfc3339_opts(chrono::SecondsFormat::Secs, true), "2026-10-25T16:17:00Z");
+    }
 
     #[test]
     fn paused_schedule_can_be_saved_with_an_unavailable_model_but_not_enabled() {

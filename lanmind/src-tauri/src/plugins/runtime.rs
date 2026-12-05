@@ -42,7 +42,7 @@ pub fn is_plugin_window(label: &str) -> bool {
 }
 pub fn method_capabilities(method: &str) -> Result<Vec<&'static str>> {
     Ok(match method {
-        "context.get" | "storage.get" | "storage.set" | "storage.delete" => vec![],
+        "context.get" | "storage.get" | "storage.set" | "storage.compareAndSet" | "storage.delete" => vec![],
         "tasks.list" | "tasks.get" | "projects.list" | "states.list" => vec!["tasks.read"],
         "tasks.create" | "tasks.update" => vec!["tasks.read", "tasks.write"],
         "wiki.list" | "wiki.get" => vec!["wiki.read"],

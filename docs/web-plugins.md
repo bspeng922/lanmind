@@ -43,6 +43,7 @@ GitHub 的 Code → Download ZIP 或 Source code 归档可以直接导入：插�
 | --- | --- | --- |
 | `context.get()` | 无 | `{ sdkVersion, pluginKey, workspaceId, workspaceName, userId, locale, theme }` |
 | `storage.get(key)` / `set(key, value)` / `delete(key)` | 无 | 插件、工作区、用户三者隔离的 JSON KV，单值最多 1 MiB，合计最多 10 MiB。键不存在时 `get` 返回 `null` |
+| `storage.compareAndSet(key, expected, value)` | 无 | 当前值等于 `expected` 时原子写入并返回 `true`，值已变化时返回 `false`。缺失键的当前值为 `null` |
 | `projects.list()` / `states.list()` | `tasks.read` | 可访问的项目数组 / 状态数组，写入任务时可使用其中的 ID |
 | `tasks.list(filters?)` | `tasks.read` | `{ items, total, offset, limit, labels }`。筛选键为 `keyword`、`projectId`、`assigneeId`、`parentTaskId`、`stateId`、`stateGroup`、`priority`、`dueFrom`、`dueTo`、`offset`、`limit`。日期筛选采用 `YYYY-MM-DD` |
 | `tasks.get(taskId)` | `tasks.read` | 任务对象，含 `id`、`version` 和 `labels` |

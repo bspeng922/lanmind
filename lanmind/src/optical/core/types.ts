@@ -6,6 +6,7 @@ export const CONTROL_SYMBOL_SIZE = 256;
 export const DATA_SYMBOL_SIZES = [448, 704, 960, 1408, 1856] as const;
 export const RAW_BLOCK_SIZES = [256 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024, 4 * 1024 * 1024] as const;
 export const DEFAULT_RAW_BLOCK_SIZE = 1024 * 1024;
+export const MAX_BLOB_OUTPUT = 64 * 1024 * 1024;
 export const RECOMMENDED_TRANSFER_SIZE = 1024 * 1024 * 1024;
 export const QUICK_TRANSFER_SIZE = 10 * 1024 * 1024;
 export const MAX_BLOCKS = 4096;

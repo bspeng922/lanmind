@@ -103,6 +103,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
         isHighlighted ? 'rounded-xl ring-2 ring-info/80 ring-offset-2 ring-offset-canvas' : ''
       } ${isSelf ? 'flex-row-reverse' : 'flex-row'}`}
     >
+      <span data-chat-read-marker aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 size-px" />
       <div
         aria-hidden={!showHeader}
         className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs overflow-hidden flex-shrink-0 mt-0.5 border shadow-soft font-bold ${

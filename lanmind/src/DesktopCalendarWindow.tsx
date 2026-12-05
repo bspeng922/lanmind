@@ -12,6 +12,8 @@
  *   - Background tone, custom hex color & opacity slider (0% - 90%).
  */
 
+import { useTaskToday } from './utils/taskLayout';
+import { parseTaskDateTime } from './utils/taskDateTime';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -88,7 +90,9 @@ function DesktopCalendarContent() {
     return currentTheme.id === 'light';
   }, [themeTone, customColor, currentTheme.id]);
 
-  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const today = useTaskToday();
+  const [browsedDate, setBrowsedDate] = useState<Date | null>(null);
+  const currentDate = useMemo(() => browsedDate ?? parseTaskDateTime(today) ?? new Date(), [browsedDate, today]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -165,31 +169,33 @@ function DesktopCalendarContent() {
   }, []);
 
   const prevMonth = useCallback(() => {
-    setCurrentDate((prev) => {
-      const d = new Date(prev);
+    setBrowsedDate((prev) => {
+      const d = new Date(prev ?? currentDate);
       if (viewMode === 'agenda') {
         d.setDate(d.getDate() - 3);
       } else {
+        d.setDate(1);
         d.setMonth(d.getMonth() - 1);
       }
       return d;
     });
-  }, [viewMode]);
+  }, [currentDate, viewMode]);
 
   const nextMonth = useCallback(() => {
-    setCurrentDate((prev) => {
-      const d = new Date(prev);
+    setBrowsedDate((prev) => {
+      const d = new Date(prev ?? currentDate);
       if (viewMode === 'agenda') {
         d.setDate(d.getDate() + 3);
       } else {
+        d.setDate(1);
         d.setMonth(d.getMonth() + 1);
       }
       return d;
     });
-  }, [viewMode]);
+  }, [currentDate, viewMode]);
 
   const goToToday = useCallback(() => {
-    setCurrentDate(new Date());
+    setBrowsedDate(null);
   }, []);
 
   // Listen to configs and events

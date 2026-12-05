@@ -58,6 +58,8 @@
   "opticalTransferApp.resumeLastReception": "恢复上次接收",
   "opticalTransferApp.discardAndClear": "放弃并清理",
   "opticalTransferApp.verifiedAndSaved": "已完成全量完整性校验并保存：{{value0}}",
+  "opticalTransferApp.downloadVerifiedFile": "下载已校验的文件",
+  "opticalTransferApp.largeOutputUnavailable": "当前浏览器无法在此处保存超过 64 MiB 的文件。请在支持流式保存的浏览器或桌面应用中打开接收端。",
   "opticalTransferApp.verifyAndSave": "校验并保存文件",
   "opticalTransferApp.finalFilesAreCreatedOnlyAfterIntegrity": "数据在通过 SHA-256 和 CRC32C 校验前不会生成最终文件；隔离网络传输全程无需回传确认。",
   "senderPanel.readingAndCompressingFile": "读取并压缩文件",
