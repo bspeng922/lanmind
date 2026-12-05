@@ -32,6 +32,7 @@ import {
   isCompleted,
   resolveTaskGroup,
 } from './workItemState';
+import { formatLocalTaskDateTime, parseTaskDateTime, splitTaskDueDate } from './taskDateTime';
 
 /**
  * 统计与排序只需要状态的归属信息，因此只要求这几个字段。
@@ -149,8 +150,6 @@ export const REPORT_PROMPT_GUIDANCE: Record<ReportType, string> = {
   get annual() { return tr("common:reportDateRange.createAnAnnualReportCoveringContributionsMajor"); },
 };
 
-export const DEFAULT_PPT_PROMPT =
-  '生成一套 4—6 页的管理汇报 PPT，采用“核心结论—成果证据—进展与偏差—风险应对—下一阶段行动”的叙事。每页只有一个沟通任务，标题写结论，单页最多 4 个要点；优先使用数据卡、时间线或柱状图表达证据，避免大段文字和任务清单。';
 export const defaultPptPrompt = () => tr('reports:prompts.presentation');
 
 export const reportPromptFor = (type: ReportType) =>
@@ -215,10 +214,39 @@ export const getReportDateRange = (
 };
 
 const extractDateOnly = (dateStr?: string | null): string | null => {
-  if (!dateStr) return null;
-  const trimmed = dateStr.trim();
-  return trimmed.length >= 10 ? trimmed.slice(0, 10) : null;
+  const date = parseTaskDateTime(dateStr);
+  return date ? formatLocalTaskDateTime(date, false) : null;
 };
+
+export type PeriodTaskReason = 'created' | 'updated' | 'due' | 'overdue' | 'ongoing' | 'upcomingDue';
+export type PeriodTaskRelevance = { reasons: PeriodTaskReason[]; planned: boolean };
+
+export function periodTaskRelevance(
+  task: Task, startDate: string, endDate: string, states: WorkItemState[] = [],
+  asOf = endDate,
+): PeriodTaskRelevance {
+  const createdDay = extractDateOnly(task.createdAt);
+  const updatedDay = extractDateOnly(task.updatedAt);
+  const dueDay = splitTaskDueDate(task.dueDate).date;
+  const group = resolveTaskGroup(task, states);
+  const inPeriod = (day: string | null) => Boolean(day && day >= startDate && day <= endDate);
+  const created = inPeriod(createdDay);
+  const updated = inPeriod(updatedDay);
+  const due = inPeriod(dueDay);
+  const overdue = group !== 'completed' && Boolean(dueDay && dueDay < startDate);
+  const ongoing = group === 'started' && Boolean(createdDay && createdDay <= endDate);
+  const upcomingDue = group !== 'completed' && Boolean(dueDay && dueDay > endDate);
+  const planned = Boolean(dueDay && dueDay > asOf)
+    && (group === 'backlog' || group === 'unstarted') && !(task.progress && task.progress > 0);
+  const reasons: PeriodTaskReason[] = [];
+  if (created) reasons.push('created');
+  if (updated && (!created || updatedDay !== createdDay)) reasons.push('updated');
+  if (due) reasons.push('due');
+  if (overdue) reasons.push('overdue');
+  if (ongoing) reasons.push('ongoing');
+  if (upcomingDue && (created || updated || ongoing)) reasons.push('upcomingDue');
+  return { reasons, planned };
+}
 
 /**
  * 汇报清单里的状态组排序权重：进行中的工作排最前，其次是待处理、已完成、已取消。
@@ -249,6 +277,7 @@ export const filterTasksForPeriod = (
   options: FilterPeriodTasksOptions,
 ): Task[] => {
   const { currentUserId, startDate, endDate, selectedProjectId, states = [] } = options;
+  if (!startDate || !endDate || startDate > endDate) return [];
 
   return tasks
     .filter((task) => {
@@ -271,21 +300,7 @@ export const filterTasksForPeriod = (
         return false;
       }
 
-      const createdDay = extractDateOnly(task.createdAt);
-      const updatedDay = extractDateOnly(task.updatedAt);
-      const dueDay = extractDateOnly(task.dueDate);
-
-      // 3. Relevant conditions during the period
-      const completed = isCompleted(task, states);
-      const createdInPeriod = Boolean(createdDay && createdDay >= startDate && createdDay <= endDate);
-      const updatedInPeriod = Boolean(updatedDay && updatedDay >= startDate && updatedDay <= endDate);
-      const dueInPeriod = Boolean(dueDay && dueDay >= startDate && dueDay <= endDate);
-      const overdueAsOfEnd = Boolean(!completed && dueDay && dueDay <= endDate);
-      const activeInPeriod = Boolean(
-        resolveTaskGroup(task, states) === 'started' && createdDay && createdDay <= endDate
-      );
-
-      return createdInPeriod || updatedInPeriod || dueInPeriod || overdueAsOfEnd || activeInPeriod;
+      return Boolean(periodTaskRelevance(task, startDate, endDate, states).reasons.length);
     })
     .sort((a, b) => {
       const statusDiff =

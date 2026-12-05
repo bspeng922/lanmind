@@ -62,7 +62,6 @@ export interface OrgTreeNode {
 export const STORAGE_KEY_MESSAGES = 'lan_chat_messages_v2';
 export const STORAGE_KEY_GROUPS = 'lan_chat_groups_v2';
 export const CHAT_PAGE_SIZE = 30;
-export const INITIAL_CHAT_LIMIT = CHAT_PAGE_SIZE * 3;
 
 export const conversationKeyForTarget = (target: ActiveTargetType): string =>
   target.type === 'broadcast'

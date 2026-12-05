@@ -192,8 +192,8 @@
   box-sizing: border-box;
 }
 
-/* Preserve notification, popover & tray translucent glass over explicit styling */
-:root[data-glass-effect] :is(.notification-card, .tray-unread-card).lg-glass {
+/* Preserve translucent glass on the notification card. */
+:root[data-glass-effect] .notification-card.lg-glass {
   background-color: var(--glass-tint-floating);
   --lg-blur: 24px;
   --lg-gain: 1.06;
@@ -225,7 +225,6 @@
 @supports (backdrop-filter: url(#lanmind-liquid-refract)) {
   :root[data-glass-effect] :is(
     .notification-card,
-    .tray-unread-card,
     .quick-add-card:not(.quick-add-modal-card),
     .desktop-cal-popover,
     .desktop-cal-day-popover,

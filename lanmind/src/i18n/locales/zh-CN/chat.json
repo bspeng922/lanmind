@@ -235,6 +235,7 @@
   "lanChatModal.groupOf": "{{value0}}人群组",
   "lanChatModal.project2": "所属项目：{{value0}}",
   "lanChatModal.leftProjectReadOnlyHistory": "已退出项目 · 历史只读",
+  "lanChatModal.attachmentDownloadFailed": "无法下载附件。请确认发送者在线，或请对方重新发送文件。",
   "lanChatModal.searchMessagesAndFilenamesInThisConversation": "搜索当前对话消息和文件名",
   "lanChatModal.groupAnnouncements": "群公告",
   "lanChatModal.viewAndManageAnnouncements": "查看与管理群公告",

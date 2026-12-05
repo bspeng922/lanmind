@@ -45,7 +45,6 @@ import {
   groupAdminIds,
   isGroupCreatorOrAdmin,
 } from '../utils/groupPermissions';
-import { preferredScrollBehavior } from '../utils/motion';
 import type { GroupAction } from './GroupActionModal';
 import { ChatComposer, type ChatComposerHandle } from './chat/ChatComposer';
 import { ChatConversationView } from './chat/ChatConversationView';
@@ -368,16 +367,47 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
     setContextMenu({ x, y, message: msg, selectedText, theme });
   }, []);
 
+  const { centerMessage } = session;
   const scrollToMessage = useCallback(
     (messageId: string) => {
-      const element = session.messageElementRefs.current[messageId];
-      if (!element) return;
+      if (!centerMessage(messageId)) return;
       setHighlightedMessageId(messageId);
-      element.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
       window.setTimeout(() => setHighlightedMessageId((c) => (c === messageId ? null : c)), 1800);
     },
-    [session.messageElementRefs],
+    [centerMessage],
   );
+
+  const focusedConversation = useRef<ChatConversationRef | undefined>(undefined);
+  const notificationMessageId = initialConversation?.messageId;
+  const notificationMessageLoaded = session.conversationMessages.some(message => message.id === notificationMessageId);
+  const notificationConversationKey = initialConversation?.kind === 'broadcast' ? 'broadcast'
+    : initialConversation && `${initialConversation.kind}:${initialConversation.targetId}`;
+  const { activeConversationKey, loadingHistory, setMessages } = session;
+  useEffect(() => {
+    if (!isOpen || !initialConversation || !notificationMessageId || focusedConversation.current === initialConversation
+      || notificationConversationKey !== activeConversationKey || loadingHistory) return;
+    if (notificationMessageLoaded) {
+      const frame = window.requestAnimationFrame(() => {
+        focusedConversation.current = initialConversation;
+        scrollToMessage(notificationMessageId);
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (!isTauri()) return;
+    let cancelled = false;
+    void ApiService.getChatMessageContext({
+      currentUserId: currentUser.id,
+      conversationType: initialConversation.kind,
+      targetId: initialConversation.kind === 'broadcast' ? undefined : initialConversation.targetId,
+      messageId: notificationMessageId,
+      before: 30,
+      after: 30,
+    }).then(context => {
+      if (!cancelled && context.length) setMessages(previous => deduplicateMessages([...context, ...previous]));
+    }).catch(error => console.error('Failed to load chat notification message', error));
+    return () => { cancelled = true; };
+  }, [activeConversationKey, currentUser.id, initialConversation, isOpen, loadingHistory,
+    notificationConversationKey, notificationMessageId, notificationMessageLoaded, scrollToMessage, setMessages]);
 
   const handleSearchResultClick = async (message: LanChatMessage) => {
     if (!isTauri()) {
@@ -473,7 +503,8 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
         session.setActiveTarget({ type: 'group', group: updatedGroup });
       }}
       messagesContainerRef={session.messagesContainerRef}
-      messagesEndRef={session.messagesEndRef}
+      messageRowsRef={session.messageRowsRef}
+      onMessagesScroll={session.onMessagesScroll}
       hasMoreHistory={session.hasMoreHistoryRef.current}
       loadingHistory={session.loadingHistory}
       onLoadOlderHistory={() => void session.loadOlderHistory()}

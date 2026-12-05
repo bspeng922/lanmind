@@ -166,6 +166,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
               <ChatMessageText
                 content={msg.content}
                 messageId={msg.id}
+                timestamp={msg.timestamp}
                 canAcceptInvite={!isSelf && msg.receiverId === currentUser.id && !msg.groupId}
                 currentUserId={currentUser.id}
                 currentUserNickname={currentUser.nickname}

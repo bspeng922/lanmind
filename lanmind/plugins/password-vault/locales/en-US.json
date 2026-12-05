@@ -1,4 +1,9 @@
 {
+  "myShareFingerprint": "My sharing fingerprint",
+  "myShareFingerprintHint": "Give this fingerprint to the sender so they can verify it before sharing.",
+  "showMyShareFingerprint": "Show fingerprint",
+  "copyMyShareFingerprint": "Copy fingerprint",
+  "myShareFingerprintCopied": "Sharing fingerprint copied",
   "plugin": { "name": "Password Vault", "description": "A personal encrypted vault for passwords and SSH keys, with folders and secure LAN sharing." },
   "title": "Password Vault", "subtitle": "Your personal vault on this device, available across workspaces.",
   "desktopOnly": "The password vault is available in the desktop application.", "loading": "Loading vault…",

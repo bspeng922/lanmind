@@ -35,3 +35,35 @@ for (const role of ['member', 'guest', 'pending', 'other-workspace']) {
     await expect(page.getByRole('button', { name: 'Create group', exact: true })).toHaveCount(0);
   });
 }
+
+test('chat opens at the latest page and preserves the viewport when older messages load', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=chat-creation&locale=en-US&embedded&history');
+  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+  const rows = page.locator('[data-chat-message-id]');
+  const viewport = rows.first().locator('xpath=../..');
+  const latest = page.locator('[data-chat-message-id="history-96"]');
+  await expect(rows).toHaveCount(30);
+  await expect(latest).toBeInViewport();
+  await expect(rows.first()).toHaveAttribute('data-chat-message-id', 'history-67');
+  expect(await viewport.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+
+  await viewport.evaluate(el => { el.scrollTop = 40; });
+  await expect(rows).toHaveCount(60);
+  await expect(rows.first()).toHaveAttribute('data-chat-message-id', 'history-37');
+  const anchor = page.locator('[data-chat-message-id="history-67"]');
+  const position = (await anchor.boundingBox())!.y - (await viewport.boundingBox())!.y;
+  expect(Math.abs(position)).toBeLessThan(100);
+
+  await page.getByRole('button', { name: 'Leave chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+  await expect(rows).toHaveCount(30);
+  await expect(latest).toBeInViewport();
+});
+
+test('chat can jump straight to a notification outside the latest page', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=chat-creation&locale=en-US&embedded&history&notification');
+  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+  const target = page.locator('[data-chat-message-id="history-16"]');
+  await expect(target).toBeInViewport();
+  await expect(page.locator('[data-chat-message-id]')).toHaveCount(31);
+});

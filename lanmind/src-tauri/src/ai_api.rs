@@ -154,6 +154,10 @@ pub async fn ai_api(
         }),
         "conversation.view" => scoped(&state.db, scope, |db| db.ai_view(string(&payload, "id")?)),
         "conversation.share" => scoped(&state.db, scope, |db| db.ai_share_conversation(string(&payload, "id")?)),
+        "conversation.shares" => scoped(&state.db, scope, |db| db.ai_conversation_shares(string(&payload, "id")?)),
+        "conversation.revokeShare" => scoped(&state.db, scope, |db| {
+            db.ai_revoke_conversation_share(string(&payload, "id")?, string(&payload, "shareId")?)
+        }),
         "conversation.poll" => scoped(&state.db, scope, |db| {
             let id = string(&payload, "id")?;
             let conv = db.ai_conversation(id)?;

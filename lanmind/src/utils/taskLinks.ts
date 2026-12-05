@@ -3,17 +3,21 @@ import { tr } from "../i18n";
 import { isTauri } from '@tauri-apps/api/core';
 import { Task } from '../types';
 
-export function taskIdFromLink(link: string): string | null {
+export function parseTaskReference(link: string): { id: string; workspaceId: string | null } | null {
   try {
     const url = new URL(link, 'https://lanmind.local/');
-    const workspace=url.searchParams.get('workspace');
-    if (workspace && workspace!==getWorkspaceContext()?.workspaceId) return null;
+    const workspaceId = url.searchParams.get('workspace');
     if (url.protocol === 'lanmind:' && url.hostname === 'task' && /^\/[^/]+\/?$/.test(url.pathname)) {
-      return decodeURIComponent(url.pathname.replace(/^\/|\/$/g, ''));
+      return { id: decodeURIComponent(url.pathname.replace(/^\/|\/$/g, '')), workspaceId };
     }
-    if (/^https?:$/.test(url.protocol) && /^#task\/[^/]+$/.test(url.hash)) return decodeURIComponent(url.hash.slice(6));
+    if (/^https?:$/.test(url.protocol) && /^#task\/[^/]+$/.test(url.hash)) return { id: decodeURIComponent(url.hash.slice(6)), workspaceId };
   } catch { /* Invalid or incomplete links are ordinary text. */ }
   return null;
+}
+
+export function taskIdFromLink(link: string): string | null {
+  const reference = parseTaskReference(link);
+  return reference && (!reference.workspaceId || reference.workspaceId === getWorkspaceContext()?.workspaceId) ? reference.id : null;
 }
 
 export function taskReferenceUrl(task: Pick<Task, 'id'>) {

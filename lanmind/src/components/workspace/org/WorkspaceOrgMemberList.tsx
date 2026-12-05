@@ -44,6 +44,7 @@ import { OrgUnitTreeSelect } from './OrgUnitTreeSelect';
 
 interface WorkspaceOrgMemberListProps {
   members: WorkspaceMember[];
+  deliveries?: Record<string, boolean>;
   users: User[];
   currentUser: User;
   selectedUnitId: string | null;
@@ -65,6 +66,7 @@ const ROLE_LABEL_KEYS: Record<WorkspaceRole, string> = {
 
 export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
   members,
+  deliveries,
   users,
   currentUser,
   selectedUnitId,
@@ -217,6 +219,7 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
             const displayName = user?.nickname || user?.username || member.userId;
             const isOwner = member.role === 'owner';
             const isSelf = member.userId === currentUser.id;
+            const delivered = deliveries?.[member.userId];
 
             // 查找成员当前所属组织
             const orgMember = orgMembers.find((m) => m.userId === member.userId);
@@ -245,6 +248,11 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
                       {isOwner && (
                         <span className="rounded bg-amber-500/15 px-1.5 py-0.2 text-caption font-semibold text-amber-600 dark:text-amber-400">
                           {tr(ROLE_LABEL_KEYS.owner)}
+                        </span>
+                      )}
+                      {typeof delivered === 'boolean' && (
+                        <span className={`shrink-0 text-caption ${delivered ? 'text-success' : 'text-warning'}`}>
+                          {tr(delivered ? 'settings:workspaceSettings.inviteDelivered' : 'settings:workspaceSettings.invitePending')}
                         </span>
                       )}
                     </div>

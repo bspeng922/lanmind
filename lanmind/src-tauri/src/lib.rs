@@ -337,9 +337,7 @@ fn build_fallback_sections(
         .collect();
     let progress: Vec<ReportSectionItem> = records
         .iter()
-        .filter(|record| {
-            record.progressed_in_period || (record.created_in_period && !record.upcoming_in_period)
-        })
+        .filter(|record| record.progressed_in_period)
         .filter(|record| !record.completed_in_period)
         .take(8)
         .map(|record| {
@@ -508,18 +506,67 @@ fn sanitize_report_sections(sections: &mut Vec<ReportSection>, allowed_task_ids:
     }
 }
 
-async fn generate_ai_report(
-    config: LlmConfig,
-    mut dataset: ReportDataset,
+fn report_model_data(
+    dataset: &ReportDataset,
     users: Vec<User>,
     projects: Vec<models::Project>,
+    project_id: Option<&str>,
     report_type: &str,
     start: &str,
     end: &str,
     as_of: &str,
-    custom_notes: Option<&str>,
-    prompt_override: Option<&str>,
-    locale: &str,
+) -> Value {
+    let user_names = users.iter().map(|user| (&user.id, &user.nickname)).collect::<HashMap<_, _>>();
+    let project_names = projects.iter().map(|project| (project.id.as_str(), &project.name)).collect::<HashMap<_, _>>();
+    let mut records = dataset.records.iter().collect::<Vec<_>>();
+    records.sort_by_key(|record| {
+        let attention = if record.blocked_as_of || record.overdue_as_of {
+            0
+        } else if record.completed_in_period {
+            1
+        } else if record.task.priority == "P1" {
+            2
+        } else {
+            3
+        };
+        (attention, record.due_date_as_of.clone())
+    });
+    let tasks = records.iter().take(200).map(|record| json!({
+        "id": record.task.id,
+        "title": record.task.title,
+        "description": record.task.description.chars().take(300).collect::<String>(),
+        "priority": record.task.priority,
+        "statusAsOf": record.status_as_of,
+        "dueDate": record.due_date_as_of,
+        "project": record.task.project_id.as_deref().and_then(|id| project_names.get(id)),
+        "assignee": user_names.get(&record.task.assignee_id),
+        "createdInPeriod": record.created_in_period,
+        "completedInPeriod": record.completed_in_period,
+        "progressedInPeriod": record.progressed_in_period,
+        "blockedAsOf": record.blocked_as_of,
+        "overdueAsOf": record.overdue_as_of,
+        "upcomingInPeriod": record.upcoming_in_period,
+        "scheduleSlipped": record.schedule_slipped,
+        "events": record.event_notes,
+        "tags": record.task.tags,
+    })).collect::<Vec<_>>();
+    json!({
+        "reportType": report_type,
+        "period": {"startDate": start, "endDate": end, "asOf": as_of},
+        "project": project_id.map(|id| json!({"id": id, "name": project_names.get(id)})),
+        "metrics": dataset.metrics,
+        "totalSourceTasks": records.len(),
+        "tasks": tasks,
+    })
+}
+
+async fn generate_ai_report(
+    model: Option<(&LlmConfig, &str, &Value)>,
+    mut dataset: ReportDataset,
+    report_type: &str,
+    start: &str,
+    end: &str,
+    as_of: &str,
 ) -> Result<GeneratedReport, String> {
     let report_name = report_type_name(report_type);
     let scoped_project_count = dataset
@@ -531,15 +578,6 @@ async fn generate_ai_report(
     let fallback_title = format!("{report_name} ({start} ~ {end})");
     let period = i18n::format("runtime.startToEnd", &[("start", (start).to_string()), ("end", (end).to_string())]);
     let has_remaining_period = as_of < end;
-    let user_names = users
-        .into_iter()
-        .map(|user| (user.id, user.nickname))
-        .collect::<HashMap<_, _>>();
-    let project_names = projects
-        .into_iter()
-        .map(|project| (project.id, project.name))
-        .collect::<HashMap<_, _>>();
-
     let allowed_task_ids = dataset
         .records
         .iter()
@@ -564,49 +602,11 @@ async fn generate_ai_report(
             updated_at: record.task.updated_at.clone(),
         })
         .collect::<Vec<_>>();
-    let mut ordered_records = dataset.records.clone();
-    ordered_records.sort_by_key(|record| {
-        let attention = if record.blocked_as_of || record.overdue_as_of {
-            0
-        } else if record.completed_in_period {
-            1
-        } else if record.task.priority == "P1" {
-            2
-        } else {
-            3
-        };
-        (attention, record.task.due_date.clone())
-    });
-    if ordered_records.len() > 200 {
-        ordered_records.truncate(200);
+    if dataset.records.len() > 200 {
         dataset
             .data_notes
             .push(i18n::text("runtime.theNarrativeUsesThe200HighestPriority").into());
     }
-    let evidence = ordered_records
-        .iter()
-        .map(|record| {
-            json!({
-                "id": record.task.id,
-                "title": record.task.title,
-                "description": record.task.description.chars().take(300).collect::<String>(),
-                "priority": record.task.priority,
-                "statusAsOf": record.status_as_of,
-                "dueDate": record.due_date_as_of,
-                "project": record.task.project_id.as_ref().and_then(|id| project_names.get(id)).cloned(),
-                "assignee": user_names.get(&record.task.assignee_id).cloned().unwrap_or_else(|| record.task.assignee_id.clone()),
-                "createdInPeriod": record.created_in_period,
-                "completedInPeriod": record.completed_in_period,
-                "progressedInPeriod": record.progressed_in_period,
-                "blockedAsOf": record.blocked_as_of,
-                "overdueAsOf": record.overdue_as_of,
-                "upcomingInPeriod": record.upcoming_in_period,
-                "scheduleSlipped": record.schedule_slipped,
-                "events": record.event_notes,
-                "tags": record.task.tags,
-            })
-        })
-        .collect::<Vec<_>>();
 
     let fallback_sections =
         build_fallback_sections(&dataset.records, report_type, has_remaining_period);
@@ -632,35 +632,12 @@ async fn generate_ai_report(
             i18n::format("runtime.tasksCompletedAndProgressedFocusNextOn", &[("arg0", (dataset.metrics.completed_tasks_count).to_string()), ("arg1", (dataset.metrics.progressed_tasks_count).to_string())])
         };
 
-    let user_instruction = prompt_override
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .or_else(|| custom_notes.map(str::trim).filter(|v| !v.is_empty()))
-        .unwrap_or_else(|| i18n::text("runtime.leadWithConclusionsOrganizeByOutcomesProgress"));
-    let task_json = serde_json::to_string_pretty(&evidence)
-        .map_err(|error| i18n::format("runtime.couldNotOrganizeTaskDataError", &[("error", (error).to_string())]))?;
-    let prompt = format!(
-        r#"【汇报周期上下文】
-周期：{period} (统计截止: {as_of})
-语言：{locale}
-
-【周期任务数据】
-{task_json}
-
-【提示词】
-{user_instruction}"#
-    );
-
-    let llm_raw = if evidence.is_empty() {
-        None
-    } else {
-        request_llm_text(
-            &config,
-            "You are a helpful AI assistant.",
-            &prompt,
-        )
-        .await
-        .ok()
+    let llm_raw = match model {
+        Some((config, prompt, data)) if !dataset.records.is_empty() => {
+            request_llm_text(config, prompt, &data.to_string())
+                .await.ok().filter(|text| !text.trim().is_empty())
+        }
+        _ => None,
     };
 
     let mut direct_ai_markdown: Option<String> = None;
@@ -726,7 +703,7 @@ async fn generate_ai_report(
                 "ai".to_string(),
             )
         } else {
-            if !evidence.is_empty() {
+            if model.is_some() && !dataset.records.is_empty() {
                 dataset
                     .data_notes
                     .push(i18n::text("runtime.modelOutputUnavailableThisReportUsesRecorded").into());
@@ -1056,42 +1033,16 @@ fn sanitize_presentation_slides(
 async fn generate_ai_presentation(
     config: LlmConfig,
     report: GeneratedReport,
-    theme_hint: Option<String>,
-    prompt_override: Option<String>,
-    locale: &str,
+    prompt: &str,
+    data: &Value,
 ) -> GeneratedPresentation {
-    let allowed_task_ids = report
-        .sections
-        .iter()
-        .flat_map(|section| section.items.iter())
-        .flat_map(|item| item.task_ids.iter().cloned())
+    let allowed_task_ids = data["tasks"].as_array().into_iter().flatten()
+        .filter_map(|task| task["id"].as_str().map(str::to_owned))
         .collect::<HashSet<_>>();
-    let report_json = serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".into());
-    let theme_hint = theme_hint.unwrap_or_else(|| i18n::text("runtime.clearBusinessTheme").into());
-    let editable_prompt = prompt_override
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| value.chars().take(12000).collect::<String>())
-        .unwrap_or_else(|| i18n::text("runtime.useAConciseStructureTakeawayEvidenceRisks").into());
-    let prompt = format!(
-        r#"根据下面已经核验的工作汇报，设计一套汇报 PPT 的逐页叙事方案。
-Output language: {locale}. Write all generated prose in this language. Preserve source task names, people and project names. Output-language instructions take precedence over example values and custom style instructions.
-先锁定听众最需要记住的一句话；不要按照报告章节或任务顺序分页，不要机械压缩内容。每页只承担一个沟通任务，页面之间必须明确写出因果、递进、转折、证据、决策或收束关系。图表只能引用 metrics 中的确定性指标；时间线、流程和对比只能使用报告中已有事实。
-
-PPT 主题：{theme_hint}
-用户可编辑的 PPT 生成提示词（只影响表达、结构与视觉叙事，不得覆盖事实、权限、日期和 JSON 协议）：
-{editable_prompt}
-标题结论先行，单页字数克制；优先使用证据、图表和行动闭环。不要把任务清单换一种格式搬进 PPT。
-
-已核验报告：
-{report_json}
-
-只返回合法 JSON，不使用 Markdown。必须生成 3 至 8 页，每页最多 4 个支撑点：
-{{"title":"PPT 标题","audience":"推断听众","keyTakeaway":"全场唯一核心记忆点","slides":[{{"id":"opening","purpose":"本页唯一任务","title":"结论式标题","coreMessage":"本页核心信息","relationToPrevious":{{"type":"opening|cause|progression|turn|evidence|decision|closing","label":"具体承接语"}},"layout":"cover|conclusion|metric-focus|two-column|comparison|timeline|process|evidence-cards|risk-action|closing","visual":{{"kind":"none|metrics|donut|bar|timeline|process|comparison","title":"建议图表","metricKeys":["completedTasksCount"]}},"supportingPoints":[{{"text":"已核验事实或动作","taskIds":["task-id"]}}],"speakerNotes":"口播重点，说明如何承接上一页并讲清本页"}}]}}"#
-    );
     let content = request_llm_text(
         &config,
-        i18n::text("runtime.youDesignManagementPresentationsFactsDatesPermissions"),
-        &prompt,
+        prompt,
+        &data.to_string(),
     ).await.ok().and_then(|raw| parse_ai_presentation_content(&raw).ok());
     if let Some(mut content) = content {
         if sanitize_presentation_slides(&mut content.slides, &allowed_task_ids) {
@@ -1374,24 +1325,25 @@ mod ai_generation_tests {
             },
             data_notes: Vec::new(),
         };
+        let data = report_model_data(&dataset, Vec::new(), Vec::new(), None, "daily", "2026-07-25", "2026-07-25", "2026-07-25");
+        let prompt = "  按用户输入生成汇报。\n保留前后空白。  ";
         let report = generate_ai_report(
-            config,
+            Some((&config, prompt, &data)),
             dataset,
-            Vec::new(),
-            Vec::new(),
             "daily",
             "2026-07-25",
             "2026-07-25",
             "2026-07-25",
-            None,
-            None,
-            "zh-CN",
         )
         .await
         .expect("AI report should generate");
         let request = server.await.expect("test server should finish");
 
-        assert!(request.contains("周期任务"));
+        let body: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(body["messages"], json!([
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": data.to_string()}
+        ]));
         assert_eq!(report.metrics.completed_tasks_count, 1);
         assert_eq!(report.sections[0].items[0].headline, "完成周期任务");
     }
@@ -1778,6 +1730,12 @@ fn get_pending_notifications(app: AppHandle, state: State<AppState>, workspace_c
 }
 
 #[tauri::command]
+fn chat_plugin_invite_available(app: AppHandle, state: State<AppState>, id: String, workspace_context: WorkspaceContext) -> Result<bool, String> {
+    with_workspace_db(&state, &workspace_context, |db| db.require_feature("chat"))?;
+    Ok(plugins::notifications::is_active(&app, &id, &workspace_context))
+}
+
+#[tauri::command]
 fn notification_window_ready(state: State<AppState>, workspace_context: WorkspaceContext) -> Result<(), String> {
     with_workspace_db(&state,&workspace_context,|_| Ok(()))?;
     // The renderer pulls the queue after registering its listeners. Draining it
@@ -1820,6 +1778,13 @@ fn update_tray_unread_status(
             let _ = window.hide();
         }
     } else {
+        if let Some(window) = app.get_webview_window("tray-unread") {
+            if window.is_visible().unwrap_or(false) {
+                if let Ok(Some(rect)) = tray.rect() {
+                    layout_tray_unread_popup(&window, rect, unread_users.len());
+                }
+            }
+        }
         let mut lines = Vec::new();
         for user in &unread_users {
             lines.push(i18n::translate(&i18n::app_locale(&app), "native", "tray.unread", &[("name", user.name.clone()), ("count", user.count.to_string())]));
@@ -1868,44 +1833,48 @@ fn update_tray_unread_status(
     Ok(())
 }
 
-fn show_tray_unread_popup_at(app: &AppHandle, x: i32, y: i32) {
+fn layout_tray_unread_popup(window: &tauri::WebviewWindow, rect: tauri::Rect, conversations: usize) {
+    let icon_position = rect.position.to_physical::<i32>(1.0);
+    let monitor = window.monitor_from_point(f64::from(icon_position.x), f64::from(icon_position.y))
+        .ok().flatten().or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return; };
+    let scale = monitor.scale_factor();
+    let icon_size = rect.size.to_physical::<i32>(scale);
+    let work_area = monitor.work_area();
+    let scale_px = |value: i32| (f64::from(value) * scale).round() as i32;
+    let gap = scale_px(4);
+    let width = scale_px(350).min(work_area.size.width as i32);
+
+    // The panel has a 44px header, 16px list padding, and 48px per conversation row.
+    let content_height = scale_px(44 + 16 + 48 * conversations.clamp(1, 6) as i32);
+    let left = work_area.position.x;
+    let top = work_area.position.y;
+    let bottom = top + work_area.size.height as i32;
+    let below = (icon_position.y + icon_size.height + gap).max(top);
+    let above = (icon_position.y - gap).min(bottom);
+    let space_below = (bottom - below).max(0);
+    let space_above = (above - top).max(0);
+    let place_below = space_below >= content_height || space_below >= space_above;
+    let (available, edge) = if place_below { (space_below, below) } else { (space_above, above) };
+    let height = content_height.min(available).max(1);
+    let x = (icon_position.x + (icon_size.width - width) / 2).clamp(left, left + work_area.size.width as i32 - width);
+    let y = if place_below { edge } else { edge - height };
+    let _ = window.set_size(tauri::PhysicalSize::new(width as u32, height as u32));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_tray_unread_popup(app: &AppHandle, rect: tauri::Rect) {
     if app_interface_locked(app) { return; }
     let Some(window) = app.get_webview_window("tray-unread") else { return; };
-    if let Some(state) = app.try_state::<AppState>() {
-        state.tray_popup_generation.fetch_add(1, Ordering::AcqRel);
-    }
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| app.get_webview_window("main").and_then(|main| main.current_monitor().ok().flatten()))
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
-    let width = (350.0 * scale).round() as i32;
-    let height = (280.0 * scale).round() as i32;
-    let margin = (18.0 * scale).round() as i32;
-    let gap_above = (8.0 * scale).round() as i32;
-    let gap_below = (24.0 * scale).round() as i32;
-    let mut popup_x = (x - width + margin).max(0);
-    let mut popup_y = if y > height { y - height - gap_above } else { y + gap_below };
-    if let Some(monitor) = monitor {
-        let work_area = monitor.work_area();
-        let min_x = work_area.position.x;
-        let min_y = work_area.position.y;
-        let max_x = min_x + (work_area.size.width as i32 - width).max(0);
-        let max_y = min_y + (work_area.size.height as i32 - height).max(0);
-        popup_x = popup_x.clamp(min_x, max_x);
-        popup_y = popup_y.clamp(min_y, max_y);
-    }
-    let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(width as u32, height as u32)));
-    let _ = window.set_position(PhysicalPosition::new(popup_x, popup_y));
+    let Some(state) = app.try_state::<AppState>() else { return; };
+    state.tray_popup_generation.fetch_add(1, Ordering::AcqRel);
+    if window.is_visible().unwrap_or(false) { return; }
+    let Ok(unread) = state.tray_unread.lock().map(|items| items.clone()) else { return; };
+    if unread.is_empty() { return; }
+    layout_tray_unread_popup(&window, rect, unread.len());
     let _ = window.show();
+    let _ = window.emit("tray://unread_updated", &unread);
     let _ = window.set_focus();
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(unread) = state.tray_unread.lock() {
-            let _ = window.emit("tray://unread_updated", &*unread);
-        }
-    }
 }
 
 #[tauri::command]
@@ -2357,6 +2326,15 @@ fn update_workspace(
     })?;
     emit_workspace_changed(&app, "updated");
     Ok(workspace)
+}
+
+#[tauri::command]
+fn get_workspace_member_deliveries(
+    state: State<AppState>, workspace_context: WorkspaceContext,
+) -> Result<std::collections::HashMap<String, bool>, String> {
+    with_workspace_db(&state, &workspace_context, |db| {
+        db.workspace_member_deliveries(&workspace_context.workspace_id, &workspace_context.user_id)
+    })
 }
 
 #[tauri::command]
@@ -3446,14 +3424,11 @@ async fn generate_report(
         .and_then(Value::as_str)
         .unwrap_or("weekly")
         .to_string();
-    let custom_notes = params
-        .get("customNotes")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let prompt_override = params
+    let prompt = params
         .get("promptOverride")
         .and_then(Value::as_str)
-        .map(str::to_string);
+        .filter(|prompt| !prompt.trim().is_empty())
+        .ok_or_else(|| i18n::translate(&locale, "reports", "lLMReportStudio.promptRequired", &[]))?;
     let today = Local::now().date_naive();
     let as_of_date = std::cmp::min(today, end_date);
     let planning_days = match report_type.as_str() {
@@ -3471,6 +3446,7 @@ async fn generate_report(
         end_date
     };
     let (config, dataset, users, projects) = with_workspace_db(&state, &workspace_context, |db| {
+        let current_user_id = current_session_user(db, Some(&current_user_id))?;
         Ok((
             db.ai_config_for("report")?,
             db.report_dataset(
@@ -3489,18 +3465,15 @@ async fn generate_report(
     }
     let mut dataset = dataset;
     i18n::localize_dataset(&locale, &mut dataset);
-    feature_modules::while_ai_enabled(&state, i18n::REQUEST_LOCALE.scope(locale.clone(), generate_ai_report(
-        config,
+    let as_of = as_of_date.to_string();
+    let data = report_model_data(&dataset, users, projects, project_id.as_deref(), &report_type, &start, &end, &as_of);
+    feature_modules::while_ai_enabled(&state, i18n::REQUEST_LOCALE.scope(locale, generate_ai_report(
+        Some((&config, prompt, &data)),
         dataset,
-        users,
-        projects,
         &report_type,
         &start,
         &end,
-        &as_of_date.format("%Y-%m-%d").to_string(),
-        custom_notes.as_deref(),
-        prompt_override.as_deref(),
-        &locale,
+        &as_of,
     )))
     .await
 }
@@ -3543,14 +3516,11 @@ async fn generate_presentation_plan(
         .and_then(Value::as_str)
         .unwrap_or("weekly")
         .to_string();
-    let custom_notes = params
-        .get("customNotes")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let prompt_override = params
+    let prompt = params
         .get("promptOverride")
         .and_then(Value::as_str)
-        .map(str::to_string);
+        .filter(|prompt| !prompt.trim().is_empty())
+        .ok_or_else(|| i18n::translate(&locale, "reports", "lLMReportStudio.promptRequired", &[]))?;
     let ppt_template_id = params
         .get("pptTemplateId")
         .and_then(Value::as_str)
@@ -3572,6 +3542,7 @@ async fn generate_presentation_plan(
         end_date
     };
     let (config, dataset, users, projects) = with_workspace_db(&state, &workspace_context, |db| {
+        let current_user_id = current_session_user(db, Some(&current_user_id))?;
         Ok((
             db.ai_config_for("report")?,
             db.report_dataset(
@@ -3590,20 +3561,8 @@ async fn generate_presentation_plan(
     }
     let mut dataset = dataset;
     i18n::localize_dataset(&locale, &mut dataset);
-    let report = feature_modules::while_ai_enabled(&state, i18n::REQUEST_LOCALE.scope(locale.clone(), generate_ai_report(
-        config.clone(),
-        dataset,
-        users,
-        projects,
-        &report_type,
-        &start,
-        &end,
-        &as_of_date.format("%Y-%m-%d").to_string(),
-        custom_notes.as_deref(),
-        prompt_override.as_deref(),
-        &locale,
-    )))
-    .await?;
+    let as_of = as_of_date.to_string();
+    let mut data = report_model_data(&dataset, users, projects, project_id.as_deref(), &report_type, &start, &end, &as_of);
     let theme_hint = ppt_template_id.and_then(|template_id| {
         with_workspace_db(&state, &workspace_context, |db| {
             db.templates().map(|templates| {
@@ -3615,20 +3574,20 @@ async fn generate_presentation_plan(
         .ok()
         .flatten()
         .map(|template| {
-            serde_json::to_string(&json!({
+            json!({
                 "name": template.get("name"),
-                "description": template.get("description"),
                 "theme": template.get("theme"),
                 "primaryColor": template.get("primaryColor"),
                 "accentColor": template.get("accentColor"),
                 "backgroundColor": template.get("backgroundColor"),
-            }))
-            .unwrap_or_else(|_| "清晰简洁的商务主题".into())
+            })
         })
     });
-    feature_modules::while_ai_enabled(&state, async {
-        Ok(i18n::REQUEST_LOCALE.scope(locale.clone(), generate_ai_presentation(config, report, theme_hint, prompt_override, &locale)).await)
-    }).await
+    data["theme"] = json!(theme_hint);
+    feature_modules::while_ai_enabled(&state, i18n::REQUEST_LOCALE.scope(locale, async {
+        let report = generate_ai_report(None, dataset, &report_type, &start, &end, &as_of).await?;
+        Ok(generate_ai_presentation(config, report, prompt, &data).await)
+    })).await
 }
 
 #[tauri::command]
@@ -3993,8 +3952,8 @@ async fn register_file_for_transfer(
 }
 
 #[tauri::command]
-fn download_file_from_peer(
-    state: State<AppState>,
+async fn download_file_from_peer(
+    state: State<'_, AppState>,
     url: String,
     destination: String, workspace_context: WorkspaceContext) -> Result<String, String> {
     let runtime = {
@@ -4002,7 +3961,8 @@ fn download_file_from_peer(
         with_workspace_db(&state,&workspace_context,|_| Ok(()))?;
         runtime.clone()
     };
-    runtime.download_file(&url, std::path::Path::new(&destination))
+    tauri::async_runtime::spawn_blocking(move || runtime.download_file(&url, std::path::Path::new(&destination)))
+        .await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -4120,6 +4080,7 @@ fn read_wiki_asset(state: State<'_,AppState>, workspace_context: WorkspaceContex
 
 #[tauri::command]
 async fn save_project_file(
+    app: AppHandle,
     state: State<'_, AppState>,
     project_id: String,
     name: String,
@@ -4152,9 +4113,7 @@ async fn save_project_file(
     hasher.update(&raw_bytes);
     let sha256 = format!("{:x}", hasher.finalize());
 
-    let local_ip = local_ip_address::local_ip()
-        .map(|ip| ip.to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into());
+    let local_ip = network::advertised_ipv4(&app).to_string();
 
     let record = models::ProjectFileRecord { workspace_id: Some(workspace_context.workspace_id.clone()),
         id: file_id,
@@ -4215,6 +4174,7 @@ fn collect_files_recursive(
 
 #[tauri::command]
 async fn upload_project_files_from_paths(
+    app: AppHandle,
     state: State<'_, AppState>,
     project_id: String,
     target_directory: String,
@@ -4232,9 +4192,7 @@ async fn upload_project_files_from_paths(
     use sha2::Digest;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    let local_ip = local_ip_address::local_ip()
-        .map(|ip| ip.to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into());
+    let local_ip = network::advertised_ipv4(&app).to_string();
     let local_port = state.file_server.port();
     let source_node_id = state.network.lock().map_err(|e| e.to_string())?.node_id.clone();
 
@@ -5066,18 +5024,8 @@ pub fn run() {
                 })
                 .on_tray_icon_event(|tray, event| {
                     match event {
-                        TrayIconEvent::Enter { position, .. } | TrayIconEvent::Move { position, .. } => {
-                            let app = tray.app_handle();
-                            if let Some(state) = app.try_state::<AppState>() {
-                                let has_unread = state
-                                    .tray_unread
-                                    .lock()
-                                    .map(|items| !items.is_empty())
-                                    .unwrap_or(false);
-                                if has_unread {
-                                    show_tray_unread_popup_at(app, position.x as i32, position.y as i32);
-                                }
-                            }
+                        TrayIconEvent::Enter { rect, .. } | TrayIconEvent::Move { rect, .. } => {
+                            show_tray_unread_popup(tray.app_handle(), rect);
                         }
                         TrayIconEvent::Leave { .. } => {
                             let app = tray.app_handle().clone();
@@ -5097,6 +5045,13 @@ pub fn run() {
                                     return;
                                 }
                                 if let Some(window) = app.get_webview_window("tray-unread") {
+                                    if let (Ok(cursor), Ok(origin), Ok(size)) = (window.cursor_position(), window.outer_position(), window.outer_size()) {
+                                        let x = cursor.x - f64::from(origin.x);
+                                        let y = cursor.y - f64::from(origin.y);
+                                        if x >= 0.0 && x < f64::from(size.width) && y >= 0.0 && y < f64::from(size.height) {
+                                            return;
+                                        }
+                                    }
                                     let _ = window.hide();
                                 }
                             });
@@ -5104,7 +5059,7 @@ pub fn run() {
                         TrayIconEvent::Click {
                             button: MouseButton::Left,
                             button_state: MouseButtonState::Up,
-                            position,
+                            rect,
                             ..
                         } => {
                             let app = tray.app_handle();
@@ -5113,7 +5068,7 @@ pub fn run() {
                                 .and_then(|state| state.tray_unread.lock().ok().map(|items| !items.is_empty()))
                                 .unwrap_or(false);
                             if has_unread {
-                                show_tray_unread_popup_at(app, position.x as i32, position.y as i32);
+                                show_tray_unread_popup(app, rect);
                             } else {
                                 show_main_window(app);
                             }
@@ -5313,6 +5268,7 @@ pub fn run() {
             switch_workspace,
             update_workspace,
             get_workspace_members,
+            get_workspace_member_deliveries,
             request_workspace_membership,
             review_workspace_membership,
             get_users,
@@ -5431,6 +5387,7 @@ pub fn run() {
             plugins::notifications::respond_plugin_notification,
             reveal_notification_window,
             get_pending_notifications,
+            chat_plugin_invite_available,
             notification_window_ready,
             update_tray_unread_status
         ];

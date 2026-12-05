@@ -37,9 +37,11 @@ import {
 } from '../app/shortcuts';
 import { avatarToTrayRgba } from '../app/trayAvatar';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
-import { taskIdFromLink } from '../utils/taskLinks';
+import { parseTaskReference } from '../utils/taskLinks';
 import { wikiIdFromLink } from '../components/wiki/wikiLinks';
 import { aiConversationIdFromLink } from '../components/ai/aiLinks';
+import type { DesktopNotification } from '../utils/notificationAppearance';
+import { getWorkspaceContext } from '../utils/workspaceContext';
 
 export interface UseAppTauriBridgeParams {
   currentUser: User;
@@ -113,12 +115,13 @@ export function useAppTauriBridge({
   const announcedAssignmentIds = useRef(new Set<string>());
 
   const showDesktopNotification = useCallback(
-    async (title: string, body: string, kind: 'assignment' | 'message' | 'reminder', feature?: 'chat') => {
+    async (title: string, body: string, kind: 'assignment' | 'message' | 'reminder', chat?: Pick<DesktopNotification, 'conversation' | 'mentioned'>) => {
       if (!isTauri()) return false;
       await ApiService.showNotificationWindow({
         id: `${kind}:${crypto.randomUUID()}`,
         kind,
-        feature: feature || (kind === 'message' ? 'chat' : undefined),
+        feature: kind === 'message' ? 'chat' : undefined,
+        ...chat,
         title,
         body,
         createdAt: new Date().toISOString(),
@@ -177,18 +180,15 @@ export function useAppTauriBridge({
     let unlisten: (() => void) | undefined;
     const snoozeTimers: number[] = [];
 
-    listen<{
-      id: string;
-      title: string;
-      body: string;
-      kind: 'assignment' | 'message' | 'reminder';
-      snoozeMinutes: number;
-    }>('notification://snooze', (event) => {
+    listen<Omit<DesktopNotification, 'kind'> & { kind: 'assignment' | 'message' | 'reminder'; snoozeMinutes: number }>('notification://snooze', (event) => {
       if (disposed) return;
-      const { title, body, kind, snoozeMinutes } = event.payload;
+      const { title, body, kind, snoozeMinutes, conversation, mentioned, workspaceId, workspaceRevision } = event.payload;
       const delayMs = Math.max(1, snoozeMinutes) * 60_000;
       const timerId = window.setTimeout(() => {
-        void notificationSender.current(title, body, kind)
+        const scope = getWorkspaceContext();
+        if (workspaceId && (scope?.workspaceId !== workspaceId || scope.revision !== workspaceRevision)) return;
+        if (kind === 'message' && !featureEnabled('chat')) return;
+        void notificationSender.current(title, body, kind, { conversation, mentioned })
           .catch((error) => console.error('Failed to send snoozed notification', error));
       }, delayMs);
       snoozeTimers.push(timerId);
@@ -253,8 +253,12 @@ export function useAppTauriBridge({
   useEffect(() => {
     if (!isTauri()) return;
     let dispose: (() => void) | undefined;
-    listen<ChatConversationRef>('chat://open_conversation', (event) => {
+    let disposed = false;
+    listen<ChatConversationRef & Pick<DesktopNotification, 'workspaceId' | 'workspaceRevision'>>('chat://open_conversation', (event) => {
       const conversation = event.payload;
+      if (disposed || !conversation) return;
+      const scope = getWorkspaceContext();
+      if (conversation.workspaceId && (scope?.workspaceId !== conversation.workspaceId || scope.revision !== conversation.workspaceRevision)) return;
       const target =
         conversation?.kind === 'user'
           ? lanUsersRef.current.find((user) => user.id === conversation.targetId) ||
@@ -276,9 +280,10 @@ export function useAppTauriBridge({
           : null;
       handleOpenLanChat(target || undefined, conversation);
     }).then((unlisten) => {
-      dispose = unlisten;
+      if (disposed) unlisten();
+      else dispose = unlisten;
     });
-    return () => dispose?.();
+    return () => { disposed = true; dispose?.(); };
   }, [handleOpenLanChat, lanUsersRef, unreadSummariesRef]);
 
   useEffect(() => {
@@ -389,8 +394,15 @@ export function useAppTauriBridge({
       if (wiki) { setLinkedWikiId({ id: wiki, nonce: ++linkedWikiNonceRef.current }); setSelectedProjectId(null); setCurrentView('wiki'); return true; }
       const ai = aiConversationIdFromLink(url);
       if (ai) { setLinkedAiConversationId(ai); setSelectedProjectId(null); setCurrentView('ai'); return true; }
-      const task = taskIdFromLink(url);
-      if (task) { setLinkedTaskId(task); return true; }
+      const task = parseTaskReference(url);
+      if (task) {
+        if (task.workspaceId && task.workspaceId !== getWorkspaceContext()?.workspaceId) {
+          window.alert(tr('tasks:taskInfoModal.taskNotFoundOrAccessDenied'));
+        } else {
+          setLinkedTaskId(task.id);
+        }
+        return true;
+      }
       return false;
     };
     const hashChange = () => { openLinkValue(window.location.href); };

@@ -10,7 +10,7 @@
  *   />
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { tr } from '../i18n';
 import { parsePluginInviteMessage } from '../plugins/inviteMessage';
@@ -23,16 +23,32 @@ interface ChatMessageTextProps {
   currentUserNickname?: string;
   currentUserUsername?: string;
   messageId: string;
+  timestamp?: string;
   canAcceptInvite: boolean;
 }
 
-function PluginInviteText({ invite, messageId, canAccept }: {
+function PluginInviteText({ invite, messageId, timestamp, canAccept }: {
   invite: NonNullable<ReturnType<typeof parsePluginInviteMessage>>;
   messageId: string;
+  timestamp?: string;
   canAccept: boolean;
 }) {
   const [status, setStatus] = useState<'idle' | 'pending' | 'accepted' | 'stale' | 'failed'>('idle');
+  const [available, setAvailable] = useState(false);
   const sending = useRef(false);
+  useEffect(() => {
+    if (!canAccept || !isTauri() || status === 'accepted' || status === 'stale') return;
+    let disposed = false;
+    let timer: number | undefined;
+    const refresh = async () => {
+      const active = await invoke<boolean>('chat_plugin_invite_available', { id: invite.id }).catch(() => false);
+      if (disposed) return;
+      setAvailable(active);
+      if (active || Date.now() - Date.parse(timestamp ?? '') < 150_000) timer = window.setTimeout(refresh, 2000);
+    };
+    void refresh();
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [canAccept, invite.id, status, timestamp]);
   const accept = async () => {
     if (sending.current || status === 'accepted' || status === 'stale') return;
     sending.current = true;
@@ -47,7 +63,7 @@ function PluginInviteText({ invite, messageId, canAccept }: {
     }
   };
   const waiting = status === 'pending';
-  const completed = status === 'accepted' || status === 'stale';
+  const completed = status === 'accepted' || status === 'stale' || (!available && !waiting);
   return (
     <span className="whitespace-pre-wrap">
       {invite.text}
@@ -77,10 +93,11 @@ export const ChatMessageText: React.FC<ChatMessageTextProps> = ({
   currentUserNickname,
   currentUserUsername,
   messageId,
+  timestamp,
   canAcceptInvite,
 }) => {
   const invite = parsePluginInviteMessage(messageId, content);
-  if (invite) return <PluginInviteText key={messageId} invite={invite} messageId={messageId} canAccept={canAcceptInvite} />;
+  if (invite) return <PluginInviteText key={messageId} invite={invite} messageId={messageId} timestamp={timestamp} canAccept={canAcceptInvite} />;
   if (!content || !content.includes('@')) {
     return <TaskReferenceText value={content} />;
   }

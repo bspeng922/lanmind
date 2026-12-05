@@ -215,9 +215,7 @@ impl WebRuntime {
             .map(|state| (state.running, state.error.clone()))
             .unwrap_or_else(|_| (false, Some("Web 服务状态不可用".into())));
         let host = if config.bind_address == "0.0.0.0" {
-            local_ip_address::local_ip()
-                .map(|address| address.to_string())
-                .unwrap_or_else(|_| "127.0.0.1".into())
+            crate::network::advertised_ipv4(&self.inner.app).to_string()
         } else {
             config.bind_address.clone()
         };

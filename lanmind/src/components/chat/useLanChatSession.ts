@@ -5,7 +5,7 @@
  *   const session = useLanChatSession({ isOpen, embedded, currentUser, users, projects, targetUser, initialConversation, unreadSummaries, onConversationRead, onActiveConversationChange, searchQuery });
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { tr } from '../../i18n';
@@ -25,7 +25,6 @@ import {
   canManageGroupMembers,
   canTransferOrDeleteGroup,
 } from '../../utils/groupPermissions';
-import { preferredScrollBehavior } from '../../utils/motion';
 import { coalesceRefresh } from '../../utils/refresh';
 import { getWorkspaceContext, scopedStorageKey } from '../../utils/workspaceContext';
 import {
@@ -33,7 +32,6 @@ import {
   CHAT_PAGE_SIZE,
   conversationKeyForTarget,
   deduplicateMessages,
-  INITIAL_CHAT_LIMIT,
   STORAGE_KEY_GROUPS,
   STORAGE_KEY_MESSAGES,
   type ActiveTargetType,
@@ -193,6 +191,8 @@ export function useLanChatSession({
   useEffect(() => { onActiveConversationChangeRef.current = onActiveConversationChange; });
   const lastReportedConversationKeyRef = useRef<string | null>(initialTargetKey);
 
+  useLayoutEffect(() => { activeTargetRef.current = activeTarget; }, [activeTarget]);
+
   const selectTarget = useCallback((target: ActiveTargetType) => {
     const key = conversationKeyForTarget(target);
     activeTargetRef.current = target;
@@ -203,7 +203,6 @@ export function useLanChatSession({
   }, []);
 
   useEffect(() => {
-    activeTargetRef.current = activeTarget;
     if (!isOpen && !embedded) return;
     const currentKey = conversationKeyForTarget(activeTarget);
     if (lastReportedConversationKeyRef.current === currentKey) return;
@@ -246,7 +245,10 @@ export function useLanChatSession({
   const loadingHistoryRef = useRef(false);
   const historyRequestRef = useRef(0);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageRowsRef = useRef<HTMLDivElement>(null);
+  const historyAnchorRef = useRef<{ id: string; top: number } | null>(null);
+  const lastScrollTopRef = useRef(0);
+  const nearBottomRef = useRef(true);
   const messageElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const readObserverRef = useRef<IntersectionObserver | null>(null);
   const tallMessageObserverRef = useRef<IntersectionObserver | null>(null);
@@ -271,36 +273,55 @@ export function useLanChatSession({
   }, []);
 
   const loadConversationHistory = useCallback(
-    async (target: ActiveTargetType, reset: boolean) => {
-      if (!isTauri() || (!reset && loadingHistoryRef.current)) return;
+    async (target: ActiveTargetType, mode: 'initial' | 'older' | 'refresh') => {
+      if (!isTauri() || (mode === 'older' && loadingHistoryRef.current)) return;
       const key = conversationKeyForTarget(target);
-      const requestId = reset ? ++historyRequestRef.current : historyRequestRef.current;
-      if (reset) {
+      const requestId = historyRequestRef.current;
+      if (mode === 'initial') {
         historyConversationKeyRef.current = key;
         historyCursorRef.current = undefined;
         hasMoreHistoryRef.current = false;
         setMessages([]);
-      } else if (historyConversationKeyRef.current !== key || !hasMoreHistoryRef.current) {
+      } else if (historyConversationKeyRef.current !== key || (mode === 'older' && !hasMoreHistoryRef.current)) {
         return;
       }
-      loadingHistoryRef.current = true;
-      setLoadingHistory(true);
+      if (mode !== 'refresh') {
+        loadingHistoryRef.current = true;
+        setLoadingHistory(true);
+      }
       try {
         const page = await ApiService.getChatMessagePage({
           currentUserId: currentUser.id,
           conversationType: target.type,
           targetId: target.type === 'broadcast' ? undefined : target.type === 'user' ? target.user.id : target.group.id,
-          cursor: historyCursorRef.current,
-          limit: reset ? INITIAL_CHAT_LIMIT : CHAT_PAGE_SIZE,
+          cursor: mode === 'older' ? historyCursorRef.current : undefined,
+          limit: CHAT_PAGE_SIZE,
         });
         if (historyRequestRef.current !== requestId || historyConversationKeyRef.current !== key) return;
-        historyCursorRef.current = page.nextCursor;
-        hasMoreHistoryRef.current = page.hasMore;
-        setMessages((previous) => deduplicateMessages([...page.messages, ...previous]));
+        if (mode !== 'refresh') {
+          historyCursorRef.current = page.nextCursor;
+          hasMoreHistoryRef.current = page.hasMore;
+        }
+        if (mode === 'older' && page.messages.length) {
+          const firstRow = messagesContainerRef.current?.querySelector<HTMLElement>('[data-chat-message-id]');
+          const id = firstRow?.dataset.chatMessageId;
+          if (firstRow && id) historyAnchorRef.current = { id, top: firstRow.getBoundingClientRect().top };
+        }
+        setMessages((previous) => {
+          if (mode !== 'refresh') return deduplicateMessages([...page.messages, ...previous]);
+          const refreshed = new Map(page.messages.map(message => [message.id, message]));
+          const merged = previous.map(message => {
+            const updated = refreshed.get(message.id);
+            if (!updated) return message;
+            refreshed.delete(message.id);
+            return { ...updated, readBy: Array.from(new Set([...(message.readBy || []), ...(updated.readBy || [])])) };
+          });
+          return [...merged, ...refreshed.values()];
+        });
       } catch (error) {
         console.error('Failed to load paged chat history', error);
       } finally {
-        if (historyRequestRef.current === requestId) {
+        if (mode !== 'refresh' && historyRequestRef.current === requestId) {
           loadingHistoryRef.current = false;
           setLoadingHistory(false);
         }
@@ -309,20 +330,27 @@ export function useLanChatSession({
     [currentUser.id],
   );
 
-  const loadOlderHistory = useCallback(async () => {
+  const loadOlderHistory = useCallback(() => loadConversationHistory(activeTargetRef.current, 'older'), [loadConversationHistory]);
+
+  const onMessagesScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+    if (scrollTop === lastScrollTopRef.current) return;
+    const movedUp = scrollTop < lastScrollTopRef.current;
+    lastScrollTopRef.current = scrollTop;
+    nearBottomRef.current = scrollHeight - scrollTop - clientHeight < 120;
+    if (movedUp && scrollTop <= 80) void loadOlderHistory();
+  }, [loadOlderHistory]);
+
+  const centerMessage = useCallback((id: string) => {
     const container = messagesContainerRef.current;
-    if (!container || loadingHistoryRef.current || !hasMoreHistoryRef.current) return;
-    const conversationKey = conversationKeyForTarget(activeTarget);
-    const previousHeight = container.scrollHeight;
-    await loadConversationHistory(activeTarget, false);
-    if (historyConversationKeyRef.current !== conversationKey) return;
-    window.requestAnimationFrame(() => {
-      const current = messagesContainerRef.current;
-      if (current && historyConversationKeyRef.current === conversationKey) {
-        current.scrollTop += current.scrollHeight - previousHeight;
-      }
-    });
-  }, [activeTarget, loadConversationHistory]);
+    const row = messageElementRefs.current[id];
+    if (!container || !row) return false;
+    const bounds = row.getBoundingClientRect();
+    container.scrollTop += bounds.top - container.getBoundingClientRect().top + (bounds.height - container.clientHeight) / 2;
+    lastScrollTopRef.current = container.scrollTop;
+    nearBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 120;
+    return true;
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem(scopedStorageKey(STORAGE_KEY_GROUPS), JSON.stringify(groups)); }
@@ -451,14 +479,6 @@ export function useLanChatSession({
       if (event.payload?.id) setMessages((prev) => prev.filter((m) => m.id !== event.payload.id));
     }).then((d) => (disposed ? d() : disposers.push(d)));
 
-    listen<{ message_ids: string[]; reader_id: string }>('chat://messages_read', (event) => {
-      const { message_ids, reader_id } = event.payload || {};
-      if (Array.isArray(message_ids) && reader_id) {
-        const idSet = new Set(message_ids);
-        setMessages((prev) => prev.map((m) => (idSet.has(m.id) && !(m.readBy || []).includes(reader_id) ? { ...m, readBy: [...(m.readBy || []), reader_id] } : m)));
-      }
-    }).then((d) => (disposed ? d() : disposers.push(d)));
-
     listen<LanGroupAnnouncement>('chat://announcement_updated', (event) => {
       const ann = event.payload;
       if ((ann.workspaceId && ann.workspaceId !== getWorkspaceContext()?.workspaceId) || !ann?.groupId) return;
@@ -490,7 +510,7 @@ export function useLanChatSession({
       const t = activeTargetRef.current;
       await Promise.all([
         loadDesktopHistory(),
-        loadConversationHistory(t, true),
+        loadConversationHistory(t, 'refresh'),
         t.type === 'group' ? ApiService.getGroupAnnouncements(t.group.id).then(items => {
           if (!disposed && conversationKeyForTarget(activeTargetRef.current) === conversationKeyForTarget(t)) setAnnouncements(items);
         }).catch(console.error) : undefined,
@@ -506,18 +526,15 @@ export function useLanChatSession({
     return () => { disposed = true; disposers.forEach((d) => d()); };
   }, [isOpen, currentUser.id, initialConversation?.kind, initialConvTargetId, loadConversationHistory]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen || !isTauri()) return;
-    void loadConversationHistory(activeTargetRef.current, true);
+    void loadConversationHistory(activeTargetRef.current, 'initial');
+    return () => {
+      ++historyRequestRef.current;
+      historyAnchorRef.current = null;
+      historyConversationKeyRef.current = '';
+    };
   }, [activeConversationKey, isOpen, loadConversationHistory]);
-
-  useEffect(() => {
-    const container = messagesContainerRef.current;
-    if (!container || !isOpen || !isTauri()) return;
-    const onScroll = () => { if (container.scrollTop <= 80) void loadOlderHistory(); };
-    container.addEventListener('scroll', onScroll, { passive: true });
-    return () => container.removeEventListener('scroll', onScroll);
-  }, [isOpen, loadOlderHistory]);
 
   useEffect(() => {
     setAnnouncements([]);
@@ -598,32 +615,48 @@ export function useLanChatSession({
     [activeTarget, currentUser.id, messages],
   );
 
-  const previousScrollConversationRef = useRef('');
-  const previousVisibleMessageCountRef = useRef(0);
-  useEffect(() => {
+  const shownHistoryRef = useRef<{ conversation: string; lastMessageId?: string } | null>(null);
+  useLayoutEffect(() => {
     if (!isOpen) {
-      previousScrollConversationRef.current = '';
-      previousVisibleMessageCountRef.current = 0;
+      shownHistoryRef.current = null;
       return;
     }
-    const isSame = previousScrollConversationRef.current === activeConversationKey;
-    const count = conversationMessages.length;
-    const prevCount = previousVisibleMessageCountRef.current;
     const container = messagesContainerRef.current;
-    const isNearBottom = container ? container.scrollHeight - container.scrollTop - container.clientHeight < 120 : true;
-    const firstUnread = conversationMessages.find((m) => m.senderId !== currentUser.id && !m.readBy?.includes(currentUser.id));
-    if (!isSame || (count > prevCount && (prevCount === 0 || isNearBottom))) {
-      window.requestAnimationFrame(() => {
-        if (firstUnread && (!isSame || prevCount === 0) && messageElementRefs.current[firstUnread.id]) {
-          messageElementRefs.current[firstUnread.id]?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
-        } else {
-          messagesEndRef.current?.scrollIntoView({ behavior: preferredScrollBehavior() });
-        }
-      });
+    if (!container || loadingHistoryRef.current) return;
+    const previous = shownHistoryRef.current;
+    const lastMessageId = conversationMessages.at(-1)?.id;
+    const anchor = historyAnchorRef.current;
+    historyAnchorRef.current = null;
+    if (anchor) {
+      const row = messageElementRefs.current[anchor.id];
+      if (row) container.scrollTop += row.getBoundingClientRect().top - anchor.top;
+      lastScrollTopRef.current = container.scrollTop;
+      nearBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 120;
+    } else if (previous?.conversation !== activeConversationKey
+      || (nearBottomRef.current && previous.lastMessageId !== lastMessageId)) {
+      // The first page arrives asynchronously. Position it before the browser paints it.
+      container.scrollTop = container.scrollHeight;
+      lastScrollTopRef.current = container.scrollTop;
+      nearBottomRef.current = true;
     }
-    previousScrollConversationRef.current = activeConversationKey;
-    previousVisibleMessageCountRef.current = count;
-  }, [activeConversationKey, conversationMessages, currentUser.id, isOpen]);
+    shownHistoryRef.current = { conversation: activeConversationKey, lastMessageId };
+  }, [activeConversationKey, conversationMessages, isOpen, loadingHistory]);
+
+  const hasConversationMessages = conversationMessages.length > 0;
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    const rows = messageRowsRef.current;
+    if (!isOpen || !hasConversationMessages || !container || !rows || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      // Images and other message content can finish sizing after the first paint.
+      if (!nearBottomRef.current || loadingHistoryRef.current) return;
+      container.scrollTop = container.scrollHeight;
+      lastScrollTopRef.current = container.scrollTop;
+    });
+    observer.observe(rows);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [hasConversationMessages, isOpen]);
 
   return {
     projectsById,
@@ -646,8 +679,9 @@ export function useLanChatSession({
     serverSearchResults,
     serverSearchTotal,
     messagesContainerRef,
-    messagesEndRef,
-    messageElementRefs,
+    messageRowsRef,
+    onMessagesScroll,
+    centerMessage,
     registerMessageElement,
     visibleGroups,
     isActiveProjectGroupReadOnly,

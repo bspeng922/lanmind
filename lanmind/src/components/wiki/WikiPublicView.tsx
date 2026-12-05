@@ -50,7 +50,7 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
   const [documents, setDocuments] = useState<WikiDocument[]>([]);
   const [workspaceName, setWorkspaceName] = useState<string>('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<'unavailable' | 'connection' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [copied, setCopied] = useState(false);
   const workspace = new URLSearchParams(window.location.search).get('workspace');
@@ -67,19 +67,19 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
     fetch(`/api/public/wiki/${encodeURIComponent(docId)}${shareQuery}`)
       .then(async (res) => {
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || tr('wiki:wikiPublic.notFound'));
+          if (!cancelled) setError([401, 403, 404, 410].includes(res.status) ? 'unavailable' : 'connection');
+          return null;
         }
         return res.json();
       })
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled || !data) return;
         setCurrentDoc(data);
         if (data.workspaceName) setWorkspaceName(data.workspaceName);
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : String(err));
+        setError('connection');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -258,10 +258,10 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
           )}
 
           {error && !loading && (
-            <div className="mx-auto max-w-lg rounded-2xl border border-danger/30 bg-danger/10 p-6 text-center">
+            <div role="alert" className="mx-auto max-w-lg rounded-2xl border border-danger/30 bg-danger/10 p-6 text-center">
               <AlertCircle className="mx-auto h-8 w-8 text-danger" />
-              <h3 className="mt-3 text-sm font-bold text-danger">{error}</h3>
-              <p className="mt-1 text-xs text-sub">请检查链接是否完整或工作区局域网服务是否正常运行。</p>
+              <h3 className="mt-3 text-sm font-bold text-danger">{tr(error === 'unavailable' ? 'wiki:wikiPublic.shareUnavailable' : 'wiki:wikiPublic.connectionFailed')}</h3>
+              <p className="mt-1 text-xs text-sub">{tr(error === 'unavailable' ? 'wiki:wikiPublic.askPublisher' : 'wiki:wikiPublic.checkConnection')}</p>
               {onEnterTaskApp && (
                 <button
                   type="button"

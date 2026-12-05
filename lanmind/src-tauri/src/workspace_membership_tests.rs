@@ -44,7 +44,7 @@ fn seal(body: &MemberDelivery, sender: &Database, recipient: &Database) -> Membe
     let recipient_key = bytes32(&recipient.device_public_keys().unwrap().1).unwrap();
     let shared = secret.diffie_hellman(&PublicKey::from(recipient_key)).to_bytes();
     let nonce = [3; 12];
-    let mut packet = MembershipPacket { kind: "workspaceMembership".into(), sender_id: sender.current_user_id().unwrap(), recipient_id: recipient.current_user_id().unwrap(), ephemeral_key: STANDARD.encode(PublicKey::from(&secret).to_bytes()), nonce: STANDARD.encode(nonce), payload: String::new(), signature: String::new() };
+    let mut packet = MembershipPacket { kind: "workspaceMembership".into(), sender_id: sender.current_user_id().unwrap(), recipient_id: recipient.current_user_id().unwrap(), ephemeral_key: STANDARD.encode(PublicKey::from(&secret).to_bytes()), nonce: STANDARD.encode(nonce), payload: String::new(), signature: String::new(), delivery: None };
     let aad = format!("{}:{}", packet.sender_id, packet.recipient_id);
     packet.payload = STANDARD.encode(MembershipPacket::cipher(shared).unwrap().encrypt(Nonce::from_slice(&nonce), Payload { msg: &serde_json::to_vec(body).unwrap(), aad: aad.as_bytes() }).unwrap());
     packet.signature = sender.sign_device_message(&packet.body().unwrap()).unwrap();
@@ -89,6 +89,24 @@ fn encrypted_grant_adds_workspace_without_switching_and_is_idempotent() {
     assert_eq!(member.workspace_token().unwrap(), owner.workspace_token().unwrap());
     assert!(member.review_workspace_membership("owner", true, Some("admin"), "member").is_err());
     assert!(member.conn.query_row("SELECT protected_secret FROM workspace_management_keys WHERE workspace_id=?", [&workspace.id], |r| r.get::<_, Option<String>>(0)).unwrap().is_none());
+}
+
+#[test]
+fn invitation_is_delivered_only_after_the_recipient_confirms_it() {
+    let owner = database("owner");
+    let member = database("member");
+    let workspace = owner.workspace_record().unwrap();
+    let packet = grant(&owner, &member, "member");
+    assert_eq!(owner.workspace_member_deliveries(&workspace.id, "owner").unwrap().get("member"), Some(&false));
+
+    let incorrect_signature = owner.sign_membership_confirmation(&packet).unwrap();
+    assert!(owner.record_membership_confirmation(&packet, &incorrect_signature).is_err());
+
+    member.receive_membership_packet(&packet).unwrap();
+    let signature = member.sign_membership_confirmation(&packet).unwrap();
+    owner.record_membership_confirmation(&packet, &signature).unwrap();
+    assert_eq!(owner.workspace_member_deliveries(&workspace.id, "owner").unwrap().get("member"), Some(&true));
+    assert!(owner.workspace_member_deliveries(&workspace.id, "member").unwrap().is_empty());
 }
 
 #[test]

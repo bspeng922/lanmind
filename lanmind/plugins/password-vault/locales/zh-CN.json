@@ -1,4 +1,9 @@
 {
+  "myShareFingerprint": "我的分享指纹",
+  "myShareFingerprintHint": "把此指纹提供给发送者，供对方核对后发送加密分享。",
+  "showMyShareFingerprint": "查看指纹",
+  "copyMyShareFingerprint": "复制指纹",
+  "myShareFingerprintCopied": "分享指纹已复制",
   "plugin": { "name": "密码库", "description": "管理个人密码和 SSH 密钥，支持文件夹、加密备份及局域网安全分享。" },
   "title": "密码库", "subtitle": "本机个人密码库，可跨工作区使用。",
   "desktopOnly": "请在桌面应用中使用密码库。", "loading": "正在读取密码库…",

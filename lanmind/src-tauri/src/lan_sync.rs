@@ -605,6 +605,7 @@ impl Database {
             ("task", "create") => payload["parentTaskId"].as_str().map(|id| ("tasks", id)),
             ("task_comment", "create") => payload["taskId"].as_str().map(|id| ("tasks", id)),
             ("task_comment", "update" | "delete") => Some(("task_comments", op.entity_id.as_str())),
+            ("chat_message", "read") => Some(("chat_messages", op.entity_id.as_str())),
             ("chat_message" | "group_announcement", "create" | "update") => payload
                 .get("groupId")
                 .or_else(|| payload.get("group_id"))

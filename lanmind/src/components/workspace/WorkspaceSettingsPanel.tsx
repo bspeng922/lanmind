@@ -49,6 +49,8 @@ import { WorkspaceOrgMemberList } from './org/WorkspaceOrgMemberList';
 import { OrgUnitTreeSelect } from './org/OrgUnitTreeSelect';
 
 import { isDefaultWorkspaceName } from '../../utils/workspacePresentation';
+import { invoke } from '../../services/api';
+import { visiblePolling } from '../../utils/refresh';
 
 interface WorkspaceSettingsPanelProps {
   workspace: Workspace | null;
@@ -80,6 +82,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   const [name, setName] = useState(workspace?.name ?? '');
   const [timezone, setTimezone] = useState(workspace?.timezone ?? '');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [deliveries, setDeliveries] = useState<Record<string, boolean>>({});
   const [knownCandidates, setKnownCandidates] = useState<User[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(false);
@@ -391,12 +394,27 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   );
 
 
+  const isOwner = workspace?.ownerId === currentUser.id;
+  const visibleTab = activeTab === 'dissolve' && !isOwner ? 'general' : activeTab;
+  useEffect(() => {
+    setDeliveries({});
+    if (!canManage || !workspace?.id || visibleTab !== 'users') return;
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const result = await invoke<Record<string, boolean>>('get_workspace_member_deliveries');
+        if (!disposed && result) setDeliveries(result);
+      } catch {
+        // Status stays hidden if a sender cannot query confirmations.
+      }
+    };
+    void refresh();
+    const stopPolling = visiblePolling(refresh, 3000);
+    return () => { disposed = true; stopPolling(); };
+  }, [canManage, visibleTab, workspace?.id]);
   if (!workspace) {
     return <p className="text-xs text-quiet">{tr('settings:workspaceSettings.title')}</p>;
   }
-
-  const isOwner = workspace.ownerId === currentUser.id;
-  const visibleTab = activeTab === 'dissolve' && !isOwner ? 'general' : activeTab;
   const tabs = [
     { id: 'general', label: 'settings:workspaceSettings.tabGeneral', Icon: Building2 },
     { id: 'users', label: 'settings:workspaceSettings.tabUsersOrg', Icon: Users },
@@ -646,6 +664,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
           <div className="workspace-organization-members min-w-0 p-4 flex flex-col bg-surface">
             <WorkspaceOrgMemberList
               members={admittedMembers}
+              deliveries={deliveries}
               users={users}
               currentUser={currentUser}
               selectedUnitId={selectedUnitId}

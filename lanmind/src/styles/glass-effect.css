@@ -910,7 +910,6 @@
   /* L4: Standalone Floating Windows & Pills */
   :root[data-glass-effect] :is(
     .notification-card,
-    .tray-unread-card,
     .ai-prompts-timeline-pill,
     .wiki-outline-pill,
     .wiki-discussion-trigger,
@@ -1069,7 +1068,6 @@
       .desktop-cal-task-modal,
       .desktop-cal-task-info-modal,
       .notification-card,
-      .tray-unread-card,
       .quick-add-card:not(.quick-add-modal-card),
       .app-toast,
       .desktop-cal-popover,
@@ -1156,7 +1154,7 @@
       .notification-card, .notification-inner-card, .notification-snooze-trigger, .notification-snooze-menu,
       .desktop-calendar-window, .desktop-calendar-header, .desktop-cal-nav-group, .desktop-cal-btn, .desktop-cal-weekdays, .desktop-cal-weeknum, .desktop-cal-cell, .desktop-cal-agenda-card, .desktop-cal-popover, .desktop-cal-day-popover,
       .desktop-cal-task-modal, .desktop-cal-task-info-modal, .desktop-cal-mode-switch,
-      .quick-add-host-shell, .quick-add-card, .tray-unread-card,
+      .quick-add-host-shell, .quick-add-card,
       .theme-btn-primary, .theme-btn-secondary, .ui-button, .ui-icon-button, .ui-cancel-button, .ui-modal-close-btn, .ui-switch, .ui-switch-thumb,
       .glass-panel, .glass-popover, .glass-pill,
       :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-elevated, .bg-card, section)

@@ -7,8 +7,9 @@ import { isUserMentioned } from '../../utils/chatMentions';
 import { tr } from '../../i18n';
 import { parsePluginInviteMessage } from '../../plugins/inviteMessage';
 import { featureEnabled, useFeatures } from '../state';
+import type { DesktopNotification } from '../../utils/notificationAppearance';
 
-type Notify = (title: string, body: string, kind: 'message' | 'reminder', feature?: 'chat') => Promise<boolean>;
+type Notify = (title: string, body: string, kind: 'message', chat: Pick<DesktopNotification, 'conversation' | 'mentioned'>) => Promise<boolean>;
 
 /** Chat owns its event subscriptions; disabling it leaves task notification handlers alone. */
 export function useChatNotifications(user: User, refreshUnread: () => Promise<void>, notify: Notify) {
@@ -30,14 +31,18 @@ export function useChatNotifications(user: User, refreshUnread: () => Promise<vo
       const mentioned = isUserMentioned(message, user.id, user.nickname, user.username);
       const title = mentioned ? tr('common:app.userMentionedYou', { value0: message.senderName }) : tr('common:app.newMessageFrom', { value0: message.senderName });
       const body = message.type === 'vault_share' ? tr('vault:shareCard') : message.type === 'text' ? message.content : message.fileName || tr('common:app.fileReceived');
-      void notify(title, body, mentioned ? 'reminder' : 'message', 'chat').catch(error => console.error('Failed to send chat notification', error));
+      const conversation = message.groupId
+        ? { kind: 'group' as const, targetId: message.groupId }
+        : message.receiverId ? { kind: 'user' as const, targetId: message.senderId } : { kind: 'broadcast' as const };
+      void notify(title, body, 'message', { conversation: { ...conversation, messageId: message.id }, mentioned })
+        .catch(error => console.error('Failed to send chat notification', error));
     }).then(subscribe);
     void listen<LanGroupAnnouncement & { workspaceRevision?: number }>('chat://announcement_received', event => {
       const announcement = event.payload;
       if (!currentScope(announcement) || !announcement.groupId) return;
       void notify(
         tr('common:app.postedAGroupAnnouncement', { value0: announcement.authorName || tr('common:labels.groupAdministrator') }),
-        `${announcement.title}\n${announcement.content}`, 'message', 'chat',
+        `${announcement.title}\n${announcement.content}`, 'message', { conversation: { kind: 'group', targetId: announcement.groupId } },
       ).catch(error => console.error('Failed to send group announcement notification', error));
     }).then(subscribe);
     return () => { disposed = true; disposers.forEach(dispose => dispose()); };

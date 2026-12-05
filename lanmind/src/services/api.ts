@@ -13,7 +13,7 @@ import { localizedError } from '../i18n/messages';
 import { currentLocale } from '../i18n/core';
 import type { LocaleState } from '../i18n/preferences';
 import type { LocalePreference } from '../i18n/registry';
-import type { PageRequest, RecordPage, SyncLogPage } from '../types';
+import type { ChatConversationRef, PageRequest, RecordPage, SyncLogPage } from '../types';
 import {
   disable as disableAutostart,
   enable as enableAutostart,
@@ -1266,6 +1266,8 @@ export class ApiService {
   static async showNotificationWindow(notification: {
     id: string;
     feature?: 'chat';
+    conversation?: ChatConversationRef;
+    mentioned?: boolean;
     kind: 'assignment' | 'message' | 'reminder';
     title: string;
     body: string;

@@ -913,6 +913,14 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator {
   outline: none;
 }
 
+@supports (field-sizing: content) {
+  .report-prompt-editor {
+    field-sizing: content;
+    height: auto;
+    min-height: 9rem;
+  }
+}
+
 .report-prompt-meta {
   color: var(--text-sub);
 }

@@ -127,6 +127,10 @@ fn dispatch(
             .vault
             .reset_vault(storage::text(&payload, "confirmText")?, expected),
         "activity" => state.vault.activity(expected),
+        "shareFingerprint" => {
+            state.vault.activity(expected)?;
+            Ok(json!(state.vault.public_info()?.fingerprint))
+        }
         "destroy" => state
             .vault
             .destroy(storage::text(&payload, "currentPassword")?, expected),

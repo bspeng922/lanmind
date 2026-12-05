@@ -60,7 +60,8 @@ export interface ChatConversationViewProps {
   canManageActiveGroupMembers: boolean;
   onGroupUpdated: (updatedGroup: LanChatGroup) => void;
   messagesContainerRef: React.RefObject<HTMLDivElement | null>;
-  messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  messageRowsRef: React.RefObject<HTMLDivElement | null>;
+  onMessagesScroll: React.UIEventHandler<HTMLDivElement>;
   hasMoreHistory: boolean;
   loadingHistory: boolean;
   onLoadOlderHistory: () => void;
@@ -100,7 +101,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
   canManageActiveGroupMembers,
   onGroupUpdated,
   messagesContainerRef,
-  messagesEndRef,
+  messageRowsRef,
+  onMessagesScroll,
   hasMoreHistory,
   loadingHistory,
   onLoadOlderHistory,
@@ -186,7 +188,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
         />
       )}
 
-      <div ref={messagesContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3">
+      <div ref={messagesContainerRef} onScroll={onMessagesScroll}
+        className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3 scroll-auto [overflow-anchor:none]">
         {hasMoreHistory && !loadingHistory && (
           <div className="flex justify-center">
             <button
@@ -216,7 +219,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             {activeUnreadIds.size > 99 ? '99+' : activeUnreadIds.size} {tr('chat:lanChatModal.newMessages')}
           </button>
         )}
-        {threadRows.length === 0 ? (
+        {threadRows.length === 0 && !loadingHistory ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-subtle bg-surface text-quiet">
               <MessageSquare className="h-5 w-5" />
@@ -225,7 +228,8 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             <p className="mt-1 max-w-sm text-meta leading-5 text-quiet">{tr('chat:workspace.emptyConversationHint')}</p>
           </div>
         ) : (
-          threadRows.map((row) => (
+          <div ref={messageRowsRef} className="flex shrink-0 flex-col gap-1">
+            {threadRows.map((row) => (
             <React.Fragment key={row.message.id}>
               {row.dayLabel && (
                 <div className="my-2 flex select-none items-center gap-2">
@@ -252,9 +256,9 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
                 onOpenReadReceipts={onOpenReadReceipts}
               />
             </React.Fragment>
-          ))
+            ))}
+          </div>
         )}
-        <div ref={messagesEndRef} />
       </div>
     </>
   );

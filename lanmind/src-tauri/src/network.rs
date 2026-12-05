@@ -13,13 +13,14 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit},
     ChaCha20Poly1305, Key, Nonce,
 };
+use if_addrs::{IfAddr, Ifv4Addr};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
@@ -43,6 +44,7 @@ const CONNECTION_LIMIT: usize = 16;
 const PEER_ONLINE_TIMEOUT_SECS: i64 = 10;
 const FILE_CHUNK_SIZE: usize = 1024 * 1024;
 const FILE_FRAME_OVERHEAD: usize = 12 + 16;
+const MAX_CHAT_FILE_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct NetworkRuntime {
@@ -54,7 +56,7 @@ pub struct NetworkRuntime {
     pub listening_port: u16,
     pub http_file_port: Arc<std::sync::atomic::AtomicU16>,
     peers: Arc<Mutex<HashMap<String, PeerInfo>>>,
-    files: Arc<Mutex<HashMap<String, PathBuf>>>,
+    db: Arc<Mutex<Database>>,
     pub(crate) shares: Arc<shared_files::SharedFiles>,
     app: AppHandle,
     workspace_key: [u8; 32],
@@ -198,7 +200,6 @@ pub fn start(
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let tcp_port = listener.local_addr().map(|addr| addr.port()).unwrap_or(0);
     let peers = Arc::new(Mutex::new(HashMap::new()));
-    let files = Arc::new(Mutex::new(HashMap::new()));
     let shares = Arc::new(shared_files::SharedFiles::new(db.clone())?);
     let workspace_key = derive_workspace_key(&workspace_token);
     let runtime = NetworkRuntime {
@@ -210,7 +211,7 @@ pub fn start(
         listening_port: tcp_port,
         http_file_port: Arc::new(std::sync::atomic::AtomicU16::new(0)),
         peers: peers.clone(),
-        files: files.clone(),
+        db: db.clone(),
         shares: shares.clone(),
         app: app.clone(),
         workspace_key,
@@ -277,6 +278,58 @@ struct PeerFlight {
     peers: Arc<Mutex<HashSet<String>>>,
     user_id: String,
 }
+
+#[derive(Clone)]
+struct LanInterface {
+    address: Ifv4Addr,
+    tunnel: bool,
+}
+
+impl LanInterface {
+    fn priority(&self) -> u8 {
+        if self.tunnel { 0 } else if self.address.ip.is_link_local() { 1 } else { 2 }
+    }
+
+    fn contains(&self, peer: Ipv4Addr) -> bool {
+        if self.address.prefixlen == 0 { return false; }
+        let mask = u32::from(self.address.netmask);
+        u32::from(self.address.ip) & mask == u32::from(peer) & mask
+    }
+}
+
+fn lan_interfaces() -> Vec<LanInterface> {
+    if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter_map(|interface| {
+        if !interface.is_oper_up() || interface.is_loopback() { return None; }
+        let name = interface.name.to_ascii_lowercase();
+        let tunnel = interface.is_p2p() || ["tun", "tap", "vpn", "tailscale", "zerotier", "clash", "mihomo", "wintun", "wireguard", "vmnet", "vethernet", "virtualbox"]
+            .iter().any(|hint| name.contains(hint));
+        let IfAddr::V4(address) = interface.addr else { return None; };
+        // The benchmarking network is also commonly used for fake IPs by TUN proxies.
+        let [first, second, ..] = address.ip.octets();
+        if address.ip.is_unspecified() || address.ip.is_multicast() || (first == 198 && matches!(second, 18 | 19)) { return None; }
+        Some(LanInterface { address, tunnel })
+    }).collect()
+}
+
+pub(crate) fn lan_http_hosts() -> Vec<String> {
+    let mut hosts = vec!["localhost".into(), Ipv4Addr::LOCALHOST.to_string()];
+    hosts.extend(lan_interfaces().into_iter().map(|interface| interface.address.ip.to_string()));
+    hosts
+}
+
+pub(crate) fn advertised_ipv4(app: &AppHandle) -> Ipv4Addr {
+    let peers = app.try_state::<crate::AppState>().and_then(|state| state.network.try_lock().ok().map(|network| {
+        network.snapshot().peers.into_iter()
+            .filter_map(|peer| peer.address.parse::<Ipv4Addr>().ok()).collect::<Vec<_>>()
+    })).unwrap_or_default();
+    let default = local_ip_address::local_ip().ok();
+    lan_interfaces().into_iter().max_by_key(|interface| (
+        interface.priority(),
+        peers.iter().filter(|&&peer| interface.contains(peer)).count(),
+        default == Some(IpAddr::V4(interface.address.ip)),
+        std::cmp::Reverse(interface.address.ip),
+    )).map_or(Ipv4Addr::LOCALHOST, |interface| interface.address.ip)
+}
 impl PeerFlight {
     fn begin(peers: &Arc<Mutex<HashSet<String>>>, user_id: &str) -> Option<Self> {
         let mut active = peers.lock().ok()?;
@@ -307,8 +360,24 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
         let _ = receiver.join_multicast_v4(&DISCOVERY_MULTICAST_ADDRESS, &Ipv4Addr::UNSPECIFIED);
     }
     let mut last_announcement = SystemTime::now() - Duration::from_secs(5);
+    let mut interfaces = Vec::new();
+    let mut joined = HashSet::new();
     while !runtime.stopped.load(std::sync::atomic::Ordering::Acquire) {
         if last_announcement.elapsed().unwrap_or_default() >= Duration::from_secs(3) {
+            interfaces = lan_interfaces();
+            if let Some(receiver) = &receiver {
+                let active: HashSet<_> = interfaces.iter().map(|interface| interface.address.ip).collect();
+                joined.retain(|ip| {
+                    if active.contains(ip) { return true; }
+                    let _ = receiver.leave_multicast_v4(&DISCOVERY_MULTICAST_ADDRESS, ip);
+                    false
+                });
+                for ip in active.difference(&joined).copied().collect::<Vec<_>>() {
+                    if receiver.join_multicast_v4(&DISCOVERY_MULTICAST_ADDRESS, &ip).is_ok() {
+                        joined.insert(ip);
+                    }
+                }
+            }
             let display_name = db
                 .lock()
                 .ok()
@@ -352,17 +421,20 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                 }
             }
             let bytes = serde_json::to_vec(&packet).unwrap_or_default();
+            // Lifecycle notices also reach peers in other workspaces.
+            let notices = db.lock().ok().and_then(|db| db.dissolution_packets().ok()).unwrap_or_default();
+            let packets = std::iter::once(bytes).chain(notices.iter().filter_map(|notice| serde_json::to_vec(notice).ok())).collect::<Vec<_>>();
+            for interface in &interfaces {
+                let Some(broadcast) = interface.address.broadcast else { continue; };
+                if let Ok(socket) = UdpSocket::bind((interface.address.ip, 0)) {
+                    let _ = socket.set_broadcast(true);
+                    for packet in &packets { let _ = socket.send_to(packet, (broadcast, DISCOVERY_PORT)); }
+                }
+            }
             if let Some(sender) = &sender {
-                let _ = sender.send_to(&bytes, ("255.255.255.255", DISCOVERY_PORT));
-                let _ = sender.send_to(&bytes, (DISCOVERY_MULTICAST_ADDRESS, DISCOVERY_PORT));
-                // Lifecycle notices are independent of the active workspace.
-                // Every recipient retains and relays them for returning peers.
-                let notices = db.lock().ok().and_then(|db| db.dissolution_packets().ok()).unwrap_or_default();
-                for notice in notices {
-                    if let Ok(bytes) = serde_json::to_vec(&notice) {
-                        let _ = sender.send_to(&bytes, ("255.255.255.255", DISCOVERY_PORT));
-                        let _ = sender.send_to(&bytes, (DISCOVERY_MULTICAST_ADDRESS, DISCOVERY_PORT));
-                    }
+                for packet in &packets {
+                    let _ = sender.send_to(packet, (Ipv4Addr::BROADCAST, DISCOVERY_PORT));
+                    let _ = sender.send_to(packet, (DISCOVERY_MULTICAST_ADDRESS, DISCOVERY_PORT));
                 }
             }
             last_announcement = SystemTime::now();
@@ -389,7 +461,20 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                         if runtime.stopped.load(std::sync::atomic::Ordering::Acquire) {
                             break;
                         }
-                        let last_seen = chrono::Utc::now().to_rfc3339();
+                        let now = chrono::Utc::now();
+                        let last_seen = now.to_rfc3339();
+                        let priority = |ip: IpAddr| match ip {
+                            IpAddr::V4(ip) => interfaces.iter().filter(|interface| interface.contains(ip))
+                                .map(LanInterface::priority).max().unwrap_or(0),
+                            IpAddr::V6(_) => 0,
+                        };
+                        if runtime.peers.lock().ok().and_then(|peers| peers.get(&peer.node_id).cloned()).is_some_and(|current| {
+                            let current_ip = current.address.parse::<IpAddr>().ok();
+                            current_ip.is_some_and(|ip| ip != addr.ip() && priority(ip) >= priority(addr.ip()))
+                                && chrono::DateTime::parse_from_rfc3339(&current.last_seen).is_ok_and(|time| {
+                                    now.signed_duration_since(time).num_seconds() <= PEER_ONLINE_TIMEOUT_SECS
+                                })
+                        }) { continue; }
                         if let Ok(database) = db.lock() {
                             if runtime.stopped.load(std::sync::atomic::Ordering::Acquire)
                                 || database
@@ -463,8 +548,12 @@ fn deliver_memberships(
     for packet in packets {
         if stopped.load(Ordering::Acquire) { return; }
         let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(3)) else { return; };
-        if let Ok(body) = serde_json::to_vec(&packet) {
-            let _ = frame::write(&mut stream, frame::MEMBERSHIP, &body);
+        let Ok(body) = serde_json::to_vec(&packet) else { continue; };
+        if frame::write(&mut stream, frame::MEMBERSHIP, &body).is_err() { continue; }
+        let Ok((frame::MEMBERSHIP, confirmation)) = frame::read_with_timeout(&mut stream, Duration::from_secs(3)) else { continue; };
+        let Ok(signature) = std::str::from_utf8(&confirmation) else { continue; };
+        if let Ok(database) = db.lock() {
+            let _ = database.record_membership_confirmation(&packet, signature);
         }
     }
 }
@@ -477,7 +566,12 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
     if cancelled() { return; }
     if kind == frame::MEMBERSHIP {
         if let Ok(packet) = serde_json::from_slice::<crate::workspace_membership::MembershipPacket>(&body) {
-            let _ = crate::receive_workspace_membership(&runtime.app, &packet);
+            if crate::receive_workspace_membership(&runtime.app, &packet).is_ok() {
+                let confirmation = db.lock().ok().and_then(|database| database.sign_membership_confirmation(&packet).ok());
+                if let Some(signature) = confirmation {
+                    let _ = frame::write(&mut stream, frame::MEMBERSHIP, signature.as_bytes());
+                }
+            }
         }
         return;
     }
@@ -534,17 +628,22 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
             {
                 return;
             }
-            let path = runtime.files.lock().ok().and_then(|f| f.get(&transfer_id).cloned());
+            let offer = database.chat_file_offer(&runtime.user_id, &transfer_id).ok().flatten();
             drop(database);
-            let Some(path) = path else {
+            let Some((path, expected_hash)) = offer else {
                 return;
             };
-            let Ok(mut file) = File::open(&path) else {
+            let path = Path::new(&path);
+            let Ok(mut file) = File::open(path) else {
                 return;
             };
             let Ok(metadata) = file.metadata() else {
                 return;
             };
+            if !metadata.is_file() || metadata.len() > MAX_CHAT_FILE_SIZE
+                || sha256_open_file(&mut file, |_| {}).ok().as_deref() != Some(expected_hash.as_str()) {
+                return;
+            }
             let safe_offset = offset.min(metadata.len());
             let header = FileHeader {
                 file_name: path
@@ -553,14 +652,14 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
                     .unwrap_or("file")
                     .into(),
                 size_bytes: metadata.len(),
-                sha256: sha256_file(&path).unwrap_or_default(),
+                sha256: expected_hash,
                 offset: safe_offset,
             };
             if cancelled() {
                 return;
             }
             if frame::send(&mut stream, &header, &connection_key).is_err() { return; }
-            let _ = file.seek(SeekFrom::Start(safe_offset));
+            if file.seek(SeekFrom::Start(safe_offset)).is_err() { return; }
             let mut buffer = vec![0u8; FILE_CHUNK_SIZE];
             while !cancelled() {
                 let Ok(read) = file.read(&mut buffer) else {
@@ -580,7 +679,7 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
 impl NetworkRuntime {
     pub fn vault_recipient(&self, recipient: &str) -> Result<crate::vault::sharing::PublicInfo, String> {
         let state = self.app.state::<crate::AppState>();
-        let peer = self.snapshot().peers.into_iter().find(|p| p.user_id == recipient);
+        let peer = self.online_peers().into_iter().find(|p| p.user_id == recipient);
         let Some(peer) = peer else {
             let db = state.db.lock().map_err(|_| "VAULT_STORAGE")?;
             return db.setting(&format!("vaultVerified:{recipient}"))?.ok_or("VAULT_RECIPIENT_OFFLINE".into())
@@ -609,9 +708,6 @@ impl NetworkRuntime {
                 let _ = worker.join();
             }
         }
-        if let Ok(mut files) = self.files.lock() {
-            files.clear();
-        }
         self.shares.clear_uploads();
     }
 
@@ -625,7 +721,6 @@ impl NetworkRuntime {
     }
 
     pub fn snapshot(&self) -> NetworkStatus {
-        let now = chrono::Utc::now();
         NetworkStatus {
             node_id: self.node_id.clone(),
             workspace_id: self.workspace_id.clone(),
@@ -638,39 +733,39 @@ impl NetworkRuntime {
             } else {
                 crate::models::InitialSyncStatus::Waiting
             },
-            peers: self
-                .peers
-                .lock()
-                .map(|peers| {
-                    peers
-                        .values()
-                        .filter(|peer| {
-                            chrono::DateTime::parse_from_rfc3339(&peer.last_seen)
-                                .map(|last_seen| {
-                                    now.signed_duration_since(last_seen.with_timezone(&chrono::Utc))
-                                        .num_seconds()
-                                        <= PEER_ONLINE_TIMEOUT_SECS
-                                })
-                                .unwrap_or(false)
-                        })
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default(),
+            peers: self.online_peers().into_iter()
+                .filter(|peer| peer.workspace_id == self.workspace_id)
+                .collect(),
         }
     }
 
+    pub(crate) fn online_peers(&self) -> Vec<PeerInfo> {
+        let now = chrono::Utc::now();
+        self.peers.lock().map(|peers| {
+            peers.values()
+                .filter(|peer| {
+                    chrono::DateTime::parse_from_rfc3339(&peer.last_seen).is_ok_and(|last_seen| {
+                        now.signed_duration_since(last_seen.with_timezone(&chrono::Utc)).num_seconds()
+                            <= PEER_ONLINE_TIMEOUT_SECS
+                    })
+                })
+                .cloned()
+                .collect()
+        }).unwrap_or_default()
+    }
+
     pub fn register_file(&self, path: &Path, mut report: impl FnMut(u64, u64)) -> Result<FileOffer, String> {
-        let metadata = std::fs::metadata(path).map_err(|e| format!("无法读取文件: {e}"))?;
-        const MAX_FILE_SIZE: u64 = 2 * 1024 * 1024 * 1024;
-        if metadata.len() > MAX_FILE_SIZE {
+        let canonical_path = path.canonicalize().map_err(|e| format!("无法读取文件: {e}"))?;
+        let metadata = canonical_path.metadata().map_err(|e| format!("无法读取文件: {e}"))?;
+        if !metadata.is_file() { return Err("只能发送普通文件".into()); }
+        if metadata.len() > MAX_CHAT_FILE_SIZE {
             return Err("单个文件不能超过 2GB".into());
         }
         let transfer_id = Uuid::new_v4().simple().to_string();
         let total = metadata.len();
         report(0, total);
         let mut last_update = Instant::now();
-        let sha256 = sha256_file_with_progress(path, |loaded| {
+        let sha256 = sha256_file_with_progress(&canonical_path, |loaded| {
             if last_update.elapsed() >= Duration::from_millis(100) {
                 report(loaded, total);
                 last_update = Instant::now();
@@ -679,10 +774,15 @@ impl NetworkRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return Err("工作区已切换".into());
         }
-        self.files
-            .lock()
-            .map_err(|_| "文件传输状态不可用".to_string())?
-            .insert(transfer_id.clone(), path.to_path_buf());
+        {
+            let database = self.db.lock().map_err(|_| "文件传输状态不可用".to_string())?;
+            let context = database.workspace_context()?;
+            if context.workspace_id != self.workspace_id || context.user_id != self.user_id || context.revision != self.workspace_revision {
+                return Err("工作区已切换".into());
+            }
+            database.remember_chat_file(&self.user_id, &transfer_id,
+                canonical_path.to_str().ok_or("不支持的文件路径编码")?, &sha256)?;
+        }
         let encoded_node =
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(self.node_id.as_bytes());
         Ok(FileOffer {
@@ -789,9 +889,13 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     sha256_file_with_progress(path, |_| {})
 }
 
-fn sha256_file_with_progress(path: &Path, mut report: impl FnMut(u64)) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
+fn sha256_file_with_progress(path: &Path, report: impl FnMut(u64)) -> Result<String, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
+    sha256_open_file(&mut file, report)
+}
+
+fn sha256_open_file(file: &mut File, mut report: impl FnMut(u64)) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
     let mut loaded = 0;

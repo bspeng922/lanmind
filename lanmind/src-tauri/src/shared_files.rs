@@ -2,6 +2,7 @@
 //! All remote access is confined to open directory capabilities. Writable shares
 //! allow creation only; existing files are never replaced or removed remotely.
 use super::*;
+use std::path::PathBuf;
 use cap_std::fs::{Dir, OpenOptions as CapOptions};
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
 use serde_json::{json, Value};

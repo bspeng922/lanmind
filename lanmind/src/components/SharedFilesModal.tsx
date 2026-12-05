@@ -7,6 +7,7 @@ import { tr, useLocale } from '../i18n';
 import { User } from '../types';
 import { SharedFilesApi, type SharedRoot, type SharedEntry, type SharedEntryPage, type ShareProgress } from '../services/sharedFiles';
 import { getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
+import { ThemeSelect } from './ThemeSelect';
 
 interface Props { user: User; currentUser: User; onClose: () => void }
 type Selection = { root: SharedRoot; path: string };
@@ -63,7 +64,9 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.stopPropagation(); closeRef.current(); }
+      if (event.key === 'Escape' && !(event.target instanceof Element && event.target.closest('.filter-select[data-open="true"], .filter-select-menu'))) {
+        event.stopPropagation(); closeRef.current();
+      }
       if (event.key === 'Tab') {
         const elements = Array.from<HTMLElement>(panel.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]') ?? []);
         const first = elements[0], last = elements[elements.length - 1];
@@ -142,8 +145,14 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
     const id = crypto.randomUUID(); activeTransfer.current = id;
     cancelRequested.current = false;
     setTransferId(id); setTransfer(null); setCancelling(false); setError(''); setNotice('');
-    try { await operation(id); if (current()) setNotice(tr('chat:shares.completed')); }
-    catch (e) { if (current()) setError(errorMessage(e)); }
+    try {
+      await operation(id);
+      if (current()) setNotice(tr('chat:shares.completed'));
+      return true;
+    } catch (e) {
+      if (current()) setError(errorMessage(e));
+      return false;
+    }
     finally { activeTransfer.current = null; if (current()) { setTransferId(null); setTransfer(null); setUploadFile(null); setCancelling(false); } }
   };
   const download = async (root: SharedRoot, path: string, name: string, directory: boolean) => {
@@ -156,14 +165,14 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
     } catch (e) { if (current()) setError(errorMessage(e)); }
   };
   const upload = async () => {
-    if (!selected) return;
+    if (!selected?.root.writable) return;
     const selection = selected;
     setError('');
     try {
       if (!isTauri()) throw new Error('SHARE_DESKTOP');
       const source = await open({ multiple: true, directory: false, title: tr('chat:shares.upload') });
       if (!source || !current()) return;
-      await runTransfer(async id => {
+      const completed = await runTransfer(async id => {
         const paths = Array.isArray(source) ? source : [source];
         for (const [index, path] of paths.entries()) {
           if (cancelRequested.current) throw new Error('SHARE_CANCELLED');
@@ -173,11 +182,11 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
           if (!current()) return;
         }
       });
-      if (current()) await load(selection.root, selection.path);
+      if (completed && current()) await load(selection.root, selection.path);
     } catch (e) { if (current()) setError(errorMessage(e)); }
   };
   const mkdir = async (event: React.FormEvent) => {
-    event.preventDefault(); if (!selected || !newFolder?.trim()) return;
+    event.preventDefault(); if (!selected?.root.writable || !newFolder?.trim()) return;
     setBusy(true); setError('');
     try {
       await SharedFilesApi.mkdir(user.id, selected.root.id, selected.path, newFolder.trim());
@@ -232,10 +241,10 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       </div>}
       {!owner && selected && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3">
         <span className="min-w-0 flex-1 truncate text-xs text-sub" title={`${selected.root.name}/${selected.path}`}>{selected.root.name}{selected.path ? ` / ${selected.path}` : ''}</span>
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={!selected.root.writable || transferBusy || busy} onClick={() => void upload()} className="theme-btn-secondary flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs"><Upload className="h-3.5 w-3.5" />{tr('chat:shares.upload')}</button>
-          <button type="button" disabled={!selected.root.writable || transferBusy || busy} onClick={() => setNewFolder('')} className="theme-btn-secondary flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs"><FolderPlus className="h-3.5 w-3.5" />{tr('chat:shares.newFolder')}</button>
-        </div>
+        {selected.root.writable && <div className="flex items-center gap-2">
+          <button type="button" disabled={transferBusy || busy} onClick={() => void upload()} className="theme-btn-secondary flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs"><Upload className="h-3.5 w-3.5" />{tr('chat:shares.upload')}</button>
+          <button type="button" disabled={transferBusy || busy} onClick={() => setNewFolder('')} className="theme-btn-secondary flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs"><FolderPlus className="h-3.5 w-3.5" />{tr('chat:shares.newFolder')}</button>
+        </div>}
       </div>}
       {newFolder !== null && <form onSubmit={event => void mkdir(event)} className="flex flex-wrap gap-2 border-b border-edge px-5 py-3">
         <input autoFocus value={newFolder} onChange={event => setNewFolder(event.target.value)} maxLength={255} aria-label={tr('chat:shares.folderName')} placeholder={tr('chat:shares.folderName')} className="min-w-0 flex-1 rounded-md border border-edge bg-input px-3 py-1.5 text-xs" />
@@ -255,32 +264,24 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
             {owner ? (
               <div className="flex items-center gap-2">
                 {!root.isDirectory ? (
-                  <div className="relative inline-flex items-center">
-                    <select
-                      aria-label={tr('chat:shares.permissionFor', { name: root.name })}
-                      value="read"
-                      disabled
-                      title={tr('chat:shares.fileReadOnlyHint') || '单个文件仅支持只读下载；目录可开启可写权限'}
-                      className="appearance-none rounded-lg border border-edge bg-input/50 py-1 pl-2.5 pr-7 text-xs font-medium text-sub opacity-60 cursor-not-allowed shadow-2xs"
-                    >
-                      <option value="read">{tr('chat:shares.readOnly')}</option>
-                    </select>
-                    <Lock className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-quiet" />
-                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-edge px-2.5 py-1 text-xs text-sub" title={tr('chat:shares.fileReadOnlyHint')}>
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />{tr('chat:shares.readOnly')}
+                  </span>
                 ) : (
-                  <div className="relative inline-flex items-center">
-                    <select
-                      aria-label={tr('chat:shares.permissionFor', { name: root.name })}
-                      value={root.writable ? 'write' : 'read'}
-                      disabled={busy || !root.available}
-                      onChange={event => void mutate(() => SharedFilesApi.permission(root.id, event.target.value === 'write'))}
-                      className="appearance-none rounded-lg border border-edge bg-input py-1 pl-2.5 pr-7 text-xs font-medium text-main transition-colors hover:border-accent/60 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-50 cursor-pointer shadow-2xs"
-                    >
-                      <option value="read">{tr('chat:shares.readOnly')}</option>
-                      <option value="write">{tr('chat:shares.writable')}</option>
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-quiet" />
-                  </div>
+                  <ThemeSelect
+                    ariaLabel={tr('chat:shares.permissionFor', { name: root.name })}
+                    value={root.writable ? 'write' : 'read'}
+                    width="auto"
+                    disabled={busy || !root.available}
+                    options={[
+                      { value: 'read', label: tr('chat:shares.readOnly'), tone: 'slate' },
+                      { value: 'write', label: tr('chat:shares.writable'), tone: 'blue' },
+                    ]}
+                    onChange={value => {
+                      const writable = value === 'write';
+                      if (writable !== root.writable) void mutate(() => SharedFilesApi.permission(root.id, writable));
+                    }}
+                  />
                 )}
                 <button
                   type="button"

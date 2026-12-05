@@ -779,7 +779,7 @@ pub struct ChatMessage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "kind")]
 pub enum ChatConversationRef {
     Broadcast,
     User { target_id: String },
@@ -825,7 +825,6 @@ pub struct ChatMessagePage {
 pub struct PeerInfo {
     #[serde(skip)]
     pub plugin_sessions: Vec<String>,
-    #[serde(skip)]
     pub workspace_id: String,
     pub device_id: String,
     pub user_id: String,

@@ -197,7 +197,7 @@ export const ChatWorkspaceSidebar: React.FC<ChatWorkspaceSidebarProps> = ({
                     title: user.nickname,
                     subtitle: last
                       ? `${last.senderId === currentUser.id ? tr('chat:workspace.you') : last.senderName}: ${
-                          last.type === 'file' ? last.fileName || last.content : last.content
+                          last.type === 'vault_share' ? tr('vault:shareCard') : last.type === 'file' ? last.fileName || last.content : last.content
                         }`
                       : user.ip,
                     avatar: isImageAvatar ? (
@@ -320,7 +320,7 @@ export const ChatWorkspaceSidebar: React.FC<ChatWorkspaceSidebarProps> = ({
                   title: group.name,
                   subtitle: last
                     ? `${last.senderName}: ${
-                        last.type === 'file' ? last.fileName || last.content : last.content
+                        last.type === 'vault_share' ? tr('vault:shareCard') : last.type === 'file' ? last.fileName || last.content : last.content
                       }`
                     : group.description || tr('chat:lanChatModal.members', { value0: group.memberIds.length }),
                   avatar: <span>{group.avatar || '👥'}</span>,
@@ -400,7 +400,7 @@ export const ChatWorkspaceSidebar: React.FC<ChatWorkspaceSidebarProps> = ({
                       title: user.nickname,
                       subtitle: last
                         ? `${last.senderId === currentUser.id ? tr('chat:workspace.you') : last.senderName}: ${
-                            last.type === 'file' ? last.fileName || last.content : last.content
+                            last.type === 'vault_share' ? tr('vault:shareCard') : last.type === 'file' ? last.fileName || last.content : last.content
                           }`
                         : user.ip,
                       avatar: isImageAvatar ? (

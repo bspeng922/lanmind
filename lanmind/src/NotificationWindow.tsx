@@ -20,7 +20,7 @@ import { featureEnabled, useFeatures } from './modules/state';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke, ensureWorkspaceContext } from './services/api';
 import { getWorkspaceContext } from './utils/workspaceContext';
-import { emit, listen } from '@tauri-apps/api/event';
+import { emit, emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   AlarmClock,
@@ -219,6 +219,10 @@ export function NotificationWindow() {
             title: current.title,
             body: current.body,
             kind: current.kind,
+            conversation: current.conversation,
+            mentioned: current.mentioned,
+            workspaceId: current.workspaceId,
+            workspaceRevision: current.workspaceRevision,
             snoozeMinutes: minutes,
           });
         } catch (error) {
@@ -239,14 +243,21 @@ export function NotificationWindow() {
     try {
       if (isTauriEnv()) {
         await invoke('reveal_main_window');
+        if (current?.conversation) {
+          await emitTo('main', 'chat://open_conversation', {
+            ...current.conversation,
+            workspaceId: current.workspaceId,
+            workspaceRevision: current.workspaceRevision,
+          });
+        }
       } else {
         window.alert(tr("common:notificationWindow.requestedMainWindowFocus"));
       }
     } catch (error) {
       console.warn('Failed to reveal main window', error);
     }
-    dismiss();
-  }, [dismiss]);
+    if (current) removeNotification(current.id);
+  }, [current, removeNotification]);
 
   const seenNotificationIds = useRef<Set<string>>(new Set());
 
@@ -517,7 +528,7 @@ export function NotificationWindow() {
                 <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-current opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-current" />
               </span>
-              <span>{appearance.badgeLabel}</span>
+              <span>{current.mentioned ? tr('common:notificationWindow.chatMention') : appearance.badgeLabel}</span>
             </div>
 
             {/* Time badge */}
@@ -716,7 +727,7 @@ export function NotificationWindow() {
                 onClick={handleOpenMain}
                 className="theme-btn-primary flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-soft"
               >
-                <span>{tr("common:notificationWindow.viewTask")}</span>
+                <span>{tr(current.kind === 'message' ? 'common:notificationWindow.viewMessage' : 'common:notificationWindow.viewTask')}</span>
                 <ArrowRight className="h-3 w-3" />
               </button>
               </>}

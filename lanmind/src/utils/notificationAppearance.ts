@@ -10,12 +10,14 @@
 
 import { AlarmClock, Bell, CheckCircle2, MessageSquare } from 'lucide-react';
 import { tr } from '../i18n';
-import type { ThemeId, ThemePreference } from '../types';
+import type { ChatConversationRef, ThemeId, ThemePreference } from '../types';
 
 export type NotificationKind = 'assignment' | 'message' | 'reminder' | 'plugin';
 
 export interface DesktopNotification {
   feature?: 'chat';
+  conversation?: ChatConversationRef;
+  mentioned?: boolean;
   workspaceId?: string;
   workspaceRevision?: number;
   id: string;

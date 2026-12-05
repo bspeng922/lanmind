@@ -19,6 +19,9 @@ import { tr, useLocale } from '../../i18n';
 import type { Conversation } from './aiClient';
 import { AI } from './aiClient';
 import { copyText } from '../../utils/clipboard';
+import { ThemeSelect } from '../ThemeSelect';
+
+type SnapshotLink = { shareId: string; sharedAt: string };
 
 export interface AIShareModalProps {
   conversation: Conversation | null;
@@ -33,34 +36,37 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  useLocale();
+  const { locale } = useLocale();
   const [copied, setCopied] = useState(false);
   const [webEndpoint, setWebEndpoint] = useState<string>('');
   const [serverRunning, setServerRunning] = useState(false);
   const [shareId, setShareId] = useState('');
+  const [links, setLinks] = useState<SnapshotLink[]>([]);
+  const [busy, setBusy] = useState(false);
   const [shareError, setShareError] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !conversation) return;
     let cancelled = false;
-    setShareId(''); setShareError(false); setServerRunning(false); setCopied(false);
-    ApiService.getWebStatus()
-      .then(async (status: WebStatus) => {
+    setLinks([]); setShareId(''); setShareError(false); setServerRunning(false); setCopied(false); setBusy(true);
+    Promise.all([ApiService.getWebStatus(), AI.call<SnapshotLink[]>('conversation.shares', { id: conversation.id })])
+      .then(([status, existing]: [WebStatus, SnapshotLink[]]) => {
         if (cancelled) return;
         if (status.endpoint) {
           setWebEndpoint(status.endpoint);
         }
         setServerRunning(status.running);
-        if (status.running) {
-          const result = await AI.call<{ shareId: string }>('conversation.share', { id: conversation.id });
-          if (!cancelled) setShareId(result.shareId);
-        }
+        setLinks(existing);
+        setShareId(existing[0]?.shareId ?? '');
       })
       .catch(() => {
         if (!cancelled) setShareError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
       });
     return () => { cancelled = true; };
-  }, [isOpen, conversation?.id, conversation?.revision, workspaceId]);
+  }, [isOpen, conversation?.id, workspaceId]);
 
   if (!isOpen || !conversation) return null;
 
@@ -76,6 +82,27 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
       setTimeout(() => setCopied(false), 2000);
     } catch {
       setShareError(true);
+    }
+  };
+
+  const updateShare = async (revoke: boolean) => {
+    if (busy) return;
+    setBusy(true); setShareError(false); setCopied(false);
+    try {
+      if (revoke) {
+        await AI.call('conversation.revokeShare', { id: conversation.id, shareId });
+        const remaining = links.filter(link => link.shareId !== shareId);
+        setLinks(remaining);
+        setShareId(remaining[0]?.shareId ?? '');
+      } else {
+        const link = await AI.call<SnapshotLink>('conversation.share', { id: conversation.id });
+        setLinks(previous => [link, ...previous]);
+        setShareId(link.shareId);
+      }
+    } catch {
+      setShareError(true);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -125,7 +152,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
           </div>
 
           {/* 选项 1: 网页链接 */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold text-sub gap-2">
               <label className="flex items-center gap-1.5 min-w-0">
                 <Globe className="h-3.5 w-3.5 text-info shrink-0" />
@@ -137,17 +164,36 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {links.length > 0 && <ThemeSelect
+                ariaLabel={tr('ai:share.snapshotLinks')}
+                width="auto"
+                value={shareId}
+                disabled={busy}
+                onChange={value => { setShareId(value); setCopied(false); }}
+                options={links.map(link => ({
+                  value: link.shareId,
+                  label: new Date(link.sharedAt).toLocaleString(locale, {
+                    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+                  }),
+                }))}
+              />}
+              <button type="button" disabled={busy || !serverRunning} onClick={() => void updateShare(false)}
+                className="theme-btn-secondary rounded-lg px-3 py-2 text-xs">{tr('ai:share.createSnapshotLink')}</button>
+              {shareId && <button type="button" disabled={busy} onClick={() => void updateShare(true)}
+                className="rounded-lg border border-danger/20 px-3 py-2 text-xs text-danger hover:bg-danger/10">{tr('ai:share.revokeSnapshotLink')}</button>}
+            </div>
+            {shareId && <div className="flex items-center gap-2">
               <input
                 readOnly
                 value={webShareUrl}
                 aria-label={tr('ai:share.webLink')}
-                className="flex-1 rounded-xl border border-subtle bg-input/70 px-3 py-2 font-mono text-xs text-main outline-none select-all"
+                className="min-w-0 flex-1 rounded-xl border border-subtle bg-input/70 px-3 py-2 font-mono text-xs text-main outline-none select-all"
               />
               <button
                 type="button"
                 onClick={() => handleCopy(webShareUrl)}
-                disabled={!serverRunning || !shareId}
+                disabled={!serverRunning || busy}
                 className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all disabled:opacity-50 ${
                   copied
                     ? 'bg-success-solid text-on-solid shadow-soft'
@@ -166,7 +212,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
                   </>
                 )}
               </button>
-            </div>
+            </div>}
             {!serverRunning && (
               <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-400">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -175,7 +221,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
             )}
           </div>
 
-          {serverRunning && !shareId && !shareError && <p role="status" className="text-xs text-sub">{tr('ai:share.preparing')}</p>}
+          {busy && <p role="status" className="text-xs text-sub">{tr('ai:share.preparing')}</p>}
           {shareError && <p role="alert" className="text-xs text-danger">{tr('ai:share.failed')}</p>}
         </div>
       </div>

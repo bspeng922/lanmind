@@ -11,8 +11,14 @@ import { tr, useLocale } from "../i18n";
  *   />
  */
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { save } from '@tauri-apps/plugin-dialog';
 import { defaultPptPrompt } from '../utils/reportDateRange';
+import { serializePeriodTasks, type PeriodTaskExportFormat } from '../utils/reportTaskExport';
+import { saveExportFile } from '../utils/saveExportFile';
+import { useTaskToday } from '../utils/taskLayout';
+import { getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
 import {
   GeneratedPresentation,
   GeneratedReport,
@@ -34,6 +40,7 @@ import {
   BUILTIN_PPT_TEMPLATES,
   filterTasksForPeriod,
   getReportDateRange,
+  periodTaskRelevance,
   renderReportMarkdown,
   REPORT_TYPES,
   ReportPeriodPreset,
@@ -44,10 +51,9 @@ import {
   AlertCircle,
   CalendarDays,
   Check,
-  ChevronDown,
-  ChevronUp,
   ClipboardCopy,
   Clock3,
+  Download,
   Eye,
   FileText,
   FolderKanban,
@@ -72,8 +78,6 @@ export interface LLMReportStudioProps {
 type StudioTab = 'report' | 'ppt';
 type ReportResultView = 'markdown' | 'tasks';
 
-const initialReportRange = getReportDateRange('daily');
-
 export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   projects,
   currentUser,
@@ -86,20 +90,17 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   const [reportType, setReportType] = useState<ReportType>('daily');
   const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset | null>('current');
   const [selectedProjectId, setSelectedProjectId] = useState('');
-  const [startDate, setStartDate] = useState(initialReportRange.startDate);
-  const [endDate, setEndDate] = useState(initialReportRange.endDate);
-  const [reportPrompt, setReportPrompt] = useState(() => reportPromptFor('daily'));
-  const [pptPrompt, setPptPrompt] = useState(defaultPptPrompt);
-  const previousDefaults = useRef({ report: reportPromptFor('daily'), ppt: defaultPptPrompt() });
-  useEffect(() => {
-    const next = { report: reportPromptFor(reportType), ppt: defaultPptPrompt() };
-    const previous = previousDefaults.current;
-    setReportPrompt((value) => value === previous.report ? next.report : value);
-    setPptPrompt((value) => value === previous.ppt ? next.ppt : value);
-    previousDefaults.current = next;
-  }, [locale, reportType]);
-  const [showPromptEditor, setShowPromptEditor] = useState(false);
+  const [startDate, setStartDate] = useState(() => getReportDateRange('daily').startDate);
+  const [endDate, setEndDate] = useState(() => getReportDateRange('daily').endDate);
+  const [customReportPrompt, setCustomReportPrompt] = useState<string | null>(null);
+  const [customPptPrompt, setCustomPptPrompt] = useState<string | null>(null);
+  const reportPrompt = customReportPrompt ?? reportPromptFor(reportType);
+  const pptPrompt = customPptPrompt ?? defaultPptPrompt();
+  const promptId = useId();
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
+  const [exportingTasks, setExportingTasks] = useState(false);
+  const [exportFormat, setExportFormat] = useState<PeriodTaskExportFormat>('csv');
   const [generatedReport, setGeneratedReport] = useState<GeneratedReport | null>(null);
   const [reportResultView, setReportResultView] = useState<ReportResultView>('markdown');
   const [presentationPlan, setPresentationPlan] = useState<GeneratedPresentation | null>(null);
@@ -140,6 +141,11 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
       selectedProjectId: selectedProjectId || undefined,
     });
   }, [activeTasks, currentUser.id, startDate, endDate, selectedProjectId, archivedProjectIds]);
+  const today = useTaskToday();
+  const asOf = today < endDate ? today : endDate;
+  const periodRelevance = useMemo(() => new Map(periodTasks.map((task) => [
+    task.id, periodTaskRelevance(task, startDate, endDate, [], asOf),
+  ])), [periodTasks, startDate, endDate, asOf]);
 
   useEffect(() => {
     ApiService.getPPTTemplates()
@@ -171,18 +177,36 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   );
 
   const activePrompt = activeTab === 'report' ? reportPrompt : pptPrompt;
-  const setActivePrompt = (value: string) =>
-    activeTab === 'report' ? setReportPrompt(value) : setPptPrompt(value);
+  const updateActivePrompt = (value: string | null) => {
+    if (activeTab === 'report') {
+      setCustomReportPrompt(value);
+      setGeneratedReport(null);
+    } else {
+      setCustomPptPrompt(value);
+      setPresentationPlan(null);
+    }
+    setReportError('');
+  };
 
-  const resetActivePrompt = () =>
-    setActivePrompt(activeTab === 'report' ? reportPromptFor(reportType) : defaultPptPrompt());
+  useLayoutEffect(() => {
+    const field = promptRef.current;
+    if (!field || CSS.supports('field-sizing', 'content')) return;
+    const fit = () => {
+      field.style.height = 'auto';
+      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    if (field.parentElement) observer.observe(field.parentElement);
+    return () => observer.disconnect();
+  }, [activePrompt]);
 
   const requestReport = () =>
     ApiService.generateReport({
       type: reportType,
       projectId: selectedProjectId || undefined,
       dateRange: { startDate, endDate },
-      promptOverride: reportPrompt.trim() || undefined,
+      promptOverride: reportPrompt,
       currentUserId: currentUser.id,
     });
 
@@ -191,12 +215,17 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
       type: reportType,
       projectId: selectedProjectId || undefined,
       dateRange: { startDate, endDate },
-      promptOverride: pptPrompt.trim() || undefined,
+      promptOverride: pptPrompt,
       currentUserId: currentUser.id,
       pptTemplateId: selectedTemplateId || undefined,
     });
 
   const handleGenerateReport = async () => {
+    if (!reportPrompt.trim()) {
+      setReportError(tr('reports:lLMReportStudio.promptRequired'));
+      promptRef.current?.focus();
+      return;
+    }
     setLoading(true);
     setReportError('');
     setCopiedSuccess(false);
@@ -213,6 +242,11 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
   };
 
   const handleGeneratePPT = async () => {
+    if (!pptPrompt.trim()) {
+      setReportError(tr('reports:lLMReportStudio.promptRequired'));
+      promptRef.current?.focus();
+      return;
+    }
     setLoading(true);
     setReportError('');
     try {
@@ -222,6 +256,35 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
       setReportError(error instanceof Error ? error.message : tr("reports:lLMReportStudio.couldNotGenerateThePresentationPleaseTry"));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleExportPeriodTasks = async () => {
+    if (!periodTasks.length || exportingTasks) return;
+    const scope = getWorkspaceContext();
+    const notify = beginExportNotice();
+    setExportingTasks(true);
+    setReportError('');
+    try {
+      const content = serializePeriodTasks({
+        format: exportFormat, type: reportType, startDate, endDate, asOf,
+        projectId: selectedProjectId, projects, tasks: periodTasks, relevance: periodRelevance,
+      });
+      const filename = `lanmind-tasks-${startDate}_${endDate}.${exportFormat}`;
+      if (isTauri()) {
+        const path = await save({ defaultPath: filename, filters: [{ name: exportFormat.toUpperCase(), extensions: [exportFormat] }] });
+        if (!path || !sameWorkspace(scope)) return;
+        await ApiService.saveTextFile(path, content);
+        notify(path);
+      } else {
+        const mime = exportFormat === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8';
+        await saveExportFile(new Blob([content], { type: mime }), filename, mime);
+        notify(null, tr('reports:lLMReportStudio.periodTasksDownloadStarted'));
+      }
+    } catch (error) {
+      setReportError(`${tr('reports:lLMReportStudio.periodTasksExportFailed')} ${localizeMessage(String(error))}`);
+    } finally {
+      setExportingTasks(false);
     }
   };
 
@@ -299,7 +362,6 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     const nextPreset = periodPreset || 'current';
     const nextRange = getReportDateRange(nextType, new Date(), nextPreset);
     setReportType(nextType);
-    setReportPrompt(reportPromptFor(nextType));
     setPeriodPreset(nextPreset);
     setStartDate(nextRange.startDate);
     setEndDate(nextRange.endDate);
@@ -461,57 +523,51 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
             </div>
           </div>
 
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+              <ThemeSelect
+                ariaLabel={tr('reports:lLMReportStudio.periodTasksExportFormat')}
+                value={exportFormat}
+                onChange={(value) => setExportFormat(value === 'json' ? 'json' : 'csv')}
+                options={[{ value: 'csv', label: 'CSV' }, { value: 'json', label: 'JSON' }]}
+              />
+              <button
+                type="button"
+                onClick={handleExportPeriodTasks}
+                disabled={!periodTasks.length || exportingTasks}
+                className="flex h-8 items-center justify-center gap-1.5 rounded border border-edge px-2.5 text-xs font-semibold text-main hover:bg-hover disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {tr('reports:lLMReportStudio.exportPeriodTasks')}
+              </button>
+            </div>
+            <p className="text-caption text-quiet">{tr('reports:lLMReportStudio.periodTasksExportScope')}</p>
+          </div>
+
           <section className="report-prompt-panel rounded-xl border p-3.5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="report-prompt-title flex items-center gap-2 text-xs font-semibold">
+                <label htmlFor={promptId} className="report-prompt-title flex items-center gap-2 text-xs font-semibold">
                   <SlidersHorizontal className="report-prompt-icon h-3.5 w-3.5" />
                   <span>{activeTab === 'report' ? tr("reports:lLMReportStudio.reportInstructions") : tr("reports:lLMReportStudio.presentationInstructions")}</span>
-                </div>
-                <p className="report-prompt-desc mt-1 text-caption leading-4">
-                  {tr("reports:lLMReportStudio.taskFactsMetricsAndOutputRulesAre")}</p>
+                </label>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPromptEditor((value) => !value)}
-                className="report-prompt-toggle rounded-md p-1 transition-colors"
-                title={showPromptEditor ? tr("reports:lLMReportStudio.collapseInstructions") : tr("reports:lLMReportStudio.expandInstructions")}
-                aria-label={showPromptEditor ? tr("reports:lLMReportStudio.collapseInstructions") : tr("reports:lLMReportStudio.expandInstructions")}
-              >
-                {showPromptEditor ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              <button type="button" onClick={() => updateActivePrompt(null)} disabled={loading}
+                className="report-prompt-reset flex shrink-0 items-center gap-1 text-caption transition-colors">
+                <RotateCcw className="h-3 w-3 shrink-0" />
+                {tr('reports:lLMReportStudio.restoreDefaultInstructions')}
               </button>
             </div>
-            {showPromptEditor && (
-              <>
-                <textarea
-                  value={activePrompt}
-                  maxLength={12000}
-                  onChange={(event) => {
-                    setActivePrompt(event.target.value);
-                    setGeneratedReport(null);
-                    setPresentationPlan(null);
-                  }}
-                  className="report-prompt-editor mt-2.5 h-36 w-full resize-y rounded-xl p-2.5 font-mono text-meta leading-relaxed outline-none transition-colors"
-                  aria-label={tr("reports:lLMReportStudio.editableModelInstructions")}
-                />
-                <div className="mt-2 flex items-center justify-between gap-2 text-caption">
-                  <span className="report-prompt-meta truncate tabular-nums">{tr("reports:lLMReportStudio.12000EditBeforeGenerating", { value0: activePrompt.length })}</span>
-                  <button
-                    type="button"
-                    onClick={resetActivePrompt}
-                    className="report-prompt-reset flex shrink-0 items-center gap-1 transition-colors"
-                  >
-                    <RotateCcw className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{tr("reports:lLMReportStudio.restoreDefaultInstructions")}</span>
-                  </button>
-                </div>
-                <details className="report-prompt-details mt-3 rounded-xl border px-3 py-2">
-                  <summary className="cursor-pointer text-caption font-medium">{tr("reports:lLMReportStudio.viewAutomaticallyIncludedContext")}</summary>
-                  <p className="mt-2 text-caption leading-4">
-                    {tr("reports:lLMReportStudio.theRequestIncludesThePeriodProjectScope")}</p>
-                </details>
-              </>
-            )}
+            <p className="report-prompt-desc mt-1 text-caption leading-4" id={`${promptId}-help`}>
+              {tr('reports:lLMReportStudio.promptSentAsWritten')}
+            </p>
+            <textarea id={promptId} ref={promptRef} name="prompt" rows={6} required readOnly={loading}
+              value={activePrompt} maxLength={12000} onChange={(event) => updateActivePrompt(event.target.value)}
+              aria-describedby={`${promptId}-help`}
+              className="report-prompt-editor mt-2.5 w-full resize-y rounded-xl p-2.5 text-xs leading-relaxed outline-none transition-colors" />
+            <p className="report-prompt-meta mt-1 text-caption tabular-nums">
+              {tr('reports:lLMReportStudio.promptLength', { value0: activePrompt.length })}
+            </p>
           </section>
 
           {activeTab === 'ppt' && (
@@ -601,7 +657,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                       className="report-studio-tab flex h-7 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors"
                     >
                       <ListChecks className="h-3.5 w-3.5" />
-                      {tr("reports:lLMReportStudio.sourceTasks")}{generatedReport.sourceTasks?.length || periodTasks.length})
+                      {tr("reports:lLMReportStudio.sourceTasks")}{generatedReport.sourceTasks?.length ?? periodTasks.length})
                     </button>
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-2">
@@ -649,7 +705,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     />
                   ) : (
                     <ReportTaskList
-                      tasks={generatedReport.sourceTasks?.length ? generatedReport.sourceTasks : periodTasks}
+                      tasks={generatedReport.sourceTasks ?? periodTasks}
                       projects={projects}
                       currentUser={currentUser}
                       title={tr("reports:lLMReportStudio.tasksUsedInThisReport")}
@@ -672,7 +728,6 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
 
                   <button
                     type="button"
-                    aria-label="生成工作汇报"
                     onClick={handleGenerateReport}
                     disabled={loading || periodTasks.length === 0}
                     className="report-studio-primary flex h-8 items-center gap-1.5 rounded px-3.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
@@ -689,6 +744,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                 <div className="min-h-0 flex-1 overflow-visible bg-surface/40 lg:overflow-y-auto">
                   <ReportTaskList
                     tasks={periodTasks}
+                    relevance={periodRelevance}
                     projects={projects}
                     currentUser={currentUser}
                     title={tr("reports:lLMReportStudio.tasksInThisPeriod")}
@@ -738,6 +794,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
               <div className="min-h-0 flex-1 overflow-visible bg-surface/40 lg:overflow-y-auto">
                 <ReportTaskList
                   tasks={periodTasks}
+                  relevance={periodRelevance}
                   projects={projects}
                   currentUser={currentUser}
                   title={tr("reports:lLMReportStudio.tasksSupportingThePresentation")}

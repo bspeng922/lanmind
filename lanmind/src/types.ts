@@ -420,9 +420,8 @@ export interface ReportGenerationRequest {
     startDate: string;
     endDate: string;
   };
-  customNotes?: string;
   /** Editable model instruction shown in the report studio. */
-  promptOverride?: string;
+  promptOverride: string;
   currentUserId: string;
   pptTemplateId?: string;
   modelName?: string;
@@ -625,10 +624,11 @@ export interface LanChatMessage {
   };
 }
 
-export type ChatConversationRef =
+export type ChatConversationRef = (
   | { kind: 'broadcast' }
   | { kind: 'user'; targetId: string }
-  | { kind: 'group'; targetId: string };
+  | { kind: 'group'; targetId: string }
+) & { messageId?: string };
 
 export interface ChatUnreadSummary {
   key: string;

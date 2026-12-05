@@ -235,6 +235,7 @@
   "lanChatModal.groupOf": "Group of {{value0}}",
   "lanChatModal.project2": "Project: {{value0}}",
   "lanChatModal.leftProjectReadOnlyHistory": "Left project · Read-only history",
+  "lanChatModal.attachmentDownloadFailed": "Could not download the attachment. Check that the sender is online or ask them to resend the file.",
   "lanChatModal.searchMessagesAndFilenamesInThisConversation": "Search messages and filenames in this conversation",
   "lanChatModal.groupAnnouncements": "Group announcements",
   "lanChatModal.viewAndManageAnnouncements": "View and manage announcements",

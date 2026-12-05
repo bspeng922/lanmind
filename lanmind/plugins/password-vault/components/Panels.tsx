@@ -7,6 +7,7 @@ import { useFeatures } from '../../../src/modules/state';
 import { ThemeSelect } from '../../../src/components/ThemeSelect';
 import { OpenExportFolderButton } from '../../../src/components/common/OpenExportFolderButton';
 import { EXPORT_NOTICE_DURATION_MS } from '../../../src/utils/toast';
+import { copyText } from '../../../src/utils/clipboard';
 import { defaultPolicy, folderPath, useVault, vaultError, type PasswordPolicy, type RecipientKey, type VaultClient, type VaultEntry, type VaultFolder, type VaultList } from '../client';
 import { Button, Check, Field, FolderSelect, Modal, inputClass, textareaClass } from './ui';
 import { RecoveryKeyModal } from './RecoveryKeyModal';
@@ -313,6 +314,7 @@ export function SettingsPanel({ client, data, onClose }: { client: VaultClient; 
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [hintValue, setHintValue] = useState(status.hint || '');
+  const [shareFingerprint, setShareFingerprint] = useState('');
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [issuedRecoveryKey, setIssuedRecoveryKey] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -414,6 +416,22 @@ export function SettingsPanel({ client, data, onClose }: { client: VaultClient; 
                 onChange={(next) => setIdle(Number(next))}
               />
             </Field>
+
+            <div className="space-y-2 rounded-xl border border-edge bg-canvas/30 p-4">
+              <h3 className="text-xs font-semibold text-main">{tr('vault:myShareFingerprint')}</h3>
+              <p className="text-xs text-sub">{tr('vault:myShareFingerprintHint')}</p>
+              {shareFingerprint && <code className="block select-all break-all text-xs text-main">{shareFingerprint}</code>}
+              <Button disabled={busy} onClick={() => void run(async () => {
+                if (!shareFingerprint) {
+                  setShareFingerprint(await client.call<string>('shareFingerprint'));
+                  return;
+                }
+                await copyText(shareFingerprint);
+                setNotice(tr('vault:myShareFingerprintCopied'));
+              })}>
+                {tr(shareFingerprint ? 'vault:copyMyShareFingerprint' : 'vault:showMyShareFingerprint')}
+              </Button>
+            </div>
 
             <div className="rounded-xl border border-edge bg-canvas/30 p-4 space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-main">

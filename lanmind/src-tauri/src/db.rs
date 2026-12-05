@@ -670,6 +670,14 @@ impl Database {
                 timestamp TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_chat_messages_timestamp ON chat_messages(timestamp);
+            CREATE TABLE IF NOT EXISTS chat_file_offers (
+                workspace_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                transfer_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                PRIMARY KEY(workspace_id,user_id,transfer_id)
+            );
             CREATE TABLE IF NOT EXISTS llm_config (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 payload_json TEXT NOT NULL
@@ -2491,7 +2499,7 @@ impl Database {
         for table in crate::workspace_scope::TABLES {
             self.conn.execute(&format!("DELETE FROM {table} WHERE workspace_id=?"),params![workspace_id]).map_err(|e| e.to_string())?;
         }
-        for table in ["ai_tool_operations","ai_runs","ai_client_messages","ai_branches","ai_messages","ai_conversation_shares","ai_conversations","ai_model_defaults","ai_model_bindings","ai_connection_bindings","ai_extensions","ai_schedules","ai_storage_versions","ai_cache_imports","ai_migration_backups","workspace_credentials","workspace_private_data","workspace_llm_bindings","workspace_templates","wiki_documents","wiki_shares","wiki_assets","workspace_management_keys","workspace_member_controls"] {
+        for table in ["ai_tool_operations","ai_runs","ai_client_messages","ai_branches","ai_messages","ai_conversation_shares","ai_conversations","ai_model_defaults","ai_model_bindings","ai_connection_bindings","ai_extensions","ai_schedules","ai_storage_versions","ai_cache_imports","ai_migration_backups","workspace_credentials","workspace_private_data","workspace_llm_bindings","workspace_templates","wiki_documents","wiki_shares","wiki_assets","workspace_management_keys","workspace_member_controls","workspace_member_deliveries","chat_file_offers"] {
             self.conn.execute(&format!("DELETE FROM {table} WHERE workspace_id=?"),params![workspace_id]).map_err(|e| e.to_string())?;
         }
         let share_prefix = format!("lanFileShares:{workspace_id}:");
@@ -4869,7 +4877,8 @@ impl Database {
                 if operation.entity_type == "chat_message" {
                     let receiver = operation.payload.get("receiverId").and_then(Value::as_str);
                     if receiver.is_some() {
-                        return receiver == Some(user_id) || operation.node_id == user_id;
+                        return receiver == Some(user_id) || operation.node_id == user_id
+                            || (operation.action == "read" && operation.payload["senderId"].as_str() == Some(user_id));
                     }
                     if let Some(group_id) = operation.payload.get("groupId").and_then(Value::as_str)
                     {
@@ -5356,6 +5365,11 @@ impl Database {
             }
             ("chat_message", "create") => {
                 let _ = self.save_chat_message_internal(op.payload.clone(), false)?;
+            }
+            ("chat_message", "read") => {
+                if self.require_workspace_member(&op.node_id).is_ok() {
+                    self.apply_chat_receipt(&op.entity_id, &op.node_id, &op.payload)?;
+                }
             }
             ("chat_group", "create") | ("chat_group", "update") | ("chat_group", "transfer") => {
                 let _ = self.save_chat_group_internal(op.payload.clone(), false)?;
@@ -5994,6 +6008,21 @@ impl Database {
         Ok(false)
     }
 
+    pub(crate) fn remember_chat_file(&self, user: &str, transfer_id: &str, path: &str, sha256: &str) -> Result<(), String> {
+        self.conn.execute(
+            "INSERT INTO chat_file_offers(workspace_id,user_id,transfer_id,path,sha256) VALUES(active_workspace_id(),?,?,?,?)",
+            params![user, transfer_id, path, sha256],
+        ).map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    pub(crate) fn chat_file_offer(&self, user: &str, transfer_id: &str) -> Result<Option<(String, String)>, String> {
+        self.conn.query_row(
+            "SELECT path,sha256 FROM chat_file_offers WHERE workspace_id=active_workspace_id() AND user_id=? AND transfer_id=?",
+            params![user, transfer_id], |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional().map_err(|error| error.to_string())
+    }
+
     pub fn chat_message_page(
         &self,
         current_user: &str,
@@ -6341,10 +6370,40 @@ impl Database {
                 message.read_by.push(reader_id.to_owned());
                 let payload = serde_json::to_string(&message).map_err(|error| error.to_string())?;
                 update.execute(params![payload, message.id]).map_err(|error| error.to_string())?;
+                if reader_id != message.sender_id {
+                    self.log_operation("chat_message", &message.id, "read", json!({
+                        "senderId": message.sender_id,
+                        "receiverId": message.receiver_id,
+                        "groupId": message.group_id,
+                    }), reader_id, None)?;
+                }
                 updated.push(message);
             }
             Ok(updated)
         })
+    }
+
+    fn apply_chat_receipt(&self, message_id: &str, reader: &str, receipt: &Value) -> Result<(), String> {
+        let message = self.conn.query_row(
+            "SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND id=?",
+            [message_id], |row| row.get::<_, String>(0),
+        ).optional().map_err(|error| error.to_string())?;
+        let Some(raw) = message else { return Ok(()); };
+        let mut message: ChatMessage = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+        if message.sender_id == reader || message.read_by.iter().any(|id| id == reader)
+            || receipt["senderId"].as_str() != Some(message.sender_id.as_str())
+            || receipt["receiverId"].as_str() != message.receiver_id.as_deref()
+            || receipt["groupId"].as_str() != message.group_id.as_deref() {
+            return Ok(());
+        }
+        let groups = self.chat_groups_for_user(reader)?.into_iter().map(|group| group.id).collect();
+        if Self::can_read_chat_message(&message, reader, &groups) {
+            message.read_by.push(reader.to_owned());
+            let payload = serde_json::to_string(&message).map_err(|error| error.to_string())?;
+            self.conn.execute("UPDATE chat_messages SET payload_json=? WHERE workspace_id=active_workspace_id() AND id=?",
+                params![payload, message.id]).map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 
     pub fn save_chat_message(&self, value: Value) -> Result<ChatMessage, String> {
@@ -9759,7 +9818,9 @@ mod tests {
         assert_eq!(summaries.len(), 3);
         assert_eq!(summaries.iter().find(|item| item.key == format!("user:{peer}")).unwrap().count, 1);
         assert_eq!(summaries.iter().find(|item| item.key == "broadcast").unwrap().count, 1);
-        assert_eq!(summaries.iter().find(|item| item.key == format!("group:{}", group.id)).unwrap().count, 1);
+        let group_summary = summaries.iter().find(|item| item.key == format!("group:{}", group.id)).unwrap();
+        assert_eq!(group_summary.count, 1);
+        assert_eq!(serde_json::to_value(&group_summary.conversation).unwrap(), json!({ "kind": "group", "targetId": group.id }));
 
         db.mark_chat_messages_read(&["unread-direct-1".into()], &current)
             .expect("message should be marked read");

@@ -14,10 +14,30 @@ impl Database {
             .map(|message| json!({"id":message.id,"role":message.role,"content":message.content,"createdAt":message.created_at}))
             .collect();
         let share_id = uuid::Uuid::new_v4().to_string();
-        let snapshot = json!({"id":conversation_id,"title":conversation.title,"workspaceId":scope.workspace_id,"sharedAt":now(),"messages":messages});
+        let shared_at = now();
+        let snapshot = json!({"id":conversation_id,"title":conversation.title,"workspaceId":scope.workspace_id,"sharedAt":shared_at,"messages":messages});
         self.conn.execute("INSERT INTO ai_conversation_shares(workspace_id,user_id,conversation_id,id,payload_json) VALUES(?,?,?,?,?)",
             params![scope.workspace_id,scope.user_id,conversation_id,share_id,serde_json::to_string(&snapshot)?])?;
-        Ok(json!({"shareId":share_id}))
+        Ok(json!({"shareId":share_id,"sharedAt":shared_at}))
+    }
+
+    pub(crate) fn ai_conversation_shares(&self, conversation_id: &str) -> AiResult<Value> {
+        let scope = self.workspace_context()?;
+        self.ai_conversation(conversation_id)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id,json_extract(payload_json,'$.sharedAt') FROM ai_conversation_shares
+             WHERE workspace_id=? AND user_id=? AND conversation_id=? ORDER BY rowid DESC",
+        )?;
+        let rows = stmt.query_map(params![scope.workspace_id, scope.user_id, conversation_id],
+            |row| Ok(json!({"shareId":row.get::<_, String>(0)?,"sharedAt":row.get::<_, String>(1)?})))?;
+        Ok(json!(rows.collect::<Result<Vec<_>, _>>()?))
+    }
+
+    pub(crate) fn ai_revoke_conversation_share(&self, conversation_id: &str, share_id: &str) -> AiResult<Value> {
+        let scope = self.workspace_context()?;
+        self.conn.execute("DELETE FROM ai_conversation_shares WHERE workspace_id=? AND user_id=? AND conversation_id=? AND id=?",
+            params![scope.workspace_id, scope.user_id, conversation_id, share_id])?;
+        Ok(Value::Null)
     }
 
     pub(crate) fn ai_shared_conversation(&self, share_id: &str) -> AiResult<Value> {

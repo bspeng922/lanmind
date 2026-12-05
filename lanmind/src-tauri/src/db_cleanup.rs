@@ -143,6 +143,7 @@ impl Database {
             self.clear_pending_sync(&["chat_message", "group_announcement"], ws_param)?;
             let cond = if is_all { None } else { Some("workspace_id=?") };
             result.chat_messages_deleted = safe_delete(&self.conn, "chat_messages", cond, ws_param)?;
+            let _ = safe_delete(&self.conn, "chat_file_offers", cond, ws_param)?;
             let _ = safe_delete(&self.conn, "group_announcements", cond, ws_param)?;
 
             if is_all {

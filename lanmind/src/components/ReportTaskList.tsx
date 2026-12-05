@@ -18,7 +18,7 @@ import { parseTaskDateTime, formatLocalTaskDateTime, splitTaskDueDate, startOfNe
 import React, { useMemo, useState } from 'react';
 import { PriorityFlag } from './PriorityFlag';
 import { Project, ReportSourceTask, Task, User, WorkItemState } from '../types';
-import { calculateTaskStats, isBlockedTask, STATE_GROUP_META } from '../utils/reportDateRange';
+import { calculateTaskStats, isBlockedTask, STATE_GROUP_META, type PeriodTaskReason, type PeriodTaskRelevance } from '../utils/reportDateRange';
 import { resolveTaskGroup, resolveTaskStateName, STATE_GROUP_LABELS } from '../utils/workItemState';
 import {
   AlertCircle,
@@ -36,8 +36,20 @@ import {
 
 const STATUS_ICONS = { backlog: Circle, unstarted: Circle, started: Clock, completed: CheckCircle2, cancelled: X };
 
+const reasonLabel = (reason: PeriodTaskReason) => {
+  switch (reason) {
+    case 'created': return tr('reports:periodTask.created');
+    case 'updated': return tr('reports:periodTask.updated');
+    case 'due': return tr('reports:periodTask.due');
+    case 'overdue': return tr('reports:periodTask.overdue');
+    case 'ongoing': return tr('reports:periodTask.ongoing');
+    case 'upcomingDue': return tr('reports:periodTask.upcomingDue');
+  }
+};
+
 export interface ReportTaskListProps {
   tasks: Array<Task | ReportSourceTask>;
+  relevance?: ReadonlyMap<string, PeriodTaskRelevance>;
   projects: Project[];
   currentUser: User;
   /** 工作项状态定义。缺省时会回退到旧 status 字段，传空数组同样安全。 */
@@ -71,6 +83,7 @@ type PriorityFilter = 'P1' | 'P2' | 'P3' | 'P4';
 
 export const ReportTaskList: React.FC<ReportTaskListProps> = ({
   tasks,
+  relevance,
   projects,
   currentUser,
   states = [],
@@ -93,6 +106,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
   );
 
   const stats = useMemo(() => calculateTaskStats(tasks, states), [tasks, states]);
+  const plannedCount = useMemo(() => tasks.filter((task) => relevance?.get(task.id)?.planned).length, [tasks, relevance]);
   const availableTags = useMemo(() => Array.from(new Set(tasks.flatMap((task) => task.tags || []).filter(Boolean))).sort(), [tasks]);
   const today = useTaskToday();
   const dateKeys = useMemo(() => ({
@@ -101,9 +115,9 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
   }), [today]);
 
   const completionRate = useMemo(() => {
-    if (stats.total === 0) return 0;
-    return Math.round((stats.completed / stats.total) * 100);
-  }, [stats]);
+    const total = stats.total - plannedCount;
+    return total > 0 ? Math.round((stats.completed / total) * 100) : null;
+  }, [stats, plannedCount]);
 
   // Filter tasks based on active status filter and search query
   const filteredTasks = useMemo(() => {
@@ -177,14 +191,17 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
             </div>
             <p className="mt-1 text-xs text-quiet">
               {tr("reports:reportTaskList.periodTaskFactSubtitle")}
+              {plannedCount > 0 && (
+                <span className="ml-2 text-info">{tr('reports:periodTask.planCount', { value0: plannedCount })}</span>
+              )}
             </p>
           </div>
 
           {/* Completion Rate Pill */}
-          <div className="flex items-center gap-2">
+          {completionRate !== null && <div className="flex items-center gap-2">
             <div className="text-right">
               <div className="text-xs font-semibold text-main">
-                {tr("reports:reportTaskList.completionRate")} <span className="text-success font-bold">{completionRate}%</span>
+                {plannedCount ? tr('reports:periodTask.completionRate') : tr('reports:reportTaskList.completionRate')} <span className="text-success font-bold">{completionRate}%</span>
               </div>
               <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-surface border border-edge">
                 <div
@@ -193,7 +210,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
                 />
               </div>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Filter Pills */}
@@ -318,6 +335,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
           </li>
         ) : (
           filteredTasks.map((task) => {
+            const match = relevance?.get(task.id);
             const group = resolveTaskGroup(task, states);
             const status = STATE_GROUP_META[group] ?? STATE_GROUP_META.unstarted;
             // 工作项自己的状态名优先；阻塞是 started 组下的独立状态，用它自己的颜色区分。
@@ -363,6 +381,15 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
                         {task.priority}
                       </span>
                     </div>
+
+                    {match && (
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-caption">
+                        {match.planned && <span className="rounded bg-info/10 px-1.5 py-0.5 font-semibold text-info">{tr('reports:periodTask.planned')}</span>}
+                        {match.reasons.map((reason) => (
+                          <span key={reason} className="rounded border border-edge px-1.5 py-0.5 text-sub">{reasonLabel(reason)}</span>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Description */}
                     {task.description && (

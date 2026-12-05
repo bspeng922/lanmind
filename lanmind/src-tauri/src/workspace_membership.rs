@@ -71,8 +71,14 @@ pub(crate) struct MembershipPacket {
     nonce: String,
     payload: String,
     signature: String,
+    #[serde(skip)]
+    delivery: Option<(String, i64)>,
 }
 impl MembershipPacket {
+    fn confirmation_body(&self) -> Result<Vec<u8>, String> {
+        serde_json::to_vec(&("lanmind-membership-received", &self.signature)).map_err(|error| error.to_string())
+    }
+
     fn body(&self) -> Result<Vec<u8>, String> {
         serde_json::to_vec(&(&self.kind, &self.sender_id, &self.recipient_id,
             &self.ephemeral_key, &self.nonce, &self.payload)).map_err(|e| e.to_string())
@@ -123,6 +129,8 @@ impl Database {
             public_key TEXT NOT NULL,protected_secret TEXT);
             CREATE TABLE IF NOT EXISTS workspace_member_controls(workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,
             version INTEGER NOT NULL,payload_json TEXT NOT NULL,PRIMARY KEY(workspace_id,user_id));
+            CREATE TABLE IF NOT EXISTS workspace_member_deliveries(workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,
+            version INTEGER NOT NULL,PRIMARY KEY(workspace_id,user_id));
         ").map_err(|e| e.to_string())?;
         let user = self.current_user_id()?;
         let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspace_device_keys WHERE user_id=?)", [&user], |r| r.get(0)).map_err(|e| e.to_string())?;
@@ -246,7 +254,8 @@ impl Database {
             let shared = secret.diffie_hellman(&PublicKey::from(bytes32(&recipient_key)?)).to_bytes();
             let mut nonce = [0; 12]; rand::rngs::OsRng.fill_bytes(&mut nonce);
             let mut packet = MembershipPacket { kind:"workspaceMembership".into(), sender_id: current_user.clone(), recipient_id: recipient.into(),
-                ephemeral_key:STANDARD.encode(PublicKey::from(&secret).to_bytes()), nonce:STANDARD.encode(nonce), payload:String::new(), signature:String::new() };
+                ephemeral_key:STANDARD.encode(PublicKey::from(&secret).to_bytes()), nonce:STANDARD.encode(nonce), payload:String::new(), signature:String::new(),
+                delivery: delivery.control.active.then(|| (delivery.workspace.id.clone(), delivery.control.version)) };
             let aad = format!("{}:{}", packet.sender_id, packet.recipient_id);
             packet.payload = STANDARD.encode(MembershipPacket::cipher(shared)?.encrypt(Nonce::from_slice(&nonce), Payload {
                 msg:&serde_json::to_vec(&delivery).map_err(|e| e.to_string())?, aad:aad.as_bytes(),
@@ -255,6 +264,36 @@ impl Database {
             result.push(packet);
         }
         Ok(result)
+    }
+
+    pub(crate) fn sign_membership_confirmation(&self, packet: &MembershipPacket) -> Result<String, String> {
+        self.sign_device_message(&packet.confirmation_body()?)
+    }
+
+    pub(crate) fn record_membership_confirmation(&self, packet: &MembershipPacket, signature: &str) -> Result<(), String> {
+        self.verify_device_message(&packet.recipient_id, &packet.confirmation_body()?, signature)?;
+        if let Some((workspace, version)) = &packet.delivery {
+            self.conn.execute(
+                "INSERT INTO workspace_member_deliveries VALUES(?,?,?) ON CONFLICT(workspace_id,user_id)
+                 DO UPDATE SET version=excluded.version WHERE excluded.version>workspace_member_deliveries.version",
+                params![workspace, packet.recipient_id, version],
+            ).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn workspace_member_deliveries(&self, workspace: &str, manager: &str) -> Result<std::collections::HashMap<String, bool>, String> {
+        let mut query = self.conn.prepare(
+            "SELECT c.user_id,COALESCE(d.version>=c.version,0)
+             FROM workspace_member_controls c JOIN workspace_members m ON m.workspace_id=c.workspace_id AND m.user_id=c.user_id
+             LEFT JOIN workspace_member_deliveries d ON d.workspace_id=c.workspace_id AND d.user_id=c.user_id
+             WHERE c.workspace_id=? AND m.status='member' AND c.user_id<>? AND EXISTS (
+                 SELECT 1 FROM workspace_members a WHERE a.workspace_id=c.workspace_id AND a.user_id=?
+                 AND a.status='member' AND a.role IN ('admin','owner'))",
+        ).map_err(|error| error.to_string())?;
+        let rows = query.query_map(params![workspace, manager, manager], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<_, _>>().map_err(|error| error.to_string())
     }
 
     /// Returns the newly available workspace. Receiving never changes the

@@ -153,8 +153,17 @@ test('conversation sharing creates a token and supports HTTP clipboard fallback'
   let release!: () => void;
   const hold = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/ai', async route => {
-    expect(route.request().postDataJSON()).toMatchObject({ action: 'conversation.share', payload: { id: 'conversation-1' } });
-    await hold; await route.fulfill({ json: { shareId: 'random-share-token' } });
+    const request = route.request().postDataJSON();
+    expect(request.payload).toMatchObject({ id: 'conversation-1' });
+    if (request.action === 'conversation.shares') {
+      await route.fulfill({ json: [{ shareId: 'older-token', sharedAt: '2026-10-25T12:00:00Z' }] });
+    } else if (request.action === 'conversation.share') {
+      await hold;
+      await route.fulfill({ json: { shareId: 'random-share-token', sharedAt: '2026-10-26T12:00:00Z' } });
+    } else {
+      expect(request).toMatchObject({ action: 'conversation.revokeShare', payload: { shareId: 'random-share-token' } });
+      await route.fulfill({ json: {} });
+    }
   });
   await page.goto('/tests/theme/share.html');
   await page.evaluate(() => {
@@ -162,12 +171,19 @@ test('conversation sharing creates a token and supports HTTP clipboard fallback'
     document.execCommand = command => { (window as any).__copyCommand = command; return true; };
   });
   await page.getByRole('button', { name: 'Share AI', exact: true }).click();
-  const copy = page.getByRole('dialog').getByRole('button', { name: 'Copy Link', exact: true }).first();
-  await expect(copy).toBeDisabled(); release();
-  await expect(copy).toBeEnabled();
-  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue(/workspace=A&share=random-share-token#\/ai\/conversation-1$/);
+  const dialog = page.getByRole('dialog');
+  const copy = dialog.getByRole('button', { name: 'Copy Link', exact: true }).first();
+  const create = dialog.getByRole('button', { name: 'Create snapshot link' });
+  const url = dialog.getByRole('textbox').first();
+  await expect(url).toHaveValue(/workspace=A&share=older-token#\/ai\/conversation-1$/);
+  await create.click();
+  await expect(create).toBeDisabled();
+  release();
+  await expect(url).toHaveValue(/workspace=A&share=random-share-token#\/ai\/conversation-1$/);
   await copy.click();
   expect(await page.evaluate(() => (window as any).__copyCommand)).toBe('copy');
+  await dialog.getByRole('button', { name: 'Revoke this link' }).click();
+  await expect(url).toHaveValue(/workspace=A&share=older-token#\/ai\/conversation-1$/);
 });
 
 test('anonymous conversation link renders read-only content and handles invalid or old links', async ({ page }) => {

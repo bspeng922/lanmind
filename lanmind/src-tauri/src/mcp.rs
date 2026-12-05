@@ -116,13 +116,7 @@ impl McpRuntime {
                 StreamableHttpServerConfig::default()
                     .with_sse_keep_alive(None)
                     .with_json_response(true)
-                    .with_allowed_hosts([
-                        "localhost".to_string(),
-                        "127.0.0.1".to_string(),
-                        local_ip_address::local_ip()
-                            .map(|address| address.to_string())
-                            .unwrap_or_else(|_| "127.0.0.1".into()),
-                    ])
+                    .with_allowed_hosts(crate::network::lan_http_hosts())
                     .with_max_request_body_bytes(1024 * 1024)
                     .with_cancellation_token(cancellation.child_token()),
             );
@@ -200,9 +194,7 @@ impl McpRuntime {
             .lock()
             .map(|state| (state.running, state.error.clone()))
             .unwrap_or_else(|_| (false, Some("MCP 状态不可用".into())));
-        let ip = local_ip_address::local_ip()
-            .map(|address| address.to_string())
-            .unwrap_or_else(|_| "127.0.0.1".into());
+        let ip = crate::network::advertised_ipv4(&self.inner.app);
         McpStatus {
             enabled: config.enabled,
             port: config.port,

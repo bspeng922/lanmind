@@ -380,9 +380,8 @@ impl Runtime {
             }
             let peer = {
                 let state = app.state::<AppState>();
-                let snapshot = state.network.lock().map_err(|_| fail("STATE"))?.snapshot();
-                snapshot
-                    .peers
+                let peers = state.network.lock().map_err(|_| fail("STATE"))?.online_peers();
+                peers
                     .into_iter()
                     .find(|p| p.device_id == source.node_id && p.http_file_port > 0)
             };

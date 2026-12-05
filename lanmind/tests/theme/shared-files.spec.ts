@@ -12,7 +12,8 @@ test('user share button opens a lazy directory tree and preserves nested paths',
   await dialog.getByRole('button', { name: '加载更多', exact: true }).click();
   await dialog.getByRole('button', { name: '设计文档', exact: true }).click();
   await expect(dialog.getByText('接口说明.pdf', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '上传文件', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '上传文件', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '新建目录', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: '下载 接口说明.pdf', exact: true })).toBeVisible();
   await page.mouse.click(4, 4);
   await expect(dialog).not.toBeVisible();
@@ -41,11 +42,17 @@ test('writable folders allow creation and owner can revoke sharing', async ({ pa
   await page.getByRole('button', { name: '我的共享', exact: true }).click();
   dialog = page.getByRole('dialog', { name: '我的共享' });
   await expect(dialog.getByText('D:\\项目资料', { exact: true })).toBeVisible();
-  await dialog.getByRole('combobox', { name: '项目资料的共享权限' }).selectOption('write');
-  await expect(dialog.getByRole('combobox', { name: '项目资料的共享权限' })).toHaveValue('write');
-  await expect(dialog.getByRole('combobox', { name: '说明.pdf的共享权限' })).toBeDisabled();
+  const permissions = dialog.getByRole('button', { name: '项目资料的共享权限' });
+  await permissions.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(permissions).toBeFocused();
+  await permissions.click();
+  await page.getByRole('option', { name: '可写（上传 / 新建）', exact: true }).click();
+  await expect(permissions).toHaveText('可写（上传 / 新建）');
+  await expect(dialog.getByRole('button', { name: '说明.pdf的共享权限' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '停止共享', exact: true }).first().click();
-  await expect(dialog.getByRole('combobox', { name: '项目资料的共享权限' })).toHaveCount(0);
+  await expect(permissions).toHaveCount(0);
 });
 
 test('offline errors are localized and share dialog fits a narrow window', async ({ page }) => {

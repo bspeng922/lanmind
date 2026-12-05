@@ -14,7 +14,7 @@ import { currentLocale } from '../../i18n/core';
 import { ApiService } from '../../services/api';
 import type { LanChatGroup, LanChatMessage, LanGroupAnnouncement, User } from '../../types';
 import { extractMentionIds } from '../../utils/chatMentions';
-import { blobToDataUrl } from '../../utils/fileTransfer';
+import { blobToDataUrl, downloadFile } from '../../utils/fileTransfer';
 import { getWorkspaceContext, sameWorkspace } from '../../utils/workspaceContext';
 import { useFileProgress, type ReportFileProgress } from '../../hooks/useFileProgress';
 import type { ChatComposerHandle } from './ChatComposer';
@@ -468,16 +468,20 @@ export function useLanChatActions({
 
   const handleDownloadFile = useCallback(async (message: LanChatMessage) => {
     if (!message.fileUrl) return;
-    if (!isTauri() || !message.fileUrl.startsWith('zhiyu-file://')) {
-      window.open(message.fileUrl, '_blank');
+    const name = message.fileName || tr('chat:lanChatModal.lanmindFiles');
+    if (!message.fileUrl.startsWith('zhiyu-file://')) {
+      await downloadFile(message.fileUrl, name).catch(() => {});
       return;
     }
-    const destination = await save({ defaultPath: message.fileName || tr('chat:lanChatModal.lanmindFiles') });
-    if (!destination) return;
+    const scope = getWorkspaceContext();
     try {
+      if (!isTauri()) throw new Error('LAN attachments require the desktop app');
+      const destination = await save({ defaultPath: name });
+      if (!destination || (scope && !sameWorkspace(scope))) return;
       await ApiService.downloadFileFromPeer(message.fileUrl, destination);
     } catch (error) {
       console.error('Failed to download LAN file', error);
+      if (!scope || sameWorkspace(scope)) window.alert(tr('chat:lanChatModal.attachmentDownloadFailed'));
     }
   }, []);
 
