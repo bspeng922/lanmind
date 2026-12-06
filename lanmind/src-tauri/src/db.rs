@@ -536,6 +536,7 @@ fn seeded_state_specs() -> [(&'static str, StateGroup, &'static str, bool); 6] {
 pub struct Database {
     pub(crate) conn: Connection,
     pub(crate) active_workspace: std::sync::Arc<std::sync::RwLock<String>>,
+    pub(crate) lan_wake: Option<std::sync::mpsc::SyncSender<()>>,
 }
 
 impl Database {
@@ -766,7 +767,7 @@ impl Database {
         )
         .map_err(|e| e.to_string())?;
 
-        let db = Self { conn, active_workspace: crate::workspace_scope::new_active_workspace() };
+        let db = Self { conn, active_workspace: crate::workspace_scope::new_active_workspace(), lan_wake: None };
         db.remove_legacy_demo_data()?;
         db.seed_if_empty()?;
         db.seed_templates()?;
@@ -3201,7 +3202,7 @@ impl Database {
             "project",
             id,
             "delete",
-            json!({"id": id, "previousMemberIds": project.members}),
+            json!({"id": id, "previousMemberIds": project.members.iter().chain(&project.admins).collect::<HashSet<_>>()}),
             operator,
             Some(id),
         )?;
@@ -4518,10 +4519,34 @@ impl Database {
             }
         }
         let assignee_changed = task.assignee_id != current.assignee_id;
+        let access_changed = assignee_changed
+            || task.project_id != current.project_id
+            || task.is_shared != current.is_shared
+            || task.shared_with != current.shared_with;
         let mut operation_payload = safe_updates;
         if let Some(payload) = operation_payload.as_object_mut() {
             payload.insert("updatedAt".into(), json!(task.updated_at));
             payload.insert("_taskVersion".into(), json!(task.version));
+            for field in ["_previousReaders", "_accessRetraction", "_accessFields"] {
+                payload.remove(field);
+            }
+            if access_changed {
+                let workspace = self.workspace_context()?.workspace_id;
+                let projects = self.projects(None)?;
+                let former_project = projects.iter().find(|project| Some(project.id.as_str()) == current.project_id.as_deref());
+                let current_project = projects.iter().find(|project| Some(project.id.as_str()) == task.project_id.as_deref());
+                let former_readers: Vec<_> = self.workspace_members(&workspace)?.into_iter()
+                    .filter(|member| member.status == "member"
+                        && Self::can_read_task_in_project(&current, &member.user_id, former_project)
+                        && !Self::can_read_task_in_project(&task, &member.user_id, current_project))
+                    .map(|member| member.user_id)
+                    .collect();
+                payload.insert("_previousReaders".into(), json!(former_readers));
+                payload.insert("_accessFields".into(), json!({
+                    "projectId": merged["projectId"], "assigneeId": merged["assigneeId"],
+                    "isShared": merged["isShared"], "sharedWith": merged["sharedWith"],
+                }));
+            }
             let state_fields = ["status", "progress", "abandonedAt", "stateId", "stateGroup", "stateName"];
             let before = serde_json::to_value(&current).map_err(|error| error.to_string())?;
             if state_fields.iter().any(|field| payload.contains_key(*field) || before[*field] != merged[*field]) {
@@ -4686,6 +4711,7 @@ impl Database {
             workspace_id: Some(self.workspace_context()?.workspace_id),
         };
         self.conn.execute("INSERT OR IGNORE INTO sync_operations(id,entity_type,entity_id,action,payload_json,timestamp,node_id,version,scope_id) VALUES(?,?,?,?,?,?,?,?,?)", params![op.id,op.entity_type,op.entity_id,op.action,op.payload.to_string(),op.timestamp,op.node_id,op.version,op.scope_id]).map_err(|e| e.to_string())?;
+        self.wake_lan_sync();
         Ok(())
     }
 
@@ -4770,6 +4796,33 @@ impl Database {
         self.project_sync_operations_for_user(operations, user_id)
     }
 
+    fn task_reader_before_update(
+        &self,
+        operation: &SyncOperation,
+        can_read: &impl Fn(&Task) -> bool,
+    ) -> Result<bool, String> {
+        let mut statement = self.conn.prepare_cached(
+            "SELECT action,payload_json,version FROM sync_operations
+             WHERE workspace_id=active_workspace_id() AND entity_type='task' AND entity_id=?
+               AND action IN ('create','update') AND (version,id)<(?,?) ORDER BY version,id",
+        ).map_err(|error| error.to_string())?;
+        let mut history = statement.query(params![operation.entity_id, operation.version, operation.id])
+            .map_err(|error| error.to_string())?;
+        let mut snapshot = Value::Null;
+        while let Some(row) = history.next().map_err(|error| error.to_string())? {
+            let action: String = row.get(0).map_err(|error| error.to_string())?;
+            let raw: String = row.get(1).map_err(|error| error.to_string())?;
+            let value: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+            if action == "create" {
+                snapshot = value;
+            } else if !snapshot.is_null() {
+                let version = row.get(2).map_err(|error| error.to_string())?;
+                apply_task_patch(&mut snapshot, value, version);
+            }
+        }
+        Ok(serde_json::from_value::<Task>(snapshot).is_ok_and(|task| can_read(&task)))
+    }
+
     pub(crate) fn project_sync_operations_for_user(
         &self,
         operations: Vec<SyncOperation>,
@@ -4782,6 +4835,9 @@ impl Database {
         for operation in &operations {
             if operation.entity_type == "task" {
                 task_ids.insert(operation.entity_id.clone());
+                if let Some(parent) = operation.payload["parentTaskId"].as_str() {
+                    task_ids.insert(parent.to_owned());
+                }
                 for field in ["items", "detached"] {
                     for entry in operation.payload[field].as_array().into_iter().flatten() {
                         if let Some(id) = (if field == "items" { &entry["task"] } else { entry })["id"].as_str() {
@@ -4817,9 +4873,38 @@ impl Database {
         }
         let enabled = self.feature_modules()?;
         let projects = self.projects(None)?;
-        let groups = self.chat_groups()?;
+        let groups = if operations.iter().any(|operation| {
+            matches!(operation.entity_type.as_str(), "chat_group" | "group_announcement")
+                || (operation.entity_type == "chat_message" && operation.payload["groupId"].is_string())
+        }) {
+            self.chat_groups()?
+        } else {
+            Vec::new()
+        };
         let workspace = self.workspace_context()?.workspace_id;
         let is_task_visible = Self::task_read_filter(Some(&workspace), &projects, user_id);
+        let mut revoked_tasks = HashSet::new();
+        for operation in &operations {
+            if operation.entity_type != "task" || operation.action != "update"
+                || !tasks.get(&operation.entity_id).is_some_and(|task| !is_task_visible(task))
+                || operation.payload["_accessRetraction"].as_bool() == Some(true)
+            {
+                continue;
+            }
+            let payload = &operation.payload;
+            let previous_reader = if let Some(readers) = payload["_previousReaders"].as_array() {
+                readers.iter().any(|reader| reader.as_str() == Some(user_id))
+            } else if ["isShared", "sharedWith", "assigneeId", "projectId"]
+                .iter().any(|field| payload.get(field).is_some())
+            {
+                self.task_reader_before_update(operation, &is_task_visible)?
+            } else {
+                false
+            };
+            if previous_reader {
+                revoked_tasks.insert(operation.id.clone());
+            }
+        }
         Ok(operations
             .into_iter()
             .filter(|operation| {
@@ -4842,21 +4927,10 @@ impl Database {
                         .get(&operation.entity_id)
                         .cloned()
                         .or_else(|| serde_json::from_value::<Task>(operation.payload.clone()).ok());
-                    if operation.action == "update"
-                        && operation.payload.get("isShared").and_then(Value::as_bool) == Some(false)
-                    {
-                        if let Some(scope_id) = operation.scope_id.as_deref() {
-                            return projects
-                                .iter()
-                                .find(|project| project.id == scope_id)
-                                .map(|project| {
-                                    project.members.iter().any(|member| member == user_id)
-                                        || project.admins.iter().any(|admin| admin == user_id)
-                                })
-                                .unwrap_or(false);
-                        }
+                    if operation.payload["_accessRetraction"].as_bool() == Some(true) {
+                        return false;
                     }
-                    return task
+                    return revoked_tasks.contains(&operation.id) || task
                         .as_ref()
                         .map(&is_task_visible)
                         .unwrap_or(operation.node_id == user_id);
@@ -4976,6 +5050,11 @@ impl Database {
                         .payload
                         .get("projectId")
                         .and_then(Value::as_str)
+                        .or_else(|| {
+                            matches!(operation.action.as_str(), "delete" | "reorder")
+                                .then_some(operation.scope_id.as_deref())
+                                .flatten()
+                        })
                     {
                         return is_member(project_id);
                     }
@@ -5041,23 +5120,18 @@ impl Database {
                         .unwrap_or(false);
                 }
                 if let Some(scope_id) = operation.scope_id.as_deref() {
+                    if operation.entity_type == "project"
+                        && operation.payload["previousMemberIds"].as_array()
+                            .is_some_and(|members| members.iter().any(|member| member.as_str() == Some(user_id)))
+                    {
+                        return true;
+                    }
                     return projects
                         .iter()
                         .find(|project| project.id == scope_id)
                         .map(|project| {
                             project.members.iter().any(|member| member == user_id)
                                 || project.admins.iter().any(|admin| admin == user_id)
-                                || (operation.entity_type == "project"
-                                    && operation
-                                        .payload
-                                        .get("previousMemberIds")
-                                        .and_then(Value::as_array)
-                                        .map(|members| {
-                                            members
-                                                .iter()
-                                                .any(|member| member.as_str() == Some(user_id))
-                                        })
-                                        .unwrap_or(false))
                         })
                         .unwrap_or(false);
                 }
@@ -5076,11 +5150,26 @@ impl Database {
                         }
                     }
                 }
-                // Revocation reaches former readers without disclosing new private fields.
-                if operation.entity_type == "task" && operation.action == "update"
-                    && operation.payload.get("isShared").and_then(Value::as_bool) == Some(false)
-                    && tasks.get(&operation.entity_id).is_some_and(|task| !is_task_visible(task)) {
-                    operation.payload = json!({"id":operation.entity_id,"workspaceId":operation.workspace_id,"isShared":false,"sharedWith":[]});
+                if operation.entity_type == "task" && matches!(operation.action.as_str(), "create" | "update") {
+                    if revoked_tasks.contains(&operation.id) {
+                        let task = &tasks[&operation.entity_id];
+                        operation.scope_id = None;
+                        operation.payload = json!({
+                            "id": operation.entity_id,
+                            "workspaceId": operation.workspace_id,
+                            "isShared": false,
+                            "sharedWith": [],
+                            "assigneeId": task.creator_id,
+                            "projectId": null,
+                            "_accessRetraction": true,
+                        });
+                    }
+                    if operation.payload["parentTaskId"].as_str()
+                        .and_then(|parent| tasks.get(parent))
+                        .is_some_and(|parent| !is_task_visible(parent))
+                    {
+                        operation.payload["parentTaskId"] = Value::Null;
+                    }
                 }
                 operation
             })
@@ -5126,10 +5215,42 @@ impl Database {
     pub fn apply_operation(&self, op: &SyncOperation) -> Result<bool, String> {
         if let Some(id) = crate::feature_modules::entity_feature(&op.entity_type) { self.require_feature(id)?; }
         self.conn.execute_batch("SAVEPOINT apply_workspace_operation").map_err(|e| e.to_string())?;
-        let result=self.apply_workspace_operation_inner(op);
+        let result = self.apply_workspace_operation_inner(op, false);
         if result.is_ok() { self.conn.execute_batch("RELEASE apply_workspace_operation").map_err(|e| e.to_string())?; }
         else { let _=self.conn.execute_batch("ROLLBACK TO apply_workspace_operation; RELEASE apply_workspace_operation"); }
         result
+    }
+
+    pub(crate) fn apply_lan_operation(&self, op: &SyncOperation) -> Result<bool, String> {
+        // accept_lan_page already holds a savepoint and validates the enabled modules.
+        self.apply_workspace_operation_inner(op, true)
+    }
+
+    fn replace_task_retraction(&self, op: &SyncOperation) -> Result<bool, String> {
+        let matching: bool = self.conn.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM sync_operations WHERE workspace_id=active_workspace_id()
+               AND id=? AND entity_type='task' AND action='update' AND entity_id=?
+               AND node_id=? AND version=? AND timestamp=? AND json_extract(payload_json,'$._accessRetraction')=1)",
+        ).and_then(|mut stmt| stmt.query_row(
+            params![op.id, op.entity_id, op.node_id, op.version, op.timestamp], |row| row.get(0),
+        )).map_err(|error| error.to_string())?;
+        if !matching || self.task_is_purged(&op.entity_id)? {
+            return Ok(false);
+        }
+        let mut replacement = op.clone();
+        if let Some(fields) = op.payload["_accessFields"].as_object() {
+            for (field, value) in fields {
+                if matches!(field.as_str(), "projectId" | "assigneeId" | "isShared" | "sharedWith") {
+                    replacement.payload[field] = value.clone();
+                }
+            }
+        }
+        self.apply_task_update(&replacement)?;
+        self.conn.execute("UPDATE sync_operations SET payload_json=?,scope_id=? WHERE id=?",
+            params![op.payload.to_string(), op.scope_id, op.id],
+        ).map_err(|error| error.to_string())?;
+        self.requeue_lan_operation(&op.id)?;
+        Ok(true)
     }
     pub(crate) fn save_replicated_task(&self, mut payload: Value) -> Result<(), String> {
         let mut task: Task =
@@ -5215,7 +5336,7 @@ impl Database {
         self.save_replicated_task(payload)
     }
 
-    fn apply_workspace_operation_inner(&self, op: &SyncOperation) -> Result<bool, String> {
+    fn apply_workspace_operation_inner(&self, op: &SyncOperation, from_lan: bool) -> Result<bool, String> {
         if let Some(workspace_id) = op.workspace_id.as_deref() {
             if self.workspace_is_dissolved(workspace_id)? { return Err("工作区已解散".into()); }
         }
@@ -5223,15 +5344,16 @@ impl Database {
             return Err("同步载荷与操作的工作区不一致".into());
         }
         if op.workspace_id.as_deref() != Some(self.workspace_context()?.workspace_id.as_str()) { return Err("拒绝其他工作区的同步操作".into()); }
-        let exists: bool = self
-            .conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sync_operations WHERE workspace_id=active_workspace_id() AND id=?)",
-                params![op.id],
-                |row| row.get(0),
-            )
+        let exists: bool = self.conn.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM sync_operations WHERE workspace_id=active_workspace_id() AND id=?)",
+        ).and_then(|mut stmt| stmt.query_row([&op.id], |row| row.get(0)))
             .map_err(|e| e.to_string())?;
         if exists {
+            if from_lan && op.entity_type == "task" && op.action == "update"
+                && op.payload["_accessRetraction"].as_bool() != Some(true)
+            {
+                return self.replace_task_retraction(op);
+            }
             return Ok(false);
         }
         let erased_related_task = if matches!(op.entity_type.as_str(),"task_comment"|"task_assignment") {
@@ -5318,6 +5440,11 @@ impl Database {
                     if project.created_by != op.node_id
                         && !project.admins.iter().any(|admin| admin == &op.node_id)
                     {
+                        if from_lan {
+                            // An offline edit may arrive after the author's role was revoked.
+                            // Keep the local permission decision and acknowledge the rest of the page.
+                            return Ok(false);
+                        }
                         return Err("只有项目管理员可以修改项目".into());
                     }
                     let mut merged = serde_json::to_value(&project).map_err(|e| e.to_string())?;
@@ -7050,7 +7177,7 @@ fn apply_task_patch(base: &mut Value, mut patch: Value, version: i64) {
     let Some(fields) = patch.as_object_mut() else { return; };
     let task_version = fields.remove("_taskVersion").and_then(|value| value.as_i64())
         .filter(|&value| value.checked_add(1) == Some(version)).unwrap_or(version);
-    for field in ["_statusTransition", "id", "workspaceId", "creatorId", "createdAt", "version"] {
+    for field in ["_statusTransition", "_previousReaders", "_accessRetraction", "_accessFields", "id", "workspaceId", "creatorId", "createdAt", "version"] {
         fields.remove(field);
     }
     let latest = base["version"].as_i64().unwrap_or(0).max(task_version);

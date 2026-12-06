@@ -3,6 +3,8 @@ use crate::db::Database;
 use crate::lan_sync::{FeedCursor, SignedCursor, PAGE_BYTES, PAGE_OPERATIONS};
 use crate::models::SyncOperation;
 use crate::workspace_scope::WorkspaceContext;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use ed25519_dalek::{Signer, SigningKey};
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -122,12 +124,12 @@ fn signature_body(
 }
 
 fn sign<T: Serialize>(
-    db: &Database,
+    signing_key: &SigningKey,
     label: &str,
     scope: &impl Serialize,
     value: T,
 ) -> Result<Signed<T>, String> {
-    let signature = db.sign_device_message(&signature_body(label, scope, &value)?)?;
+    let signature = STANDARD.encode(signing_key.sign(&signature_body(label, scope, &value)?).to_bytes());
     Ok(Signed { value, signature })
 }
 
@@ -157,8 +159,9 @@ pub(super) fn connect(
 ) -> Result<(), String> {
     let local = Endpoint::from_runtime(&db, runtime);
     drop(local.database(peer)?);
-    let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
-        .map_err(|error| error.to_string())?;
+    let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3));
+    runtime.record_sync_connection(address, stream.is_ok());
+    let stream = stream.map_err(|error| error.to_string())?;
     let result = initiate(stream, &local, peer, |applied| {
         emit_applied(runtime, &local, peer, applied)
     });
@@ -235,7 +238,9 @@ fn initiate(
         responder: peer.to_owned(),
         nonce: Uuid::new_v4(),
     };
-    let message = sign(&*local.database(peer)?, "hello", &(), hello.clone())?;
+    let _ = stream.set_nodelay(true);
+    let signing_key = local.database(peer)?.device_signing_key()?;
+    let message = sign(&signing_key, "hello", &(), hello.clone())?;
     frame::send(
         &mut stream,
         &WireMessage::SyncHello { hello: message },
@@ -250,7 +255,7 @@ fn initiate(
             challenge: challenge.value,
         }
     };
-    exchange(stream, local, peer, transcript, true, applied)
+    exchange(stream, local, peer, transcript, signing_key, true, applied)
 }
 
 fn respond(
@@ -266,23 +271,26 @@ fn respond(
     {
         return Err("invalid LAN sync identity".into());
     }
-    let challenge = {
+    let _ = stream.set_nodelay(true);
+    let signing_key = {
         let db = local.database(&peer)?;
         verify(&db, &peer, "hello", &(), &hello)?;
-        sign(&db, "challenge", &hello.value, Uuid::new_v4())?
+        db.device_signing_key()?
     };
+    let challenge = sign(&signing_key, "challenge", &hello.value, Uuid::new_v4())?;
     frame::send(&mut stream, &challenge, local.workspace_key)?;
     let transcript = Transcript {
         hello: hello.value,
         challenge: challenge.value,
     };
-    exchange(stream, local, &peer, transcript, false, applied)
+    exchange(stream, local, &peer, transcript, signing_key, false, applied)
 }
 
 struct Session<'a, 'db> {
     local: &'a Endpoint<'db>,
     peer: &'a str,
     transcript: Transcript,
+    signing_key: SigningKey,
     key: [u8; 32],
 }
 
@@ -291,6 +299,7 @@ fn exchange(
     local: &Endpoint<'_>,
     peer: &str,
     transcript: Transcript,
+    signing_key: SigningKey,
     initiator: bool,
     applied: impl Fn(Vec<SyncOperation>),
 ) -> Result<(), String> {
@@ -303,9 +312,9 @@ fn exchange(
         local,
         peer,
         transcript,
+        signing_key,
         key,
     };
-    let _ = stream.set_nodelay(true);
     for round in 0..MAX_ROUNDS {
         let first = (&session.transcript, round, "initiator-pulls");
         let second = (&session.transcript, round, "responder-pulls");
@@ -340,7 +349,7 @@ impl Session<'_, '_> {
                 cursor,
                 features: expected.features,
             };
-            (sign(&db, "pull", scope, pull)?, expected)
+            (sign(&self.signing_key, "pull", scope, pull)?, expected)
         };
         frame::send(stream, &request, &self.key)?;
         let page: Signed<Page> = frame::receive_with_timeout(stream, &self.key, PAGE_PROCESSING_TIMEOUT)
@@ -369,7 +378,7 @@ impl Session<'_, '_> {
             if access(&db)? != expected {
                 return Err("LAN sync access changed".into());
             }
-            let ack = sign(&db, "ack", scope, &page.signature)?;
+            let ack = sign(&self.signing_key, "ack", scope, &page.signature)?;
             let changed = db.accept_lan_page(
                 &self.local.context.user_id,
                 self.peer,
@@ -399,7 +408,7 @@ impl Session<'_, '_> {
                 .cursor
                 .as_ref()
                 .filter(|cursor| {
-                    self.issued_cursor(&db, &cursor_scope, cursor)
+                    self.issued_cursor(&cursor_scope, cursor)
                         .unwrap_or(false)
                 })
                 .map(|cursor| &cursor.value);
@@ -408,7 +417,7 @@ impl Session<'_, '_> {
                 generation: page.cursor.access_revision,
                 features: page.cursor.features,
             };
-            let signed = sign(&db, "cursor", &cursor_scope, page.cursor.clone())?;
+            let signed = sign(&self.signing_key, "cursor", &cursor_scope, page.cursor.clone())?;
             (
                 page,
                 SignedCursor {
@@ -427,7 +436,7 @@ impl Session<'_, '_> {
                 return Err("LAN sync access changed".into());
             }
             sign(
-                &db,
+                &self.signing_key,
                 "page",
                 scope,
                 Page {
@@ -461,11 +470,10 @@ impl Session<'_, '_> {
 
     fn issued_cursor(
         &self,
-        db: &Database,
         scope: &impl Serialize,
         cursor: &SignedCursor,
     ) -> Result<bool, String> {
-        let (public, _) = db.device_public_keys()?;
+        let public = STANDARD.encode(self.signing_key.verifying_key().to_bytes());
         let body = signature_body("cursor", scope, &cursor.value)?;
         Ok(valid_cursor(&cursor.value)
             && crate::workspace_membership::verify(&public, &body, &cursor.signature).is_ok())
@@ -558,6 +566,10 @@ mod tests {
     use serde_json::json;
     use std::net::TcpListener;
     use std::path::Path;
+
+    mod audit {
+        include!("lan_sync_audit/mod.rs");
+    }
 
     fn database(user_id: &str) -> Database {
         let db = Database::open(Path::new(":memory:")).unwrap();
@@ -783,12 +795,14 @@ mod tests {
             local: &left,
             peer: "bob",
             transcript: transcript(),
+            signing_key: left.database("bob").unwrap().device_signing_key().unwrap(),
             key,
         };
         let receiver = Session {
             local: &right,
             peer: "alice",
             transcript: transcript(),
+            signing_key: right.database("alice").unwrap().device_signing_key().unwrap(),
             key,
         };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -803,7 +817,7 @@ mod tests {
                 let db = right.database("alice").unwrap();
                 let expected = access(&db).unwrap();
                 let request = sign(
-                    &db,
+                    &receiver.signing_key,
                     "pull",
                     &0,
                     Pull {

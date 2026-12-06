@@ -33,8 +33,10 @@ fn write_frame(writer: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()>
             "invalid LAN frame size",
         ));
     }
-    writer.write_all(&prefix(kind))?;
-    writer.write_all(&(body.len() as u32).to_be_bytes())?;
+    let mut header = [0; HEADER_SIZE];
+    header[..4].copy_from_slice(&prefix(kind));
+    header[4..].copy_from_slice(&(body.len() as u32).to_be_bytes());
+    writer.write_all(&header)?;
     writer.write_all(body)
 }
 

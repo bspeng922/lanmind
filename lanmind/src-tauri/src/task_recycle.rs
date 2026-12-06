@@ -415,6 +415,35 @@ impl Database {
         })
     }
 
+    pub(crate) fn filter_lan_trash_conflicts(&self, op: &mut SyncOperation) -> Result<bool, String> {
+        if op.action != "trash" {
+            return Ok(true);
+        }
+        let items = op.payload["items"].as_array_mut().ok_or("回收站同步数据无效")?;
+        let mut retained = Vec::with_capacity(items.len());
+        let mut root_rejected = false;
+        for entry in std::mem::take(items) {
+            let incoming: Task = serde_json::from_value(entry["task"].clone()).map_err(|e| e.to_string())?;
+            let conflict = self.recycle_task(&incoming.id).ok().is_some_and(|(current, _, _)| {
+                current.version > incoming.version
+                    && current.creator_id == incoming.creator_id
+                    && current.project_id == incoming.project_id
+                    && (!self.recycle_visible(&current, &op.node_id) || !self.can_write_task(&current, &op.node_id))
+            });
+            if conflict {
+                root_rejected |= incoming.id == op.entity_id;
+            } else {
+                retained.push(entry);
+            }
+        }
+        *items = retained;
+        if root_rejected {
+            op.payload["detached"] = json!([]);
+        }
+        Ok(!op.payload["items"].as_array().is_some_and(Vec::is_empty)
+            || op.payload["detached"].as_array().is_some_and(|items| !items.is_empty()))
+    }
+
     pub(crate) fn apply_task_recycle_operation(&self, op: &SyncOperation) -> Result<(), String> {
         self.require_workspace_member(&op.node_id)?;
         for entry in op.payload["items"].as_array().ok_or("回收站同步数据无效")? {

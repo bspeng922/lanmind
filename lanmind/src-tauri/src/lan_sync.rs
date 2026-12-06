@@ -36,10 +36,17 @@ pub(crate) struct FeedPage {
 }
 
 impl Database {
+    pub(crate) fn wake_lan_sync(&self) {
+        if let Some(wake) = &self.lan_wake {
+            let _ = wake.try_send(());
+        }
+    }
+
     pub(crate) fn install_lan_sync(&self) -> Result<(), String> {
         self.workspace_transaction("install_lan_sync", || {
             self.conn.execute_batch(
                 "CREATE TABLE IF NOT EXISTS lan_sync_identity (id TEXT NOT NULL);
+                 CREATE TABLE IF NOT EXISTS lan_sync_projection (version INTEGER PRIMARY KEY);
                  CREATE TABLE IF NOT EXISTS lan_sync_sequence (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     workspace_id TEXT NOT NULL,
@@ -77,6 +84,15 @@ impl Database {
                      SELECT workspace_id,id FROM sync_operations ORDER BY version,id", [],
                 ).map_err(|error| error.to_string())?;
                 self.conn.execute("INSERT INTO lan_sync_identity VALUES(?)", [Uuid::new_v4().to_string()])
+                    .map_err(|error| error.to_string())?;
+            }
+            // Reissue cursors once after upgrading the recipient projections.
+            // Pages already acknowledged under the old rules can contain omissions.
+            let new_projection = self.conn.execute(
+                "INSERT OR IGNORE INTO lan_sync_projection VALUES(1)", [],
+            ).map_err(|error| error.to_string())?;
+            if initialized && new_projection != 0 {
+                self.conn.execute("UPDATE lan_sync_identity SET id=?", [Uuid::new_v4().to_string()])
                     .map_err(|error| error.to_string())?;
             }
             self.install_lan_access_triggers()
@@ -243,19 +259,25 @@ impl Database {
             .map_err(|error| error.to_string())?;
         let access_revision = self.lan_access_revision()?;
         let features = self.lan_features()?;
+        let (latest, allocated) = self.conn.query_row(
+            "SELECT COALESCE((SELECT sequence FROM lan_sync_sequence
+                              WHERE workspace_id=active_workspace_id() ORDER BY sequence DESC LIMIT 1),0),
+                    COALESCE((SELECT seq FROM sqlite_sequence WHERE name='lan_sync_sequence'),0)",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        ).map_err(|error| error.to_string())?;
         let previous = previous.filter(|cursor| {
             cursor.log_id == log_id
                 && cursor.access_revision == access_revision
                 && cursor.features == features
                 && cursor.receiver_features == receiver_features
+                && cursor.after <= allocated
+                && cursor.through <= allocated
         });
         let after = previous.map_or(0, |cursor| cursor.after);
         let snapshot = match previous.map(|cursor| cursor.through).filter(|through| *through > after) {
             Some(through) => through,
-            None => self.conn.query_row(
-                "SELECT COALESCE(MAX(sequence),0) FROM lan_sync_sequence WHERE workspace_id=active_workspace_id()",
-                [], |row| row.get::<_, i64>(0),
-            ).map_err(|error| error.to_string())?.max(after),
+            None => latest.max(after),
         };
         let mut scanned = after;
         let mut operations = Vec::new();
@@ -346,17 +368,18 @@ impl Database {
         cursor: &SignedCursor,
         operations: Vec<SyncOperation>,
     ) -> Result<Vec<SyncOperation>, String> {
-        if operations.len() > PAGE_OPERATIONS
-            || cursor.value.receiver_features != self.lan_features()?
+        let features = self.lan_features()?;
+        if operations.len() > PAGE_OPERATIONS || cursor.value.receiver_features != features
+            || operations.iter().any(|op| !allows(features, &op.entity_type))
         {
             return Err("LAN sync page no longer matches the receiver".into());
         }
-        self.workspace_transaction("apply_lan_page", || {
+        let applied = self.workspace_transaction("apply_lan_page", || {
             let mut applied = Vec::new();
             for op in operations {
                 self.apply_or_stage_lan_operation(op, &mut applied)?;
             }
-            self.retry_ready_lan_operations(&mut applied)?;
+            self.retry_ready_lan_operations(features, &mut applied)?;
             self.conn.execute(
                 "INSERT INTO lan_sync_cursors VALUES(active_workspace_id(),?,?,?)
                  ON CONFLICT(workspace_id,local_user_id,peer_id) DO UPDATE SET cursor_json=excluded.cursor_json
@@ -364,7 +387,11 @@ impl Database {
                 params![local_user, peer, serde_json::to_string(cursor).map_err(|error| error.to_string())?],
             ).map_err(|error| error.to_string())?;
             Ok(applied)
-        })
+        })?;
+        if !applied.is_empty() {
+            self.wake_lan_sync();
+        }
+        Ok(applied)
     }
 
     fn apply_or_stage_lan_operation(
@@ -391,8 +418,18 @@ impl Database {
                 op = staged;
             }
             self.remove_erased_recycle_entries(&mut op)?;
+            if !self.filter_lan_trash_conflicts(&mut op)? {
+                self.conn.execute(
+                    "DELETE FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=?",
+                    [&op.id],
+                ).map_err(|error| error.to_string())?;
+                return Ok(());
+            }
         }
         if let Some((table, id)) = self.lan_dependency(&op)? {
+            if op.entity_type == "task" && op.action == "update" && op.payload["_accessRetraction"].as_bool() == Some(true) {
+                return Ok(());
+            }
             let payload = serde_json::to_string(&op).map_err(|error| error.to_string())?;
             self.conn
                 .execute(
@@ -408,7 +445,7 @@ impl Database {
         let changed = if is_recycle(&op) {
             self.apply_recycle_projection(&mut op)?
         } else {
-            self.apply_operation(&op)?
+            self.apply_lan_operation(&op)?
         };
         self.conn.execute(
             "DELETE FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=?", [&op.id],
@@ -445,17 +482,22 @@ impl Database {
             "UPDATE sync_operations SET payload_json=? WHERE workspace_id=active_workspace_id() AND id=?",
             params![previous.payload.to_string(), op.id],
         ).map_err(|error| error.to_string())?;
-        // A relay that already acknowledged the old projection must see these items.
+        self.requeue_lan_operation(&op.id)?;
+        Ok(true)
+    }
+
+    pub(crate) fn requeue_lan_operation(&self, id: &str) -> Result<(), String> {
+        // A relay that already acknowledged the old projection must see the updated operation.
         self.conn
             .execute(
                 "DELETE FROM lan_sync_sequence WHERE operation_id=?",
-                [&op.id],
+                [id],
             )
             .map_err(|error| error.to_string())?;
         self.conn.execute(
-            "INSERT INTO lan_sync_sequence(workspace_id,operation_id) VALUES(active_workspace_id(),?)", [&op.id],
+            "INSERT INTO lan_sync_sequence(workspace_id,operation_id) VALUES(active_workspace_id(),?)", [id],
         ).map_err(|error| error.to_string())?;
-        Ok(true)
+        Ok(())
     }
 
     fn remove_erased_recycle_entries(&self, op: &mut SyncOperation) -> Result<(), String> {
@@ -544,8 +586,7 @@ impl Database {
         Ok(())
     }
 
-    fn retry_ready_lan_operations(&self, applied: &mut Vec<SyncOperation>) -> Result<(), String> {
-        let features = self.lan_features()?;
+    fn retry_ready_lan_operations(&self, features: u8, applied: &mut Vec<SyncOperation>) -> Result<(), String> {
         let mut stmt = self.conn.prepare(
             "SELECT p.operation_id,length(CAST(p.operation_json AS BLOB))
              FROM lan_sync_pending p WHERE p.workspace_id=active_workspace_id()
@@ -563,6 +604,7 @@ impl Database {
                  )
                  WHEN 'task_comments' THEN EXISTS(SELECT 1 FROM task_comments q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'chat_groups' THEN EXISTS(SELECT 1 FROM chat_groups q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
+                 WHEN 'chat_messages' THEN EXISTS(SELECT 1 FROM chat_messages q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'wiki_documents' THEN EXISTS(SELECT 1 FROM wiki_documents q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                END
              ORDER BY p.rowid LIMIT ?3",

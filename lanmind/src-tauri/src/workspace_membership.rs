@@ -152,8 +152,16 @@ impl Database {
         let (signing, encryption) = self.device_secrets()?;
         Ok((STANDARD.encode(signing.verifying_key().to_bytes()), STANDARD.encode(PublicKey::from(&encryption).to_bytes())))
     }
+    pub(crate) fn device_signing_key(&self) -> Result<SigningKey, String> {
+        let secret: String = self.conn.query_row(
+            "SELECT signing_secret FROM workspace_device_keys WHERE user_id=?",
+            [self.current_user_id()?], |row| row.get(0),
+        ).map_err(|error| error.to_string())?;
+        Ok(SigningKey::from_bytes(&bytes32(&self.reveal_workspace_secret(&secret)?)?))
+    }
+
     pub(crate) fn sign_device_message(&self, body: &[u8]) -> Result<String, String> {
-        Ok(STANDARD.encode(self.device_secrets()?.0.sign(body).to_bytes()))
+        Ok(STANDARD.encode(self.device_signing_key()?.sign(body).to_bytes()))
     }
     pub(crate) fn remember_device_keys(&self, user: &str, signing: &str, encryption: &str) -> Result<(), String> {
         bytes32(signing)?; bytes32(encryption)?;

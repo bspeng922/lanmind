@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
-use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
@@ -63,6 +64,10 @@ pub struct NetworkRuntime {
     stopped: Arc<std::sync::atomic::AtomicBool>,
     workers: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>>,
     sync_peers: Arc<Mutex<HashSet<String>>>,
+    outgoing_sync: Arc<Mutex<HashMap<String, Option<SocketAddr>>>>,
+    failed_sync_addresses: Arc<Mutex<HashMap<SocketAddr, Instant>>>,
+    sync_wake: SyncSender<()>,
+    discovery_packet: Arc<Mutex<Vec<u8>>>,
     initial_sync_complete: Arc<std::sync::atomic::AtomicBool>,
     membership_recipients: Arc<Mutex<HashSet<String>>>,
     plugin_sessions: Arc<Mutex<plugin_sessions::Rooms>>,
@@ -197,11 +202,12 @@ pub fn start(
         .unwrap_or_else(|| "desktop".into());
     let node_id = format!("{}@{}", user_id, device_id);
     let listener = TcpListener::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let tcp_port = listener.local_addr().map(|addr| addr.port()).unwrap_or(0);
+    let tcp_port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let peers = Arc::new(Mutex::new(HashMap::new()));
     let shares = Arc::new(shared_files::SharedFiles::new(db.clone())?);
     let workspace_key = derive_workspace_key(&workspace_token);
+    let (sync_wake, wake_receiver) = sync_channel(1);
+    db.lock().map_err(|error| error.to_string())?.lan_wake = Some(sync_wake.clone());
     let runtime = NetworkRuntime {
         node_id: node_id.clone(),
         device_id,
@@ -218,6 +224,10 @@ pub fn start(
         stopped: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         workers: Arc::new(Mutex::new(Vec::new())),
         sync_peers: Arc::new(Mutex::new(HashSet::new())),
+        outgoing_sync: Arc::default(),
+        failed_sync_addresses: Arc::default(),
+        sync_wake,
+        discovery_packet: Arc::default(),
         initial_sync_complete: Arc::new(std::sync::atomic::AtomicBool::new(initial_sync_complete)),
         membership_recipients: Arc::new(Mutex::new(HashSet::new())),
         plugin_sessions: Arc::default(),
@@ -230,8 +240,8 @@ pub fn start(
         while !server.stopped.load(Ordering::Acquire) {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if stream.set_nonblocking(false).is_err() {
-                        continue;
+                    if server.stopped.load(Ordering::Acquire) {
+                        break;
                     }
                     if connections.fetch_update(Ordering::AcqRel, Ordering::Acquire,
                         |count| (count < CONNECTION_LIMIT).then_some(count + 1)).is_err()
@@ -246,9 +256,7 @@ pub fn start(
                         handle_connection(stream, runtime, db)
                     });
                 }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(50))
-                }
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(_) => break,
             }
         }
@@ -259,12 +267,64 @@ pub fn start(
     let discovery_db = db.clone();
     let discovery_worker =
         thread::spawn(move || discovery_loop(discovery_app, discovery_db, discovery_runtime));
+    let wake_runtime = runtime.clone();
+    let wake_worker = thread::spawn(move || sync_wake_loop(wake_runtime, wake_receiver));
     runtime
         .workers
         .lock()
         .map_err(|e| e.to_string())?
-        .extend([server_worker, discovery_worker]);
+        .extend([server_worker, discovery_worker, wake_worker]);
     Ok(runtime)
+}
+
+fn request_sync(runtime: &NetworkRuntime, user: &str, address: SocketAddr) {
+    let Ok(mut active) = runtime.outgoing_sync.lock() else { return; };
+    if let Some(pending) = active.get_mut(user) {
+        *pending = Some(address);
+        return;
+    }
+    if runtime.stopped.load(Ordering::Acquire) || active.len() >= CONNECTION_LIMIT {
+        return;
+    }
+    active.insert(user.to_owned(), None);
+    let mut address = address;
+    let peer = user.to_owned();
+    let runtime = runtime.clone();
+    thread::spawn(move || loop {
+        let result = sync::connect(runtime.db.clone(), &runtime, &peer, address);
+        let Ok(mut active) = runtime.outgoing_sync.lock() else { break; };
+        if !runtime.stopped.load(Ordering::Acquire) {
+            if let Some(next) = active.get_mut(&peer).and_then(Option::take) {
+                if result.is_ok() || next != address {
+                    address = next;
+                    continue;
+                }
+            }
+        }
+        active.remove(&peer);
+        break;
+    });
+}
+
+fn sync_wake_loop(runtime: NetworkRuntime, receiver: Receiver<()>) {
+    let sender = UdpSocket::bind("0.0.0.0:0").ok();
+    while receiver.recv().is_ok() && !runtime.stopped.load(Ordering::Acquire) {
+        let peers = runtime.snapshot().peers;
+        let packet = runtime.discovery_packet.lock().ok().map(|packet| packet.clone());
+        for peer in peers {
+            if peer.workspace_id != runtime.workspace_id || peer.user_id == runtime.user_id {
+                continue;
+            }
+            let Ok(ip) = peer.address.parse::<IpAddr>() else { continue; };
+            if runtime.user_id < peer.user_id {
+                request_sync(&runtime, &peer.user_id, (ip, peer.port).into());
+            } else if let (Some(sender), Some(packet)) = (&sender, &packet) {
+                if !packet.is_empty() {
+                    let _ = sender.send_to(packet, (ip, DISCOVERY_PORT));
+                }
+            }
+        }
+    }
 }
 
 struct ConnectionPermit(Arc<AtomicUsize>);
@@ -354,16 +414,19 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
         let _ = sender.set_multicast_ttl_v4(1);
         let _ = sender.set_multicast_loop_v4(false);
     }
-    let receiver = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).ok();
-    if let Some(receiver) = &receiver {
-        let _ = receiver.set_read_timeout(Some(Duration::from_millis(500)));
-        let _ = receiver.join_multicast_v4(&DISCOVERY_MULTICAST_ADDRESS, &Ipv4Addr::UNSPECIFIED);
-    }
-    let mut last_announcement = SystemTime::now() - Duration::from_secs(5);
+    let mut receiver = None;
+    let mut next_announcement = Instant::now();
     let mut interfaces = Vec::new();
     let mut joined = HashSet::new();
     while !runtime.stopped.load(std::sync::atomic::Ordering::Acquire) {
-        if last_announcement.elapsed().unwrap_or_default() >= Duration::from_secs(3) {
+        if Instant::now() >= next_announcement {
+            if receiver.is_none() {
+                receiver = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).ok();
+                if let Some(receiver) = &receiver {
+                    let _ = receiver.set_read_timeout(Some(Duration::from_millis(500)));
+                    let _ = receiver.join_multicast_v4(&DISCOVERY_MULTICAST_ADDRESS, &Ipv4Addr::UNSPECIFIED);
+                }
+            }
             interfaces = lan_interfaces();
             if let Some(receiver) = &receiver {
                 let active: HashSet<_> = interfaces.iter().map(|interface| interface.address.ip).collect();
@@ -421,6 +484,9 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                 }
             }
             let bytes = serde_json::to_vec(&packet).unwrap_or_default();
+            if let Ok(mut cached) = runtime.discovery_packet.lock() {
+                cached.clone_from(&bytes);
+            }
             // Lifecycle notices also reach peers in other workspaces.
             let notices = db.lock().ok().and_then(|db| db.dissolution_packets().ok()).unwrap_or_default();
             let packets = std::iter::once(bytes).chain(notices.iter().filter_map(|notice| serde_json::to_vec(notice).ok())).collect::<Vec<_>>();
@@ -437,7 +503,7 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                     let _ = sender.send_to(packet, (DISCOVERY_MULTICAST_ADDRESS, DISCOVERY_PORT));
                 }
             }
-            last_announcement = SystemTime::now();
+            next_announcement = Instant::now() + Duration::from_secs(3);
         }
         if let Some(receiver) = &receiver {
             let mut buffer = [0u8; 8192];
@@ -468,9 +534,16 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                                 .map(LanInterface::priority).max().unwrap_or(0),
                             IpAddr::V6(_) => 0,
                         };
-                        if runtime.peers.lock().ok().and_then(|peers| peers.get(&peer.node_id).cloned()).is_some_and(|current| {
+                        let incoming_address: SocketAddr = (addr.ip(), peer.tcp_port).into();
+                        let known_peer = runtime.get_peer(&peer.node_id);
+                        if known_peer.is_some_and(|current| {
                             let current_ip = current.address.parse::<IpAddr>().ok();
-                            current_ip.is_some_and(|ip| ip != addr.ip() && priority(ip) >= priority(addr.ip()))
+                            current_ip.is_some_and(|ip| {
+                                let current_address = (ip, current.port).into();
+                                let reachable = |address| !runtime.sync_address_failed(address);
+                                ip != addr.ip()
+                                    && (reachable(current_address), priority(ip)) >= (reachable(incoming_address), priority(addr.ip()))
+                            })
                                 && chrono::DateTime::parse_from_rfc3339(&current.last_seen).is_ok_and(|time| {
                                     now.signed_duration_since(time).num_seconds() <= PEER_ONLINE_TIMEOUT_SECS
                                 })
@@ -524,14 +597,7 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                         }
                         // One initiator per pair. The connection carries both directions.
                         if !same_workspace || runtime.user_id >= peer.user_id { continue; }
-                        if let Some(in_flight) = PeerFlight::begin(&runtime.sync_peers, &peer.user_id) {
-                            let db = db.clone();
-                            let runtime = runtime.clone();
-                            let address = (addr.ip(), peer.tcp_port).into();
-                            thread::spawn(move || {
-                                let _ = sync::connect(db, &runtime, &in_flight.user_id, address);
-                            });
-                        }
+                        request_sync(&runtime, &peer.user_id, (addr.ip(), peer.tcp_port).into());
                     }
                 }
             }
@@ -677,6 +743,23 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
 }
 
 impl NetworkRuntime {
+    fn sync_address_failed(&self, address: SocketAddr) -> bool {
+        self.failed_sync_addresses.lock().ok().is_some_and(|failures| {
+            failures.get(&address).is_some_and(|failed| failed.elapsed() < Duration::from_secs(10))
+        })
+    }
+
+    fn record_sync_connection(&self, address: SocketAddr, success: bool) {
+        if let Ok(mut failures) = self.failed_sync_addresses.lock() {
+            failures.retain(|_, failed| failed.elapsed() < Duration::from_secs(10));
+            if success {
+                failures.remove(&address);
+            } else {
+                failures.insert(address, Instant::now());
+            }
+        }
+    }
+
     pub fn vault_recipient(&self, recipient: &str) -> Result<crate::vault::sharing::PublicInfo, String> {
         let state = self.app.state::<crate::AppState>();
         let peer = self.online_peers().into_iter().find(|p| p.user_id == recipient);
@@ -703,6 +786,11 @@ impl NetworkRuntime {
     pub fn stop(&self) {
         self.stopped
             .store(true, std::sync::atomic::Ordering::Release);
+        let _ = self.sync_wake.try_send(());
+        let _ = TcpStream::connect_timeout(
+            &(Ipv4Addr::LOCALHOST, self.listening_port).into(),
+            Duration::from_millis(100),
+        );
         if let Ok(mut workers) = self.workers.lock() {
             for worker in workers.drain(..) {
                 let _ = worker.join();

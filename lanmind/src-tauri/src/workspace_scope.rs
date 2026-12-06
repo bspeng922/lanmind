@@ -560,7 +560,7 @@ impl Database {
             ).map_err(|error| error.to_string())?;
             return Ok(());
         }
-        let document = &op.payload;
+        let mut document = op.payload.clone();
         if document["id"].as_str() != Some(&op.entity_id)
             || document["workspaceId"].as_str() != Some(&ctx.workspace_id)
         {
@@ -569,13 +569,23 @@ impl Database {
         if let Some(project) = document["projectId"].as_str() {
             self.require_project_read(project, &op.node_id)?;
         }
-        if let Some(parent) = document["parentId"].as_str() {
-            let valid:bool=self.conn.query_row("SELECT EXISTS(SELECT 1 FROM wiki_documents WHERE workspace_id=? AND id=? AND deleted=0)",params![ctx.workspace_id,parent],|r| r.get(0)).map_err(|e| e.to_string())?;
-            if !valid {
-                return Err("文档父级尚未同步或不属于当前工作区".into());
-            }
-            self.require_wiki_read(parent, &op.node_id)?;
-            let mut cursor = Some(parent.to_string());
+        if let Some(parent) = document["parentId"].as_str().map(str::to_owned) {
+            let deleted = self.conn.query_row(
+                "SELECT deleted FROM wiki_documents WHERE workspace_id=? AND id=?",
+                params![ctx.workspace_id, parent],
+                |row| row.get::<_, bool>(0),
+            ).optional().map_err(|error| error.to_string())?;
+            let mut cursor = match deleted {
+                Some(false) => {
+                    self.require_wiki_read(&parent, &op.node_id)?;
+                    Some(parent)
+                }
+                Some(true) => {
+                    document["parentId"] = serde_json::Value::Null;
+                    None
+                }
+                None => return Err("文档父级尚未同步或不属于当前工作区".into()),
+            };
             let mut visited = std::collections::HashSet::from([op.entity_id.clone()]);
             while let Some(id) = cursor {
                 if !visited.insert(id.clone()) {
