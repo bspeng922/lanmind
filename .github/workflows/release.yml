@@ -46,12 +46,30 @@ jobs:
               throw new Error(`Release builds must run on the version tag ${tag}; select that tag for workflow_dispatch.`);
             }
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
-            const source = `https://github.com/${repo.owner}/${repo.repo}/blob/${tag}`;
+            const repository = `https://github.com/${repo.owner}/${repo.repo}`;
+            const source = `${repository}/blob/${tag}`;
             const body = [
-              `## LanMind ${tag}`,
+              '## 局域网协作',
               '',
-              `- [Installation and configuration](${source}/README.md)`,
-              `- [Plugin documentation](${source}/docs/web-plugins.md)`,
+              '- 修复部分离线冲突让整页同步停住的问题，改善恢复旧备份、任务共享撤回、权限变更和已读回执乱序时的同步。',
+              '- 本机写入后立即唤醒对端。Windows 与 macOS 双机实测中，单条聊天消息从发送到对端可见的中位延迟降至约 31–40 毫秒，较上一轮基线提升约 42–45 倍。',
+              '- 局域网聊天进入会话时直接显示最近消息，向上滚动加载历史。消息提醒可直接打开会话，托盘未读提示支持按消息数量调整高度。',
+              '',
+              '## 任务与工作汇报',
+              '',
+              '- 各任务列表区分自己创建和他人分配的任务，风险分析聚焦自己的任务。',
+              '- 支持按汇报周期导出 CSV 或 JSON 任务清单。工作汇报与汇报 PPT 的默认提示词在页面完整展示，生成时使用页面上的提示词。',
+              '- 快捷任务录入、工作区设置、附件资源管理和多项目任务导出更便于日常使用。',
+              '',
+              '## 桌面体验与下载',
+              '',
+              '- 修复窗口启动时本机身份偶尔加载失败的问题，改进 macOS 标题栏、Dock 窗口恢复、快捷录入和桌面日历。',
+              '- 请选择对应架构的安装包。Windows 提供 x64 安装程序和 MSI，macOS 分为 Apple 芯片与 Intel，Linux 提供 x86_64 软件包。',
+              '- Windows x64 和 macOS Apple 芯片完成了双机同步验收。macOS Intel 和 Linux 安装包由 GitHub Actions 构建。',
+              '',
+              `- [安装与升级说明](${source}/README.md#下载安装)`,
+              `- [插件文档](${source}/docs/web-plugins.md)`,
+              `- [完整变更](${repository}/compare/v0.2.4...${tag})`,
               '',
             ].join('\n');
             const releases = await github.paginate(github.rest.repos.listReleases, { ...repo, per_page: 100 });
@@ -63,8 +81,10 @@ jobs:
               release = (await github.rest.repos.createRelease({
                 ...repo, tag_name: tag, target_commitish: context.sha,
                 name: `LanMind ${tag}`, body,
-                draft: true, prerelease: false, generate_release_notes: true,
+                draft: true, prerelease: false,
               })).data;
+            } else {
+              await github.rest.repos.updateRelease({ ...repo, release_id: release.id, body });
             }
             core.setOutput('release_id', String(release.id));
 

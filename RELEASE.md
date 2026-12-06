@@ -9,7 +9,7 @@
 - [package.json](lanmind/package.json)、[package-lock.json](lanmind/package-lock.json)、[Cargo.toml](lanmind/src-tauri/Cargo.toml)、[Cargo.lock](lanmind/src-tauri/Cargo.lock) 和 [tauri.conf.json](lanmind/src-tauri/tauri.conf.json) 使用一致的工程版本，不带 `v`。
 - Git Tag 与 GitHub Release 使用 `v<version>`，安装包元数据对应 `<version>`。
 - 同步 [README.md](README.md) 的当前版本、功能说明、截图与下载入口；配置和使用手册与交付功能保持一致。
-- 更新 [release.yml](.github/workflows/release.yml) 中 `prepare-release` 的 `RELEASE_BODY`。确保工作流中的说明与本次发布内容同步。
+- 更新 [release.yml](.github/workflows/release.yml) 中 `prepare-release` 的 `body`。确保工作流中的说明与本次发布内容同步。
 
 ## 发布前验证
 

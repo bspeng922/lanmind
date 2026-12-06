@@ -1,6 +1,6 @@
 # 智域协同（LanMind）
 
-> 当前工程版本：**v0.2.5** · 最新已发布安装包：**v0.2.4** · Tauri 2 · React 19 · SQLite · Windows / macOS / Linux · [MIT License](LICENSE)
+> 当前工程版本：**v0.2.5** · [最新安装包](https://github.com/bspeng922/lanmind/releases/latest) · Tauri 2 · React 19 · SQLite · Windows / macOS / Linux · [MIT License](LICENSE)
 
 [核心能力](#核心能力概览) · [适用场景](#适用场景) · [界面预览](#界面预览) · [功能说明](#核心功能) · [产品架构](#产品架构) · [下载安装](#下载安装) · [本地构建与测试](#快速上手与开发构建) · [技术文档](#深入技术文档与项目规范)
 
@@ -201,16 +201,16 @@
 
 ## 下载安装
 
-最新公开版本安装包见 [GitHub Releases / v0.2.4](https://github.com/bspeng922/lanmind/releases/tag/v0.2.4)（更多历史与后续版本见 [Releases 列表](https://github.com/bspeng922/lanmind/releases)；当前仓库源码工程版本为 `v0.2.5`，可通过下方构建命令自行打包）。
+从 [GitHub Releases](https://github.com/bspeng922/lanmind/releases/latest) 下载适用于你的系统和架构的安装包。也可从 [历史版本](https://github.com/bspeng922/lanmind/releases) 选择指定版本，或按下方说明从源码构建。
 
 | 平台 | 推荐安装包 | 说明 |
 | --- | --- | --- |
-| **Windows (x64)** | `LanMind_0.2.4_x64-setup.exe` | NSIS 安装向导，适合个人桌面安装 |
-| **Windows (x64)** | `LanMind_0.2.4_x64_zh-CN.msi`、`LanMind_0.2.4_x64_en-US.msi` | 中英文 MSI 安装包，适合内网批量静默部署 |
-| **Linux (x86_64)** | `LanMind_0.2.4_amd64.deb` | 适用于 Ubuntu / Debian 发行版 |
-| **Linux (x86_64)** | `LanMind_0.2.4_amd64.AppImage` | 免安装便携运行 |
-| **Linux (x86_64)** | `LanMind-0.2.4-1.x86_64.rpm` | 适用于 Fedora / RHEL 系发行版 |
-| **macOS（Apple 芯片 / Intel）** | 从源码构建（`.dmg` / `.app`） | v0.2.4 需本机源码构建。发布工作流支持构建两种架构的 DMG，见[发布指南](RELEASE.md) |
+| **Windows (x64)** | `_x64-setup.exe` | NSIS 安装向导，适合个人桌面安装 |
+| **Windows (x64)** | `_x64_zh-CN.msi`、`_x64_en-US.msi` | 中英文 MSI 安装包，适合内网批量静默部署 |
+| **Linux (x86_64)** | `_amd64.deb` | 适用于 Ubuntu / Debian 发行版 |
+| **Linux (x86_64)** | `_amd64.AppImage` | 免安装便携运行 |
+| **Linux (x86_64)** | `.x86_64.rpm` | 适用于 Fedora / RHEL 系发行版 |
+| **macOS（Apple 芯片 / Intel）** | `_aarch64.dmg`、`_x64.dmg` | 选择对应架构的镜像，将应用拖入“应用程序” |
 
 > 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
 
