@@ -148,6 +148,32 @@ jobs:
         working-directory: ./lanmind
         run: npm ci
 
+      - name: Configure macOS signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import uuid
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              if not os.environ["APPLE_CERTIFICATE"].strip():
+                  output.write("APPLE_SIGNING_IDENTITY=-\n")
+              else:
+                  for name in (
+                      "APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD",
+                      "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID",
+                  ):
+                      delimiter = uuid.uuid4().hex
+                      output.write(f"{name}<<{delimiter}\n{os.environ[name]}\n{delimiter}\n")
+          PY
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@v0
         env:
@@ -155,12 +181,6 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=4096'
           # Respect CI mode so create-dmg skips Finder AppleScript on hosted runners.
           TAURI_BUNDLER_DMG_IGNORE_CI: 'false'
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && (secrets.APPLE_SIGNING_IDENTITY || '-') || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         with:
           projectPath: ./lanmind
           tauriScript: 'npm run tauri'
@@ -173,7 +193,6 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: ./lanmind
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           MACOS_BUNDLE_DIRECTORY: src-tauri/target/${{ matrix.target }}/release/bundle
         run: python3 scripts/verify-macos-release.py verify "$MACOS_BUNDLE_DIRECTORY" --optional
 
