@@ -4816,10 +4816,9 @@ pub fn run() {
     );
     let startup_plugin = plugins::extract_launch_plugin_arg(std::env::args());
     STARTED_BY_PLUGIN_SHORTCUT.store(startup_plugin.is_some(), Ordering::Release);
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
     #[cfg(target_os = "macos")]
-    let context = {
-        let mut context = context;
+    {
         let main_window = context
             .config_mut()
             .app
@@ -4831,8 +4830,16 @@ pub fn run() {
         main_window.shadow = true;
         main_window.hidden_title = true;
         main_window.title_bar_style = tauri::TitleBarStyle::Overlay;
-        context
-    };
+    }
+    // Tauri opens configured WebViews before setup. Start them after installing
+    // managed state so that their first IPC calls can use the database.
+    let mut startup_windows = Vec::new();
+    for config in &mut context.config_mut().app.windows {
+        if config.create {
+            config.create = false;
+            startup_windows.push(config.clone());
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(plugin_key) = plugins::extract_launch_plugin_arg(&args) {
@@ -4976,6 +4983,9 @@ pub fn run() {
                 tray_unread: Arc::new(Mutex::new(Vec::new())),
             });
             app.manage(screenshot::ScreenshotRuntime::default());
+            for config in &startup_windows {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
+            }
             ai_api::spawn_scheduler(app.handle().clone());
             vault::spawn_timer(app.handle().clone());
 

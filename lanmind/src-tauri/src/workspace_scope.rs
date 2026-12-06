@@ -620,7 +620,10 @@ impl Database {
             .collect())
     }
     pub(crate) fn require_workspace_member(&self, user: &str) -> Result<(), String> {
-        let member:bool=self.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=active_workspace_id() AND user_id=? AND status='member')",params![user],|r| r.get(0)).map_err(|e| e.to_string())?;
+        let member: bool = self.conn.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=active_workspace_id() AND user_id=? AND status='member')",
+        ).and_then(|mut statement| statement.query_row([user], |row| row.get(0)))
+            .map_err(|error| error.to_string())?;
         if !member {
             return Err("所选用户不是当前工作区成员".into());
         }

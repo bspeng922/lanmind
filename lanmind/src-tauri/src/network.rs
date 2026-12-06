@@ -586,6 +586,10 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                         if let Ok(mut peers) = runtime.peers.lock() {
                             peers.insert(peer.node_id.clone(), peer_info);
                         }
+                        // One initiator per pair. The connection carries both directions.
+                        if same_workspace && runtime.user_id < peer.user_id {
+                            request_sync(&runtime, &peer.user_id, incoming_address);
+                        }
                         let _ = app.emit("presence://changed", runtime.snapshot());
                         // Deliver only administrator-issued grants, encrypted
                         // for the discovered recipient, across workspace scopes.
@@ -595,9 +599,6 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                             let address = (addr.ip(), peer.tcp_port).into();
                             thread::spawn(move || deliver_memberships(db, &delivery.user_id, address, stopped));
                         }
-                        // One initiator per pair. The connection carries both directions.
-                        if !same_workspace || runtime.user_id >= peer.user_id { continue; }
-                        request_sync(&runtime, &peer.user_id, (addr.ip(), peer.tcp_port).into());
                     }
                 }
             }

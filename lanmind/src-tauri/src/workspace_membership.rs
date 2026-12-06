@@ -145,7 +145,7 @@ impl Database {
         let (signing, encryption): (String, String) = self.conn.query_row(
             "SELECT signing_secret,encryption_secret FROM workspace_device_keys WHERE user_id=?", [self.current_user_id()?],
             |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
-        Ok((SigningKey::from_bytes(&bytes32(&self.reveal_workspace_secret(&signing)?)?), StaticSecret::from(bytes32(&self.reveal_workspace_secret(&encryption)?)?)))
+        Ok((self.open_device_signing_key(signing)?, StaticSecret::from(bytes32(&self.reveal_workspace_secret(&encryption)?)?)))
     }
 
     pub(crate) fn device_public_keys(&self) -> Result<(String, String), String> {
@@ -153,11 +153,24 @@ impl Database {
         Ok((STANDARD.encode(signing.verifying_key().to_bytes()), STANDARD.encode(PublicKey::from(&encryption).to_bytes())))
     }
     pub(crate) fn device_signing_key(&self) -> Result<SigningKey, String> {
-        let secret: String = self.conn.query_row(
-            "SELECT signing_secret FROM workspace_device_keys WHERE user_id=?",
-            [self.current_user_id()?], |row| row.get(0),
-        ).map_err(|error| error.to_string())?;
-        Ok(SigningKey::from_bytes(&bytes32(&self.reveal_workspace_secret(&secret)?)?))
+        let secret = self.conn
+            .prepare_cached("SELECT signing_secret FROM workspace_device_keys WHERE user_id=?")
+            .map_err(|error| error.to_string())?
+            .query_row([self.current_user_id()?], |row| row.get(0))
+            .map_err(|error| error.to_string())?;
+        self.open_device_signing_key(secret)
+    }
+
+    fn open_device_signing_key(&self, secret: String) -> Result<SigningKey, String> {
+        // Check the stored value on every read so a replacement or restore can
+        // never sign with the previous device key.
+        let mut cached = self.device_signing_cache.borrow_mut();
+        if let Some((_, key)) = cached.as_ref().filter(|(stored, _)| stored == &secret) {
+            return Ok(key.clone());
+        }
+        let key = SigningKey::from_bytes(&bytes32(&self.reveal_workspace_secret(&secret)?)?);
+        *cached = Some((secret, key.clone()));
+        Ok(key)
     }
 
     pub(crate) fn sign_device_message(&self, body: &[u8]) -> Result<String, String> {
@@ -172,7 +185,10 @@ impl Database {
         Ok(())
     }
     pub(crate) fn verify_device_message(&self, user: &str, body: &[u8], signature: &str) -> Result<(), String> {
-        let public: String = self.conn.query_row("SELECT signing_public FROM workspace_known_devices WHERE user_id=?", [user], |r| r.get(0)).map_err(|_| "尚未验证此设备身份")?;
+        let public: String = self.conn
+            .prepare_cached("SELECT signing_public FROM workspace_known_devices WHERE user_id=?")
+            .and_then(|mut statement| statement.query_row([user], |row| row.get(0)))
+            .map_err(|_| "尚未验证此设备身份")?;
         verify(&public, body, signature)
     }
 

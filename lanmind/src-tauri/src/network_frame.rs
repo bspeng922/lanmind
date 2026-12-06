@@ -5,7 +5,7 @@ use chacha20poly1305::{
 };
 use rand::RngCore;
 use serde::{de::DeserializeOwned, Serialize};
-use std::io::{self, Read, Write};
+use std::io::{self, IoSlice, Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
@@ -36,8 +36,16 @@ fn write_frame(writer: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()>
     let mut header = [0; HEADER_SIZE];
     header[..4].copy_from_slice(&prefix(kind));
     header[4..].copy_from_slice(&(body.len() as u32).to_be_bytes());
-    writer.write_all(&header)?;
-    writer.write_all(body)
+    let written = loop {
+        match writer.write_vectored(&[IoSlice::new(&header), IoSlice::new(body)]) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => break result?,
+        }
+    };
+    if written < HEADER_SIZE {
+        writer.write_all(&header[written..])?;
+    }
+    writer.write_all(&body[written.saturating_sub(HEADER_SIZE)..])
 }
 
 fn read_frame(reader: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
@@ -87,6 +95,11 @@ impl Write for DeadlineIo<'_> {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         self.stream.set_write_timeout(Some(self.remaining()?))?;
         self.stream.write(buffer)
+    }
+
+    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.remaining()?))?;
+        self.stream.write_vectored(buffers)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -204,6 +217,34 @@ pub(super) fn receive_with_timeout<T: DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_write_completes_a_partial_vectored_write() {
+        struct ShortWrite {
+            written: Vec<u8>,
+            first_write_limit: usize,
+        }
+
+        impl Write for ShortWrite {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.written.write(bytes)
+            }
+
+            fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+                let bytes: Vec<u8> = buffers.iter().flat_map(|buffer| buffer.iter().copied())
+                    .take(self.first_write_limit).collect();
+                self.write(&bytes)
+            }
+
+            fn flush(&mut self) -> io::Result<()> { Ok(()) }
+        }
+
+        for limit in [3, HEADER_SIZE, HEADER_SIZE + 2] {
+            let mut writer = ShortWrite { written: Vec::new(), first_write_limit: limit };
+            write_frame(&mut writer, MESSAGE, b"hello").unwrap();
+            assert_eq!(read_frame(&mut writer.written.as_slice()).unwrap(), (MESSAGE, b"hello".to_vec()));
+        }
+    }
 
     #[test]
     fn bounded_frames_reject_truncated_and_invalid_headers() {

@@ -1,6 +1,24 @@
 use super::*;
 use std::path::Path;
 
+#[test]
+fn device_signing_cache_follows_replaced_credentials() {
+    let db = database("owner");
+    let original = db.device_signing_key().unwrap();
+    let replacement = [83; 32];
+    let secret = db.protect_workspace_secret(&STANDARD.encode(replacement)).unwrap();
+    db.conn.execute(
+        "UPDATE workspace_device_keys SET signing_secret=? WHERE user_id='owner'",
+        [secret],
+    ).unwrap();
+    assert_ne!(original.to_bytes(), replacement);
+    assert_eq!(db.device_signing_key().unwrap().to_bytes(), replacement);
+    assert_eq!(
+        db.device_public_keys().unwrap().0,
+        STANDARD.encode(SigningKey::from_bytes(&replacement).verifying_key().to_bytes()),
+    );
+}
+
 fn database(identity: &str) -> Database {
     let db = Database::open(Path::new(":memory:")).unwrap();
     let mut user = db.users().unwrap().remove(0);

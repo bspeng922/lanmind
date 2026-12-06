@@ -537,6 +537,7 @@ pub struct Database {
     pub(crate) conn: Connection,
     pub(crate) active_workspace: std::sync::Arc<std::sync::RwLock<String>>,
     pub(crate) lan_wake: Option<std::sync::mpsc::SyncSender<()>>,
+    pub(crate) device_signing_cache: std::cell::RefCell<Option<(String, ed25519_dalek::SigningKey)>>,
 }
 
 impl Database {
@@ -767,7 +768,12 @@ impl Database {
         )
         .map_err(|e| e.to_string())?;
 
-        let db = Self { conn, active_workspace: crate::workspace_scope::new_active_workspace(), lan_wake: None };
+        let db = Self {
+            conn,
+            active_workspace: crate::workspace_scope::new_active_workspace(),
+            lan_wake: None,
+            device_signing_cache: Default::default(),
+        };
         db.remove_legacy_demo_data()?;
         db.seed_if_empty()?;
         db.seed_templates()?;
@@ -2250,11 +2256,9 @@ impl Database {
 
     pub(crate) fn setting(&self, key: &str) -> Result<Option<String>, String> {
         self.conn
-            .query_row(
-                "SELECT value FROM settings WHERE key=?",
-                params![key],
-                |row| row.get(0),
-            )
+            .prepare_cached("SELECT value FROM settings WHERE key=?")
+            .map_err(|e| e.to_string())?
+            .query_row([key], |row| row.get(0))
             .optional()
             .map_err(|e| e.to_string())
     }
@@ -4872,7 +4876,13 @@ impl Database {
             }
         }
         let enabled = self.feature_modules()?;
-        let projects = self.projects(None)?;
+        let projects = if operations.iter().all(|operation| {
+            operation.entity_type == "chat_message" && !operation.payload["groupId"].is_string()
+        }) {
+            Vec::new()
+        } else {
+            self.projects(None)?
+        };
         let groups = if operations.iter().any(|operation| {
             matches!(operation.entity_type.as_str(), "chat_group" | "group_announcement")
                 || (operation.entity_type == "chat_message" && operation.payload["groupId"].is_string())
