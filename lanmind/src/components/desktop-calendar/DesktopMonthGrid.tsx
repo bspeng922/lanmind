@@ -30,6 +30,7 @@ import { PriorityFlag } from '../PriorityFlag';
 import { ThemeCheckbox } from '../ThemeCheckbox';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { UiGlass } from '../ui/UiGlass';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 
 const CHIP_HEIGHT = 18; // h-4.5 (18px)
 const CHIP_GAP = 2; // gap-0.5 (2px)
@@ -68,6 +69,7 @@ interface DayPopoverPosition {
 }
 
 interface DesktopMonthGridProps {
+  currentUserId?: string;
   currentDate: Date;
   tasks: Task[];
   projects?: Project[];
@@ -82,6 +84,7 @@ interface DesktopMonthGridProps {
 }
 
 export function DesktopMonthGrid({
+  currentUserId,
   currentDate,
   tasks,
   projects = [],
@@ -357,6 +360,7 @@ export function DesktopMonthGrid({
                             >
                               {t.title}
                             </span>
+                            <TaskSourceLabel task={t} currentUserId={currentUserId} compact />
                           </div>
                         );
                       })}
@@ -531,6 +535,7 @@ export function DesktopMonthGrid({
                       >
                         {t.title}
                       </span>
+                      <TaskSourceLabel task={t} currentUserId={currentUserId} />
                       {dueTime && (
                         <span
                           className="shrink-0 text-[10px] font-mono opacity-75"

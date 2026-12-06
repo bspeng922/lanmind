@@ -595,6 +595,7 @@ async fn generate_ai_report(
             state_name: Some(record.state_name_as_of.clone()),
             blocked_as_of: record.blocked_as_of,
             due_date: record.due_date_as_of.clone(),
+            creator_id: Some(record.task.creator_id.clone()),
             assignee_id: record.task.assignee_id.clone(),
             project_id: record.task.project_id.clone(),
             tags: record.task.tags.clone(),
@@ -3009,7 +3010,7 @@ fn get_risk_warnings(
     state: State<AppState>,
     current_user_id: Option<String>, workspace_context: WorkspaceContext) -> Result<Vec<models::RiskWarning>, String> {
     if current_user_id.as_deref().is_some_and(|id| id!=workspace_context.user_id) { return Err("请求用户与会话身份不一致".into()); }
-    with_workspace_db(&state, &workspace_context, |db| db.risks(Some(&workspace_context.user_id)))
+    with_workspace_db(&state, &workspace_context, |db| db.assigned_risks(&workspace_context.user_id))
 }
 
 #[tauri::command]

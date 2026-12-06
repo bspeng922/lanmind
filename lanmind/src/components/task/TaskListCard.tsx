@@ -13,6 +13,7 @@ import { formatTaskListDate, taskDescriptionPreview } from '../../utils/taskList
 import { canWriteTask } from '../../utils/taskPermissions';
 import { defaultStateFor, isBlocked, isCancelled, isCompleted, resolveTaskGroup, resolveTaskStateName } from '../../utils/workItemState';
 import { downloadFile, formatFileSize } from '../../utils/fileTransfer';
+import { TaskSourceLabel } from './TaskSourceLabel';
 
 interface TaskListCardProps {
   task: Task;
@@ -93,6 +94,7 @@ export function TaskListCard({ task, now, project, projects, users, currentUser,
       <div className="task-card-properties">
         {showProject && <span className="task-card-field task-card-project" title={project?.name || task.projectId || tr('tasks:kanbanView.personalTask')}><Folder aria-hidden="true" style={{ color: project?.color }} /><span className="sr-only">{tr('tasks:taskModal.project')}: </span><span>{project?.name || task.projectId || tr('tasks:kanbanView.personalTask')}</span></span>}
         <span className="task-card-field task-card-assignee"><UserIcon aria-hidden="true" /><span className="sr-only">{tr('tasks:taskModal.assignee')}: </span><span>{userName(task.assigneeId)}</span></span>
+        <TaskSourceLabel task={task} currentUserId={currentUser.id} />
         <span className="task-card-schedule">
           <Calendar aria-hidden="true" />
           {task.startDate && <span className="task-card-field"><span className="task-card-label">{tr('tasks:taskModal.startDate')}</span><time dateTime={task.startDate} title={formatTaskDueDate(task.startDate)}>{formatTaskListDate(task.startDate)}</time></span>}
@@ -135,7 +137,13 @@ export function TaskListCard({ task, now, project, projects, users, currentUser,
             <ThemeCheckbox checked={isCompleted(child, states)} disabled={!canEditChild || !target} size="sm" ariaLabel={tr('tasks:listView.completeChildTask', { value0: child.title })} onChange={(checked) => { if (target) onUpdateTask(child.id, { stateId: target.id, progress: checked ? 100 : 0 }); }} />
             {child.identifier && <span className="task-card-identifier">{child.identifier}</span>}
             <button type="button" className="task-card-child-title" onClick={() => onOpenTask(child)}>{child.title}</button>
-            <div className="task-card-child-properties"><span>{resolveTaskStateName(child, states)}</span><span><PriorityFlag priority={child.priority} /> {child.priority}</span><span>{userName(child.assigneeId)}</span><span>{child.dueDate ? formatTaskDueDate(child.dueDate) : tr('tasks:listCard.noDueDate')}</span></div>
+            <div className="task-card-child-properties">
+              <span>{resolveTaskStateName(child, states)}</span>
+              <span><PriorityFlag priority={child.priority} /> {child.priority}</span>
+              <span>{userName(child.assigneeId)}</span>
+              <TaskSourceLabel task={child} currentUserId={currentUser.id} />
+              <span>{child.dueDate ? formatTaskDueDate(child.dueDate) : tr('tasks:listCard.noDueDate')}</span>
+            </div>
           </div>;
         })}
       </section>}

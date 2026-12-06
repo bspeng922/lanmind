@@ -41,9 +41,11 @@ import { ThemeDatePicker } from '../ThemeDatePicker';
 import { TaskMarkdown } from '../TaskMarkdown';
 import { GROUP_TO_LEGACY_STATUS } from '../../utils/workItemState';
 import { tr, useLocale } from '../../i18n';
+import { TaskSourceLabel } from './TaskSourceLabel';
 
 interface ChildTaskItemCardProps {
   child: ChildTaskDraft;
+  currentUserId: string;
   index: number;
   writable: boolean;
   isDone: boolean;
@@ -62,6 +64,7 @@ interface ChildTaskItemCardProps {
 
 export const ChildTaskItemCard: React.FC<ChildTaskItemCardProps> = ({
   child,
+  currentUserId,
   index,
   writable,
   isDone,
@@ -151,6 +154,8 @@ export const ChildTaskItemCard: React.FC<ChildTaskItemCardProps> = ({
         <div className="shrink-0">
           <PrioritySignal priority={child.priority || 'P3'} size="sm" />
         </div>
+
+        <TaskSourceLabel task={child} currentUserId={currentUserId} />
 
         {/* 经办人头像 */}
         <div className="shrink-0">

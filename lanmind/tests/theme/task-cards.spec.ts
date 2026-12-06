@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
 
+test('list cards, kanban and risk warnings show who created tasks assigned to me', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=task-cards&theme=light');
+  await expect(page.locator('[data-task-id="full"]').getByText('他人创建', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-task-id="files-only"]').getByText('他人创建', { exact: true })).toHaveCount(0);
+
+  await page.goto('/tests/theme/index.html?view=main&task-sources&theme=light#kanban');
+  await expect(page.locator('.kanban-view [data-task-id="task-0"]').getByText('我创建', { exact: true })).toBeVisible();
+  await expect(page.locator('.kanban-view [data-task-id="task-1"]').getByText('他人创建', { exact: true })).toBeVisible();
+
+  await page.goto('/tests/theme/index.html?view=risk&task-sources&theme=dark');
+  await expect(page.getByRole('listitem').filter({ hasText: '整理项目资料' })).toContainText('我创建');
+  await expect(page.getByRole('listitem').filter({ hasText: '检查明亮主题' })).toContainText('他人创建');
+});
+
+test('calendar and timeline keep task source visible in their compact layouts', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-14T12:00:00'));
+  await page.goto('/tests/theme/index.html?view=main&task-sources&theme=light#calendar');
+  const calendarTask = page.locator('.calendar-view [data-calendar-task]').filter({ hasText: '检查明亮主题' });
+  await expect(calendarTask.getByTitle('他人创建', { exact: true })).toBeVisible();
+  await calendarTask.click();
+  await expect(page.getByText('他人创建', { exact: true }).filter({ visible: true }).last()).toBeVisible();
+
+  await page.getByRole('button', { name: '关闭', exact: true }).last().click();
+  await page.getByRole('button', { name: '时间线', exact: true }).click();
+  const timelineTask = page.locator('.timeline-task-cell').filter({ hasText: '检查明亮主题' });
+  await expect(timelineTask.getByText('他人创建', { exact: true })).toBeVisible();
+});
+
 const richCard = (page: import('@playwright/test').Page) => page.locator('[data-task-id="full"]');
 
 test('a task card marks its deadline overdue while the page stays open', async ({ page }) => {

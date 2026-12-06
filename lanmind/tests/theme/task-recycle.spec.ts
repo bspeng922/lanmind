@@ -22,6 +22,7 @@ test('deleted task can be previewed, searched, filtered and restored from the si
   await openBin(page);
   const row = page.locator('.recycle-row[data-task-id="task-0"]');
   await expect(row).toContainText('整理项目资料');
+  await expect(row.getByText('我创建', { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: '搜索任务名称或编号…' }).fill('不存在');
   await expect(row).toHaveCount(0);
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();

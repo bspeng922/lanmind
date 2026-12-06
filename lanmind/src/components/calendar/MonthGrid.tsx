@@ -28,8 +28,10 @@ import { isCompleted, resolveTaskGroup, isBlocked } from '../../utils/workItemSt
 import { splitTaskDueDate } from '../../utils/taskDateTime';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { useIsDarkTheme } from '../../context/ThemeContext';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 
 interface MonthGridProps {
+  currentUserId?: string;
   year: number;
   month: number;
   weekStartDay: WeekStartDay;
@@ -45,6 +47,7 @@ interface MonthGridProps {
 }
 
 export function MonthGrid({
+  currentUserId,
   year,
   month,
   weekStartDay,
@@ -223,6 +226,7 @@ export function MonthGrid({
                         style={{ backgroundColor: style.dotColor }}
                       />
                       <span className="truncate flex-1 font-medium">{t.title}</span>
+                      <TaskSourceLabel task={t} currentUserId={currentUserId} compact />
                       {dueTime && (
                         <span className="text-[10px] opacity-75 shrink-0 whitespace-nowrap">{dueTime}</span>
                       )}

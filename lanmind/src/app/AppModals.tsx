@@ -455,7 +455,7 @@ export const AppModals: React.FC<AppModalsProps> = (props) => {
 
       {props.isRiskScannerOpen && (
         <Suspense fallback={null}>
-          <RiskAlertsModal isOpen={true} onClose={props.onCloseRiskScanner} />
+          <RiskAlertsModal isOpen={true} onClose={props.onCloseRiskScanner} tasks={props.tasks} currentUserId={props.currentUser.id} />
         </Suspense>
       )}
 

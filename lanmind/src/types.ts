@@ -247,6 +247,8 @@ export interface TaskRecycleMeta {
 export interface TaskRecycleEntry {
   id: string;
   title: string;
+  creatorId?: string | null;
+  assigneeId?: string | null;
   identifier?: string;
   projectId: string | null;
   parentTaskId?: string | null;
@@ -264,6 +266,7 @@ export interface TaskRecycleResult { needsConfirmation?: boolean; warnings?: { i
 export interface ChildTaskDraft {
   draftId: string;
   id?: string;
+  creatorId?: string;
   version?: number;
   title: string;
   description: string;
@@ -471,6 +474,7 @@ export interface ReportSourceTask {
   /** 汇报时点的状态组。优先于 `status` 使用。 */
   stateGroup?: StateGroup;
   dueDate: string | null;
+  creatorId?: string | null;
   assigneeId: string;
   projectId: string | null;
   tags: string[];

@@ -19,12 +19,14 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Task, Project, WorkItemState } from '../../types';
 import { PriorityFlag } from '../PriorityFlag';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 import { CheckCircle2, Circle, X, Trash2, Calendar, Edit3, ArrowRight } from 'lucide-react';
 import { tr } from '../../i18n';
 import { splitTaskDueDate, combineTaskDueDate, parseTaskDateTime } from '../../utils/taskDateTime';
 import { resolveTaskStateName, isCompleted } from '../../utils/workItemState';
 
 interface TaskEventPopoverProps {
+  currentUserId?: string;
   task: Task | null;
   triggerRect: DOMRect | null;
   triggerElement?: Element | null;
@@ -38,6 +40,7 @@ interface TaskEventPopoverProps {
 }
 
 export function TaskEventPopover({
+  currentUserId,
   task,
   triggerRect,
   triggerElement,
@@ -217,6 +220,8 @@ export function TaskEventPopover({
       >
         {task.title}
       </h3>
+
+      <TaskSourceLabel task={task} currentUserId={currentUserId} />
 
       {/* Date & Time display */}
       <div className="mt-2.5 flex items-center gap-1.5 text-xs text-sub">

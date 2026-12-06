@@ -209,7 +209,7 @@
   "recordPagination.pageOf": "Page {{value0}} of {{value1}}",
   "recordPagination.nextPage": "Next page",
   "riskAlertsModal.taskRiskAnalysis": "Task risk analysis",
-  "riskAlertsModal.reviewHighPriorityOverdueAndBlockedTasks": "Review high-priority, overdue and blocked tasks for suggested actions.",
+  "riskAlertsModal.reviewHighPriorityOverdueAndBlockedTasks": "Review your assigned tasks that are overdue, due soon, or blocked at P1 priority.",
   "riskAlertsModal.analyzingTasks": "Analyzing tasks...",
   "riskAlertsModal.noSignificantRisksFound": "No significant risks found",
   "riskAlertsModal.noHighRiskP1P2TasksWere": "No tasks currently meet the alert criteria.",

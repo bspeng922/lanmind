@@ -452,6 +452,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
         locale,
         projects,
         tasks,
+        currentUserId: currentUser?.id,
         navigateTo,
         handleOpenSettingsModal,
         setIsQuickAddOpen,
@@ -461,7 +462,7 @@ function MainApp({ initialUser }: { initialUser: User }) {
         setTaskToEdit,
         setIsTaskModalOpen,
       }) : [],
-    [isCommandPaletteOpen, enabledFeatures, locale, projects, tasks, navigateTo, handleOpenSettingsModal],
+    [isCommandPaletteOpen, enabledFeatures, locale, projects, tasks, currentUser?.id, navigateTo, handleOpenSettingsModal],
   );
 
   const activeSection: AppSection =

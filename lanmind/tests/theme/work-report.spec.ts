@@ -32,6 +32,7 @@ test('exports the selected project and period as JSON or spreadsheet-safe CSV', 
   await page.getByRole('option', { name: 'Product' }).click();
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Review interface' }) });
   await expect(card.getByText('Planned', { exact: true })).toBeVisible();
+  await expect(card.getByText('Created by me', { exact: true })).toBeVisible();
   await expect(card.getByText('Due after period')).toBeVisible();
   await expect(page.getByText('Operations activity')).toHaveCount(0);
 

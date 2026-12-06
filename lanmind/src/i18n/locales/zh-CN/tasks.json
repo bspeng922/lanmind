@@ -171,6 +171,8 @@
   "listView.childTasks": "子任务",
   "listView.due": "到期:{{value0}}",
   "listView.assignedBy": "指派人:{{value0}}",
+  "taskSource.createdByMe": "我创建",
+  "taskSource.createdBySomeoneElse": "他人创建",
   "listView.checklist": "检查事项:{{value0}}/{{value1}}",
   "listView.progress": "{{value0}}进度",
   "listView.thisTaskHasAttachments": "此任务包含 {{value0}} 个附件",

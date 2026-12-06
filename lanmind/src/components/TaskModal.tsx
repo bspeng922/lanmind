@@ -268,7 +268,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setPreviewAttachment(null);
     setChildTasks((activeTask ? tasks.filter((task) => task.parentTaskId === activeTask.id) : []).map((task) => ({
       draftId: task.id, id: task.id, version: task.version, title: task.title, description: reconcileTaskChecklist(task.description || '', task.subtasks || []).description,
-      priority: task.priority, status: task.status, assigneeId: task.assigneeId, dueDate: task.dueDate,
+      priority: task.priority, status: task.status, creatorId: task.creatorId, assigneeId: task.assigneeId, dueDate: task.dueDate,
     })));
     if (activeTask) {
       const dueParts = splitTaskDueDate(activeTask.dueDate);
@@ -639,7 +639,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           const original = tasks.find((task) => task.id === child.id);
           if (original && !canEditTask(original)) return false;
           return !original || (['title', 'description', 'priority', 'status', 'assigneeId', 'dueDate'] as const).some((key) => child[key] !== original[key]);
-        }).map((child) => {
+        }).map(({ creatorId: _creatorId, ...child }) => {
           const original = tasks.find((task) => task.id === child.id);
           return { ...child, subtasks: checklistFromMarkdown(child.description, original?.subtasks), progress: child.status === 'completed' ? 100 : original?.status === 'completed' ? 0 : original?.progress || 0 };
         }),
@@ -752,7 +752,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 <button type="button" className="task-expand-button task-create-more" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}><SlidersHorizontal className="h-3.5 w-3.5" />{tr('tasks:taskEditor.moreSettings')}<ChevronDown data-open={advancedOpen} className="h-3.5 w-3.5" /></button>
                 <div className="task-create-advanced" hidden={!advancedOpen}>{properties}</div>
               </div>}
-              {!parentTaskId && <div className="task-content-divider"><TaskSubWorkItemsSection key={activeTask?.id || 'create'} value={childTasks} onChange={setChildTasks} users={assigneeOptions} defaultAssignee={assigneeId || currentUser.id}
+              {!parentTaskId && <div className="task-content-divider"><TaskSubWorkItemsSection key={activeTask?.id || 'create'} value={childTasks} onChange={setChildTasks} users={assigneeOptions} currentUserId={currentUser.id} defaultAssignee={assigneeId || currentUser.id}
                 canEdit={(id) => !id || Boolean(tasks.find((task) => task.id === id && canEditTask(task)))} states={scopedStates} /></div>}
               {activeTask && <div ref={detailSectionRef} className="task-discussion task-content-divider">
                 <div className="task-discussion-tabs" role="tablist" aria-label={tr('tasks:taskEditor.discussion')} onKeyDown={(event) => {

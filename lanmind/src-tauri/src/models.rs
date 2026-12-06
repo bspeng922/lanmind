@@ -624,6 +624,8 @@ pub struct ReportSourceTask {
     pub priority: String,
     pub status: String,
     pub due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator_id: Option<String>,
     pub assignee_id: String,
     pub project_id: Option<String>,
     pub tags: Vec<String>,

@@ -3533,7 +3533,7 @@ impl Database {
         let states = self.states_for_projects(user, &projects)?;
         let workspace = self.workspace_record()?;
         let workspace_members = self.workspace_members(&workspace.id)?;
-        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &now);
+        let TaskRisks { overdue, blocked, imminent } = self.assigned_task_risks(&tasks, user, &now);
         let risk_count = [overdue, blocked, imminent].iter().filter(|tasks| !tasks.is_empty()).count();
         Ok(Some(models::WorkspaceOverview {
             revision,
@@ -5502,7 +5502,11 @@ impl Database {
         (today, today.succ_opt().unwrap_or(today))
     }
 
-    fn task_risks<'a>(&self, tasks: &'a [Task], now: &DateTime<Local>) -> TaskRisks<'a> {
+    fn assigned_task_risks<'a>(&self, tasks: &'a [Task], user_id: &str, now: &DateTime<Local>) -> TaskRisks<'a> {
+        self.task_risks(tasks.iter().filter(|task| task.assignee_id == user_id), now)
+    }
+
+    fn task_risks<'a>(&self, tasks: impl IntoIterator<Item = &'a Task>, now: &DateTime<Local>) -> TaskRisks<'a> {
         let mut risks = TaskRisks::default();
         let (today, tomorrow) = Self::risk_days(now);
         for task in tasks {
@@ -5528,7 +5532,16 @@ impl Database {
 
     pub fn risks(&self, user_id: Option<&str>) -> Result<Vec<RiskWarning>, String> {
         let tasks = self.tasks(user_id)?;
-        let TaskRisks { overdue, blocked, imminent } = self.task_risks(&tasks, &Local::now());
+        Ok(Self::risk_warnings(self.task_risks(&tasks, &Local::now())))
+    }
+
+    pub(crate) fn assigned_risks(&self, user_id: &str) -> Result<Vec<RiskWarning>, String> {
+        let tasks = self.tasks(Some(user_id))?;
+        Ok(Self::risk_warnings(self.assigned_task_risks(&tasks, user_id, &Local::now())))
+    }
+
+    fn risk_warnings(risks: TaskRisks<'_>) -> Vec<RiskWarning> {
+        let TaskRisks { overdue, blocked, imminent } = risks;
         let mut warnings = Vec::new();
         if !overdue.is_empty() {
             warnings.push(RiskWarning {
@@ -5579,7 +5592,7 @@ impl Database {
                 ai_recommendation: "优先处理临期任务，并检查其依赖项。".into(),
             });
         }
-        Ok(warnings)
+        warnings
     }
 
     pub fn llm_config(&self) -> Result<LlmConfig, String> {
@@ -7059,7 +7072,11 @@ mod tests {
         let project = db.create_project(json!({"name": "Planning", "members": [user]}), PROJECT_ADMIN).unwrap();
         let mut shared = task_value("Shared deadline", Some(&project.id), PROJECT_ADMIN);
         shared["dueDate"] = json!("2030-06-03");
-        let visible = db.create_task(shared, PROJECT_ADMIN).unwrap();
+        shared["assigneeId"] = json!(user);
+        let assigned = db.create_task(shared, PROJECT_ADMIN).unwrap();
+        let mut teammate = task_value("Teammate deadline", Some(&project.id), PROJECT_ADMIN);
+        teammate["dueDate"] = json!("2030-05-01");
+        let teammate = db.create_task(teammate, PROJECT_ADMIN).unwrap();
         let mut private = task_value("Private deadline", Some(&project.id), PROJECT_ADMIN);
         private["isShared"] = json!(false);
         private["dueDate"] = json!("2030-05-01");
@@ -7068,7 +7085,9 @@ mod tests {
 
         let now = Local.with_ymd_and_hms(2030, 6, 1, 12, 0, 0).single().unwrap();
         let first = db.workspace_overview(&context, None, now).unwrap().unwrap();
-        assert_eq!(first.tasks.iter().map(|task| task.id.as_str()).collect::<Vec<_>>(), [visible.id.as_str()]);
+        assert_eq!(first.tasks.len(), 2);
+        assert!(first.tasks.iter().any(|task| task.id == assigned.id));
+        assert!(first.tasks.iter().any(|task| task.id == teammate.id));
         assert_eq!(first.risk_count, 0);
         let logs = db.sync_logs_page_for_user(1, 1, None, user).unwrap();
         assert_eq!(first.latest_version, logs.latest_version);
@@ -7244,6 +7263,39 @@ mod tests {
         db.update_task(task_id, json!({"status": "todo"}), &operator).unwrap();
         assert!(db.risks(Some(&operator)).unwrap().iter()
             .any(|warning| warning.related_task_ids.contains(task_id)));
+    }
+
+    #[test]
+    fn assigned_risks_follow_the_current_assignee() {
+        let db = database();
+        let user = db.current_user_id().unwrap();
+        db.upsert_workspace_test_user(&test_user(PROJECT_ADMIN, "user")).unwrap();
+        let project = db.create_project(json!({"name": "Planning", "members": [user]}), PROJECT_ADMIN).unwrap();
+        let due = (Local::now() - Duration::days(7)).format("%Y-%m-%d").to_string();
+
+        let mut personal = task_value("Personal deadline", None, &user);
+        personal["dueDate"] = json!(due);
+        let personal = db.create_task(personal, &user).unwrap();
+        let mut assigned = task_value("Assigned to me", Some(&project.id), PROJECT_ADMIN);
+        assigned["dueDate"] = json!(due);
+        assigned["assigneeId"] = json!(user);
+        let assigned = db.create_task(assigned, PROJECT_ADMIN).unwrap();
+        let mut delegated = task_value("Delegated to a teammate", Some(&project.id), &user);
+        delegated["dueDate"] = json!(due);
+        delegated["assigneeId"] = json!(PROJECT_ADMIN);
+        let delegated = db.create_task(delegated, &user).unwrap();
+
+        let overdue_ids = || {
+            let warnings = db.assigned_risks(&user).unwrap();
+            assert_eq!(warnings.len(), 1);
+            assert_eq!(warnings[0].warning_type, "overdue");
+            warnings.into_iter().next().unwrap().related_task_ids.into_iter().collect::<HashSet<_>>()
+        };
+        assert_eq!(overdue_ids(), HashSet::from([personal.id.clone(), assigned.id.clone()]));
+        assert!(db.risks(Some(&user)).unwrap()[0].related_task_ids.contains(&delegated.id));
+
+        db.update_task(&assigned.id, json!({"assigneeId": PROJECT_ADMIN}), PROJECT_ADMIN).unwrap();
+        assert_eq!(overdue_ids(), HashSet::from([personal.id]));
     }
 
     #[test]

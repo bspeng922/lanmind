@@ -182,7 +182,12 @@ impl Database {
             let archived = projects.iter().any(|p| {
                 task.project_id.as_deref() == Some(&p.id) && p.is_archived.unwrap_or(false)
             });
-            items.push(json!({"id":task.id,"title":task.title,"identifier":task.identifier,"projectId":task.project_id,"parentTaskId":task.parent_task_id,"meta":meta,"canRestore":visible && !archived && self.can_write_task(&task,user),"canPurge":self.recycle_can_purge(&task,user),"archived":archived,"minimal":minimal}));
+            let mut item = json!({"id":task.id,"title":task.title,"identifier":task.identifier,"projectId":task.project_id,"parentTaskId":task.parent_task_id,"meta":meta,"canRestore":visible && !archived && self.can_write_task(&task,user),"canPurge":self.recycle_can_purge(&task,user),"archived":archived,"minimal":minimal});
+            if visible {
+                item["creatorId"] = json!(task.creator_id);
+                item["assigneeId"] = json!(task.assignee_id);
+            }
+            items.push(item);
         }
         let mut batches: HashMap<String, Vec<Value>> = HashMap::new();
         for item in &items {

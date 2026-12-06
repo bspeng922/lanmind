@@ -1,37 +1,35 @@
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
-import React, { useState, useEffect } from 'react';
-import { RiskWarning } from '../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import type { RiskWarning, Task } from '../types';
 import { ApiService } from '../services/api';
 import { AlertTriangle, Sparkles, X, CheckCircle, ShieldAlert, Bot } from 'lucide-react';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 
 interface RiskAlertsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  tasks: Task[];
+  currentUserId: string;
 }
 
-export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClose }) => {
+export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClose, tasks, currentUserId }) => {
   useLocale();
   const [warnings, setWarnings] = useState<RiskWarning[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
 
   useEffect(() => {
-    if (isOpen) {
-      loadWarnings();
-    }
-  }, [isOpen]);
-
-  const loadWarnings = async () => {
+    if (!isOpen) return;
+    let active = true;
+    setWarnings([]);
     setLoading(true);
-    try {
-      const res = await ApiService.getRiskWarnings();
-      setWarnings(res);
-    } catch (e) {
-      console.error('Failed to load risk warnings', e);
-    } finally {
-      setLoading(false);
-    }
-  };
+    void ApiService.getRiskWarnings(currentUserId)
+      .then((items) => { if (active) setWarnings(items); })
+      .catch((error) => console.error('Failed to load risk warnings', error))
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [isOpen, currentUserId, tasks]);
 
   if (!isOpen) return null;
 
@@ -76,45 +74,58 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
           </div>
         ) : (
           <div className="space-y-3">
-            {warnings.map((w) => (
-              <div
-                key={w.id}
-                className={`p-4 rounded-xl border space-y-2.5 ${
-                  w.level === 'high'
-                    ? 'bg-rose-500/10 border-rose-500/30'
-                    : 'bg-amber-500/10 border-amber-500/30'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold flex items-center gap-2" style={{ color: 'var(--text-main)' }}>
-                    <ShieldAlert className={w.level === 'high' ? 'w-4 h-4 text-danger' : 'w-4 h-4 text-warning'} />
-                    {localizeMessage(w.title)}
-                  </span>
-                  <span
-                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                      w.level === 'high' ? 'bg-rose-500/20 text-danger dark:text-danger' : 'bg-amber-500/20 text-warning'
-                    }`}
-                  >{tr("common:riskAlertsModal.risk", { value0: tr(`common:riskAlertsModal.level.${w.level}`) })}</span>
-                </div>
-
-                <p className="text-xs whitespace-pre-line" style={{ color: 'var(--text-main)' }}>{localizeMessage(w.description)}</p>
-
-                {/* AI Recommendation Box */}
+            {warnings.map((w) => {
+              const relatedTasks = w.relatedTaskIds.map((id) => tasksById.get(id));
+              return (
                 <div
-                  className="p-2.5 rounded-lg border border-purple-500/30 text-[11px] flex items-start gap-2"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--accent) 8%, var(--bg-card))',
-                    color: 'var(--accent)',
-                  }}
+                  key={w.id}
+                  className={`p-4 rounded-xl border space-y-2.5 ${
+                    w.level === 'high'
+                      ? 'bg-rose-500/10 border-rose-500/30'
+                      : 'bg-amber-500/10 border-amber-500/30'
+                  }`}
                 >
-                  <Bot className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
-                  <div>
-                    <span className="font-bold">{tr("common:riskAlertsModal.suggestedAction")}</span>
-                    {localizeMessage(w.aiRecommendation)}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold flex items-center gap-2" style={{ color: 'var(--text-main)' }}>
+                      <ShieldAlert className={w.level === 'high' ? 'w-4 h-4 text-danger' : 'w-4 h-4 text-warning'} />
+                      {localizeMessage(w.title)}
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                        w.level === 'high' ? 'bg-rose-500/20 text-danger dark:text-danger' : 'bg-amber-500/20 text-warning'
+                      }`}
+                    >{tr("common:riskAlertsModal.risk", { value0: tr(`common:riskAlertsModal.level.${w.level}`) })}</span>
+                  </div>
+
+                  {relatedTasks.length > 0 && relatedTasks.every((task) => task !== undefined) ? (
+                    <ul className="list-disc space-y-1.5 pl-4 text-xs text-main">
+                      {relatedTasks.map((task) => (
+                        <li key={task.id} className="break-words">
+                          <span className="mr-2">{task.title}</span>
+                          <TaskSourceLabel task={task} currentUserId={currentUserId} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs whitespace-pre-line text-main">{localizeMessage(w.description)}</p>
+                  )}
+
+                  <div
+                    className="p-2.5 rounded-lg border border-purple-500/30 text-[11px] flex items-start gap-2"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--accent) 8%, var(--bg-card))',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    <Bot className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                    <div>
+                      <span className="font-bold">{tr("common:riskAlertsModal.suggestedAction")}</span>
+                      {localizeMessage(w.aiRecommendation)}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

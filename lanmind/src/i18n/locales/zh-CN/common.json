@@ -209,7 +209,7 @@
   "recordPagination.pageOf": "第 {{value0}} / {{value1}} 页",
   "recordPagination.nextPage": "下一页",
   "riskAlertsModal.taskRiskAnalysis": "任务风险分析",
-  "riskAlertsModal.reviewHighPriorityOverdueAndBlockedTasks": "分析高优先级、逾期和阻塞任务，提供处理建议。",
+  "riskAlertsModal.reviewHighPriorityOverdueAndBlockedTasks": "查看你负责的逾期、临期和 P1 阻塞任务及处理建议。",
   "riskAlertsModal.analyzingTasks": "正在分析任务…",
   "riskAlertsModal.noSignificantRisksFound": "未发现明显风险",
   "riskAlertsModal.noHighRiskP1P2TasksWere": "当前没有符合预警条件的任务。",

@@ -171,6 +171,8 @@
   "listView.childTasks": "Child tasks",
   "listView.due": "Due: {{value0}}",
   "listView.assignedBy": "Assigned by: {{value0}}",
+  "taskSource.createdByMe": "Created by me",
+  "taskSource.createdBySomeoneElse": "Created by someone else",
   "listView.checklist": "Checklist: {{value0}}/{{value1}}",
   "listView.progress": "{{value0}} progress",
   "listView.thisTaskHasAttachments": "This task has {{value0}} attachments",

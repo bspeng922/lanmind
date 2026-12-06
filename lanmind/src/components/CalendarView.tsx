@@ -44,6 +44,7 @@ import { MonthGrid } from './calendar/MonthGrid';
 import { AllDayRow } from './calendar/AllDayRow';
 import { TimeGrid, VisibleDay } from './calendar/TimeGrid';
 import { TaskEventPopover } from './calendar/TaskEventPopover';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 
 interface CalendarViewProps extends TaskFilterContext {
   tasks: Task[];
@@ -329,6 +330,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               >
                 <PriorityFlag priority={task.priority} />
                 <span className="truncate flex-1">{task.title}</span>
+                <TaskSourceLabel task={task} currentUserId={currentUserId} />
                 {task.startDate && <span className="text-[10px] text-quiet shrink-0">{task.startDate.slice(0, 10)}</span>}
               </button>
             ))}
@@ -346,6 +348,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           projects={projects}
           states={states}
           onTaskClick={openOccurrence}
+          currentUserId={currentUserId}
           onOpenCreateTaskWithDate={onOpenCreateTaskWithDate}
           onSelectDay={(dateStr) => {
             const parts = dateStr.split('-');
@@ -394,6 +397,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               projects={projects}
               states={states}
               onTaskClick={openOccurrence}
+              currentUserId={currentUserId}
               readOnly={readOnly}
               onCreateTask={onOpenCreateTaskWithDate}
               unscheduledCount={undated.length}
@@ -409,6 +413,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               projects={projects}
               states={states}
               onTaskClick={openOccurrence}
+              currentUserId={currentUserId}
               readOnly={readOnly}
               onOpenCreateTaskWithDate={handleOpenCreateWithTime}
               onUpdateTask={onUpdateTask}
@@ -421,6 +426,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       {/* Task Anchor Popover */}
       <TaskEventPopover
         task={selectedTask ?? null}
+        currentUserId={currentUserId}
         triggerRect={popoverTarget?.rect || null}
         triggerElement={popoverTarget?.element || null}
         onClose={() => setPopoverTarget(null)}

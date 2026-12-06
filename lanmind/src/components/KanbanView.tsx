@@ -10,6 +10,7 @@ import { PriorityFlag } from './PriorityFlag';
 import { IssueIdentifier } from './workitem/IssueIdentifier';
 import { MemberAvatar } from './workitem/MemberAvatar';
 import { LabelPill } from './workitem/LabelPill';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 import { filterTasksByLayout, groupFilterValue, ProjectLayout, useTaskClock } from '../utils/taskLayout';
 import {
   BLOCKED_STATE_NAME,
@@ -394,6 +395,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                       <span className="text-[13px] font-semibold leading-snug text-main group-hover:text-accent-text transition-colors line-clamp-2">
                         {task.title}
                       </span>
+                      <TaskSourceLabel task={task} currentUserId={currentUserId} />
 
                       {/* Card Footer: Assignee, Tags, Due Date, Priority */}
                       <div className="flex items-center justify-between text-[11px] text-sub pt-1.5 border-t border-subtle">

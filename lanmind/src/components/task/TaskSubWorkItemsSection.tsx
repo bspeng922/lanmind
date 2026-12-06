@@ -36,6 +36,7 @@ interface TaskSubWorkItemsSectionProps {
   value: ChildTaskDraft[];
   onChange: (children: ChildTaskDraft[]) => void;
   users: User[];
+  currentUserId: string;
   defaultAssignee: string;
   canEdit: (id?: string) => boolean;
   states?: WorkItemState[];
@@ -43,6 +44,7 @@ interface TaskSubWorkItemsSectionProps {
 
 export const TaskSubWorkItemsSection: React.FC<TaskSubWorkItemsSectionProps> = ({
   value = [],
+  currentUserId,
   onChange,
   users = [],
   defaultAssignee = '',
@@ -200,6 +202,7 @@ export const TaskSubWorkItemsSection: React.FC<TaskSubWorkItemsSectionProps> = (
                 <ChildTaskItemCard
                   key={child.draftId}
                   child={child}
+                  currentUserId={currentUserId}
                   index={index}
                   writable={writable}
                   isDone={isDone}

@@ -27,8 +27,10 @@ import { getLunarDateInfo } from '../../utils/lunar';
 import { splitTaskDueDate } from '../../utils/taskDateTime';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { UiGlass } from '../ui/UiGlass';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 
 interface DesktopAgendaStreamProps {
+  currentUserId?: string;
   currentDate: Date;
   tasks: Task[];
   projects?: Project[];
@@ -42,6 +44,7 @@ interface DesktopAgendaStreamProps {
 }
 
 export function DesktopAgendaStream({
+  currentUserId,
   currentDate,
   tasks,
   projects = [],
@@ -210,6 +213,7 @@ export function DesktopAgendaStream({
                         >
                           {t.title}
                         </span>
+                        <TaskSourceLabel task={t} currentUserId={currentUserId} />
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0 text-[10px] opacity-80">

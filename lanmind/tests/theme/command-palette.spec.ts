@@ -22,6 +22,7 @@ test('command palette finds older work items by identifier and description', asy
   await expect(result).toHaveCount(0);
   await search.fill('DEMO-45');
   await expect(result).toBeVisible();
+  await expect(result).toHaveAccessibleDescription('Created by me');
   await search.fill('Procurement plan 45');
   await expect(result).toBeVisible();
   await search.press('Enter');

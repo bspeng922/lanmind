@@ -9,6 +9,7 @@ import { scopedStorageKey } from '../utils/workspaceContext';
 import { formatTaskDateTime } from '../utils/timeFormat';
 import { downloadFile, formatFileSize } from '../utils/fileTransfer';
 import { TaskMarkdown } from './TaskMarkdown';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 import { ThemeSelect, type ThemeSelectOption } from './ThemeSelect';
 import { useTheme } from '../context/ThemeContext';
 import '../styles/task-recycle.css';
@@ -151,7 +152,11 @@ export const TaskRecycleBin: React.FC<Props> = ({ currentUser, users, projects, 
         const groupSelection = entry.batchSelection || group.map((item) => ({ id: item.id, deletionId: item.meta.deletionId }));
         const familySize = Math.max(group.length, groupSelection.length);
         return <article className="recycle-row" key={entry.id} data-task-id={entry.id}>
-          <div className="recycle-task-cell"><button className="recycle-title" type="button" disabled={entry.minimal} onClick={() => void preview(entry)}>{entry.identifier && <span>{entry.identifier}</span>}{entry.title}</button>{!entry.parentTaskId && familySize > 1 && <button type="button" className="recycle-family" aria-expanded={expandedBatches.has(entry.meta.batchId)} onClick={() => setExpandedBatches((current) => { const next = new Set(current); if (next.has(entry.meta.batchId)) next.delete(entry.meta.batchId); else next.add(entry.meta.batchId); return next; })}>{tr('tasks:recycle.children', { count: familySize - 1 })}</button>}</div>
+          <div className="recycle-task-cell">
+            <button className="recycle-title" type="button" disabled={entry.minimal} onClick={() => void preview(entry)}>{entry.identifier && <span>{entry.identifier}</span>}{entry.title}</button>
+            <TaskSourceLabel task={entry} currentUserId={currentUser.id} />
+            {!entry.parentTaskId && familySize > 1 && <button type="button" className="recycle-family" aria-expanded={expandedBatches.has(entry.meta.batchId)} onClick={() => setExpandedBatches((current) => { const next = new Set(current); if (next.has(entry.meta.batchId)) next.delete(entry.meta.batchId); else next.add(entry.meta.batchId); return next; })}>{tr('tasks:recycle.children', { count: familySize - 1 })}</button>}
+          </div>
           <span className="recycle-location">{location(entry.projectId)}</span><span className="recycle-actor">{name(entry.meta.deletedBy)}</span><time dateTime={entry.meta.deletedAt}>{formatTaskDateTime(entry.meta.deletedAt)}</time><span className="recycle-remaining">{remaining(entry.meta.expiresAt)}</span>
           <div className="recycle-actions"><button type="button" disabled={busy || readOnly || !entry.canRestore} title={entry.archived ? tr('tasks:recycle.archived') : undefined} onClick={() => void perform('restore', selectionFor(entry))}><RotateCcw size={13} />{tr('tasks:recycle.restore')}</button><details><summary aria-label={tr('tasks:recycle.more')}><MoreHorizontal size={17} /></summary><div className="recycle-menu">{groupSelection.length > 1 && <button type="button" disabled={busy || readOnly || group.some((e) => !e.canRestore)} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); void perform('restore', groupSelection); }}>{tr('tasks:recycle.restoreGroup', { count: groupSelection.length })}</button>}<button type="button" className="text-danger" disabled={busy || readOnly || !entry.canPurge} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); void perform('purge', selectionFor(entry)); }}>{tr('tasks:recycle.purge')}</button></div></details></div>
         </article>;

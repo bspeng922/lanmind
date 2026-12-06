@@ -17,6 +17,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Task, Project, WorkItemState } from '../../types';
 import { PriorityFlag } from '../PriorityFlag';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 import { TwoLineTitle } from './TwoLineTitle';
 import {
   HOUR_HEIGHT,
@@ -63,6 +64,7 @@ interface DragState {
 }
 
 interface TimeGridProps {
+  currentUserId?: string;
   days: VisibleDay[];
   occurrencesByDate: Map<string, TaskOccurrence[]>;
   projects?: Project[];
@@ -76,6 +78,7 @@ interface TimeGridProps {
 }
 
 export function TimeGrid({
+  currentUserId,
   days,
   occurrencesByDate,
   projects = [],
@@ -410,11 +413,14 @@ export function TimeGrid({
                             {formatMinutesToTime(item.startMinutes)} - {formatMinutesToTime(item.endMinutes)}
                           </span>
                         </div>
-                        {height >= 40 ? (
-                          <TwoLineTitle text={item.task.title} className="mt-0.5 text-xs font-semibold leading-tight line-clamp-2" />
-                        ) : (
-                          <span className="truncate text-xs font-medium leading-tight">{item.task.title}</span>
-                        )}
+                        <div className="flex min-w-0 items-start gap-1">
+                          {height >= 40 ? (
+                            <TwoLineTitle text={item.task.title} className="mt-0.5 text-xs font-semibold leading-tight line-clamp-2" />
+                          ) : (
+                            <span className="truncate text-xs font-medium leading-tight">{item.task.title}</span>
+                          )}
+                          <TaskSourceLabel task={item.task} currentUserId={currentUserId} compact />
+                        </div>
                       </div>
 
                       {/* Bottom Resize Handle */}

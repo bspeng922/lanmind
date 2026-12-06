@@ -377,6 +377,7 @@ function DesktopCalendarContent() {
       {/* Main Grid: Month or 3-Day Agenda Stream */}
       {viewMode === 'month' ? (
         <DesktopMonthGrid
+            currentUserId={currentUser?.id}
           currentDate={currentDate}
           tasks={tasks}
           projects={projects}
@@ -391,6 +392,7 @@ function DesktopCalendarContent() {
         />
       ) : (
         <DesktopAgendaStream
+            currentUserId={currentUser?.id}
           currentDate={currentDate}
           tasks={tasks}
           projects={projects}

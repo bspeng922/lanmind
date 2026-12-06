@@ -21,8 +21,10 @@ import { tr } from '../../i18n';
 import { getTaskEventStyle } from '../../utils/calendarTokens';
 import { isCompleted } from '../../utils/workItemState';
 import { useIsDarkTheme } from '../../context/ThemeContext';
+import { TaskSourceLabel } from '../task/TaskSourceLabel';
 
 interface AllDayRowProps {
+  currentUserId?: string;
   days: { dateStr: string; dateObj: Date }[];
   allDayTasksByDate: Map<string, TaskOccurrence[]>;
   projects?: Project[];
@@ -37,6 +39,7 @@ interface AllDayRowProps {
 }
 
 export function AllDayRow({
+  currentUserId,
   days,
   allDayTasksByDate,
   projects = [],
@@ -126,6 +129,7 @@ export function AllDayRow({
                       style={{ backgroundColor: style.dotColor }}
                     />
                     <span className="truncate">{task.title}</span>
+                    <TaskSourceLabel task={task} currentUserId={currentUserId} compact />
                   </button>
                 );
               })}

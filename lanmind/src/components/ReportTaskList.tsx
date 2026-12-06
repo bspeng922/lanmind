@@ -17,6 +17,7 @@ import { useTaskToday } from '../utils/taskLayout';
 import { parseTaskDateTime, formatLocalTaskDateTime, splitTaskDueDate, startOfNextLocalDay } from '../utils/taskDateTime';
 import React, { useMemo, useState } from 'react';
 import { PriorityFlag } from './PriorityFlag';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 import { Project, ReportSourceTask, Task, User, WorkItemState } from '../types';
 import { calculateTaskStats, isBlockedTask, STATE_GROUP_META, type PeriodTaskReason, type PeriodTaskRelevance } from '../utils/reportDateRange';
 import { resolveTaskGroup, resolveTaskStateName, STATE_GROUP_LABELS } from '../utils/workItemState';
@@ -370,6 +371,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
                       <h3 className="text-sm font-semibold leading-5 text-main group-hover:text-accent transition-colors">
                         {task.title}
                       </h3>
+                      <TaskSourceLabel task={task} currentUserId={currentUser.id} />
                       <span
                         className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${statusClassName}`}
                       >

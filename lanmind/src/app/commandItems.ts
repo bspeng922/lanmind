@@ -12,6 +12,7 @@ import type { MainView } from '../components/Sidebar';
 import type { SettingsTab } from '../components/SettingsModal';
 import { defaultCommandIcons, type CommandItem } from '../components/command/commandTypes';
 import type { Project, Task } from '../types';
+import { taskSourceKey } from '../utils/taskSource';
 
 const recentTaskCount = 40;
 
@@ -20,6 +21,7 @@ export interface BuildCommandItemsParams {
   locale: string;
   projects: Project[];
   tasks: Task[];
+  currentUserId?: string;
   navigateTo: (view: MainView) => void;
   handleOpenSettingsModal: (tab?: SettingsTab) => void;
   setIsQuickAddOpen: (open: boolean) => void;
@@ -35,6 +37,7 @@ export function buildCommandItems({
   locale,
   projects,
   tasks,
+  currentUserId,
   navigateTo,
   handleOpenSettingsModal,
   setIsQuickAddOpen,
@@ -78,10 +81,12 @@ export function buildCommandItems({
   const taskCommands: CommandItem[] = tasks.map((task, index) => {
     const project = task.projectId ? projectsById.get(task.projectId) : undefined;
     const hint = project ? `${isEn ? 'Task' : '任务'} · ${project.name}` : isEn ? 'Task' : '个人任务';
+    const sourceKey = taskSourceKey(task, currentUserId);
     return {
       id: `task:${task.id}`,
       label: task.title,
       hint: task.identifier ? `${hint} · ${task.identifier}` : hint,
+      detail: sourceKey ? tr(sourceKey) : undefined,
       keywords: [task.description, ...(task.tags ?? [])],
       searchOnly: index >= recentTaskCount,
       icon: defaultCommandIcons.work,

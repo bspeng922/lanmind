@@ -8,6 +8,7 @@ import { isBlocked, resolveTaskGroup, resolveTaskStateName } from '../utils/work
 import { TaskFilterButton } from './TaskFilterButton';
 import { TaskFilterSummary } from './TaskFilterSummary';
 import { TaskFilterContext } from './TaskLayoutPanel';
+import { TaskSourceLabel } from './task/TaskSourceLabel';
 
 interface TimelineViewProps extends TaskFilterContext {
   tasks: Task[];
@@ -135,10 +136,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
             const assignee = users.find((item) => item.id === task.assigneeId);
             const group = resolveTaskGroup(task, states);
             return <div key={task.id} className="timeline-row grid border-b border-edge/80 bg-surface/30" style={rowStyle}>
-              <button type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} aria-label={task.title} title={task.title} className="timeline-task-cell sticky left-0 z-10 flex min-w-0 items-center gap-2 border-r border-edge bg-surface px-3 py-2 text-left disabled:cursor-default">
+              <button type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} title={task.title} className="timeline-task-cell sticky left-0 z-10 flex min-w-0 items-center gap-2 border-r border-edge bg-surface px-3 py-2 text-left disabled:cursor-default">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: stateDotColor(task, group) }} title={resolveTaskStateName(task, states)} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-xs text-main">{task.title}</span>
-                {task.parentTaskId && <Layers3 className="h-3 w-3 shrink-0 text-info" />}
+                <span className="flex min-w-0 flex-1 flex-col text-xs text-main">
+                  <span className="truncate">{task.title}</span>
+                  <TaskSourceLabel task={task} currentUserId={currentUserId} />
+                </span>
+                {task.parentTaskId && <Layers3 className="h-3 w-3 shrink-0 text-info" aria-hidden="true" />}
               </button>
               <div className="relative h-11 min-w-0">
                 <div className="pointer-events-none absolute inset-0 grid" style={daysStyle} aria-hidden="true">
@@ -155,7 +159,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
 
           {visibleScheduled.length === 0 && <div className="py-10 text-center text-xs text-quiet">{tr("calendar:timelineView.noScheduledTasksInThisPeriod", { value0: outsideCount > 0 ? tr('common:labels.outsidePeriod') : '' })}</div>}
         </div>
-        {unscheduled.length > 0 && <div className="mt-4 border-t border-edge pt-3"><div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-sub"><Layers3 className="h-3.5 w-3.5 text-quiet" />{tr("calendar:timelineView.unscheduled")}{unscheduled.length})</div><div className="flex flex-wrap gap-2">{unscheduled.map((task) => <button key={task.id} type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} className="max-w-full truncate rounded-md border border-subtle bg-surface px-2.5 py-1.5 text-xs text-sub hover:border-accent/50 hover:text-main disabled:cursor-default" title={task.title}>{task.title}</button>)}</div></div>}
+        {unscheduled.length > 0 && <div className="mt-4 border-t border-edge pt-3">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-sub"><Layers3 className="h-3.5 w-3.5 text-quiet" />{tr("calendar:timelineView.unscheduled")}{unscheduled.length})</div>
+          <div className="flex flex-wrap gap-2">
+            {unscheduled.map((task) => (
+              <button key={task.id} type="button" onClick={() => onOpenEditTask(task)} disabled={!canEditTask(task)} className="flex max-w-full items-center gap-2 rounded-md border border-subtle bg-surface px-2.5 py-1.5 text-xs text-sub hover:border-accent/50 hover:text-main disabled:cursor-default" title={task.title}>
+                <span className="truncate">{task.title}</span>
+                <TaskSourceLabel task={task} currentUserId={currentUserId} />
+              </button>
+            ))}
+          </div>
+        </div>}
       </div>
     </div>
   );

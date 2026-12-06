@@ -146,6 +146,7 @@ const files: ProjectFile[] = [
 ];
 const folders: ProjectFolder[] = [{ id: 'docs', projectId: project.id, path: '参考资料', createdBy: user.id, createdAt: now }];
 const tasks: Task[] = ['todo', 'in_progress', 'completed', 'blocked'].map((status, i) => ({ id: 'task-'+i, title: ['整理项目资料', '检查明亮主题', '完成联调验证', '确认交付时间'][i], description: '检查文字、边界和状态颜色。', priority: ['P1','P2','P3','P4'][i] as Task['priority'], status: status as Task['status'], dueDate: '2026-09-14', creatorId: user.id, assigneeId: user.id, projectId: project.id, isShared: false, sharedWith: [], subtasks: [], tags: ['验收'], createdAt: now, updatedAt: now, version: 1 }));
+if (params.has('task-sources')) tasks[1].creatorId = peer.id;
 if (view === 'command-palette' && params.has('many-tasks')) {
   tasks.push(...Array.from({ length: 45 }, (_, index) => ({
     ...tasks[0], id: `older-${index + 1}`, identifier: `DEMO-${index + 1}`,
@@ -318,7 +319,7 @@ if (view === 'task-deletion') {
       return { ids: selected.map((t) => t.id), batchId } as T;
     }
     if (action === 'list') {
-      const items = [...recycled.values()].filter(({ task }) => (!request.projectId || request.projectId === 'personal' ? !request.projectId || !task.projectId : task.projectId === request.projectId) && (!request.query || task.title.includes(String(request.query)) || task.identifier?.includes(String(request.query)))).map(({ task, meta }) => ({ id: task.id, title: task.title, identifier: task.identifier, projectId: task.projectId, parentTaskId: task.parentTaskId, meta, canRestore: true, canPurge: true }));
+      const items = [...recycled.values()].filter(({ task }) => (!request.projectId || request.projectId === 'personal' ? !request.projectId || !task.projectId : task.projectId === request.projectId) && (!request.query || task.title.includes(String(request.query)) || task.identifier?.includes(String(request.query)))).map(({ task, meta }) => ({ id: task.id, title: task.title, identifier: task.identifier, projectId: task.projectId, parentTaskId: task.parentTaskId, creatorId: task.creatorId, assigneeId: task.assigneeId, meta, canRestore: true, canPurge: true }));
       return { items, total: items.length, page: 1, pageSize: 50 } as T;
     }
     if (action === 'detail') return { ...recycled.get(id), comments: [] } as T;
@@ -346,7 +347,10 @@ if (view === 'task-deletion') {
   };
   ApiService.getTaskComments = async () => [];
 }
-ApiService.getRiskWarnings = async () => [];
+ApiService.getRiskWarnings = async () => view === 'risk' && params.has('task-sources') ? [{
+  id: 'risk-overdue', title: '存在 2 个逾期未完成任务', description: '逾期任务', level: 'high', type: 'overdue',
+  relatedTaskIds: [tasks[0].id, tasks[1].id], aiRecommendation: '优先更新任务进度。',
+}] : [];
 ApiService.getSyncLogs = async () => ({ logs: [], latestVersion: 1 });
 ApiService.getSyncLogsPage = async (request = {}) => ({ items: [], total: 0, page: 1, pageSize: request.pageSize || 20, snapshot: 0, latestVersion: 1 });
 if (view === 'activity-pages' || view === 'sync-pages') {
@@ -519,7 +523,7 @@ function Fixture() {
     case 'chat-files': return <ChatFilesModal isOpen onClose={noop} messages={[message]} onDownloadFile={noop} />;
     case 'profile': return <UserProfileModal isOpen onClose={noop} currentUser={user} onUserUpdated={noop} />;
     case 'sync': return <SyncMonitorModal isOpen onClose={noop} syncVersion={1} />;
-    case 'risk': return <RiskAlertsModal isOpen onClose={noop} />;
+    case 'risk': return <RiskAlertsModal isOpen onClose={noop} tasks={tasks} currentUserId={user.id} />;
     case 'llm': return <LLMConfigModal isOpen onClose={noop} />;
     case 'theme': return <ThemeModal isOpen onClose={noop} />;
     case 'task': return <TaskFormFixture />;
