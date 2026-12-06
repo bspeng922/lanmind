@@ -524,7 +524,7 @@ impl Database {
                     params![version, task.id]).map_err(|error| error.to_string())?;
                 let mut restored = serde_json::to_value(&task).map_err(|error| error.to_string())?;
                 self.replay_task_updates(&mut restored, &task.id, version, None)?;
-                self.save_replicated_task(&restored)?;
+                self.save_replicated_task(restored)?;
             }
             if action == "trash" {
                 // A newer generation may arrive after an older generation was purged.

@@ -874,6 +874,84 @@ mod tests {
     }
 
     #[test]
+    fn assignee_personal_state_does_not_block_bidirectional_sync() {
+        let (alice, bob) = peers();
+        let task = alice
+            .create_task(
+                json!({
+                    "title":"Assigned task","description":"","priority":"P3","assigneeId":"bob",
+                    "isShared":false,"sharedWith":[],"subtasks":[],"tags":[]
+                }),
+                "alice",
+            )
+            .unwrap();
+        let alice = Mutex::new(alice);
+        let bob = Mutex::new(bob);
+        loopback(&alice, &bob);
+
+        let bob_state = {
+            let db = bob.lock().unwrap();
+            let state = db
+                .states_for_scope(None, Some("bob"))
+                .unwrap()
+                .into_iter()
+                .find(|state| state.group == "started" && state.is_default)
+                .unwrap();
+            let updated = db
+                .update_task(&task.id, json!({"stateId":state.id}), "bob")
+                .unwrap();
+            assert_eq!(updated.state_id.as_deref(), Some(state.id.as_str()));
+            db.save_chat_message(json!({
+                "id":"msg-from-bob","senderId":"bob","senderName":"Bob","receiverId":"alice",
+                "type":"text","content":"Started the task"
+            }))
+            .unwrap();
+            state
+        };
+        let alice_state = {
+            let db = alice.lock().unwrap();
+            assert!(db.state_by_id(&bob_state.id).unwrap().is_none());
+            db.save_chat_message(json!({
+                "id":"msg-from-alice","senderId":"alice","senderName":"Alice","receiverId":"bob",
+                "type":"text","content":"Thanks"
+            }))
+            .unwrap();
+            db.states_for_scope(None, Some("alice"))
+                .unwrap()
+                .into_iter()
+                .find(|state| state.group == "started" && state.is_default)
+                .unwrap()
+        };
+
+        loopback(&alice, &bob);
+        {
+            let db = alice.lock().unwrap();
+            let updated = db
+                .tasks(Some("alice"))
+                .unwrap()
+                .into_iter()
+                .find(|item| item.id == task.id)
+                .unwrap();
+            assert_eq!(updated.state_id.as_deref(), Some(alice_state.id.as_str()));
+            assert_eq!(updated.state_group.as_deref(), Some("started"));
+            assert!(db
+                .chat_messages("alice", Some("bob"))
+                .unwrap()
+                .iter()
+                .any(|message| message.id == "msg-from-bob"));
+        }
+        {
+            let db = bob.lock().unwrap();
+            assert!(db
+                .chat_messages("bob", Some("alice"))
+                .unwrap()
+                .iter()
+                .any(|message| message.id == "msg-from-alice"));
+        }
+        assert_eq!(loopback(&alice, &bob), (0, 0));
+    }
+
+    #[test]
     fn an_update_waits_for_its_create_operation() {
         let (alice, bob) = peers();
         let task = alice

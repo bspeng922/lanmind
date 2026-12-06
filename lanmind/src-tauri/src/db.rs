@@ -1396,7 +1396,11 @@ impl Database {
             .state_id
             .as_deref()
             .and_then(|state_id| states.iter().find(|state| state.id == state_id))
-            .or_else(|| states.iter().find(|state| state.name == wanted))
+            .or_else(|| {
+                states
+                    .iter()
+                    .find(|state| state.name == wanted && state.group == group.as_str())
+            })
             .or_else(|| states.iter().find(|state| state.group == group.as_str() && state.is_default))
             .or_else(|| states.iter().find(|state| state.group == group.as_str()))
             .cloned();
@@ -5127,8 +5131,27 @@ impl Database {
         else { let _=self.conn.execute_batch("ROLLBACK TO apply_workspace_operation; RELEASE apply_workspace_operation"); }
         result
     }
-    pub(crate) fn save_replicated_task(&self, payload: &Value) -> Result<(), String> {
-        let task: Task = serde_json::from_value(payload.clone()).map_err(|error| error.to_string())?;
+    pub(crate) fn save_replicated_task(&self, mut payload: Value) -> Result<(), String> {
+        let mut task: Task =
+            serde_json::from_value(payload.clone()).map_err(|error| error.to_string())?;
+        if let Some(state_id) = task.state_id.as_deref() {
+            let state_available = self
+                .state_by_id(state_id)?
+                .is_some_and(|state| {
+                    state.project_id == task.project_id
+                        && (state.project_id.is_some() || state.owner_id.is_some())
+                });
+            if !state_available {
+                // Personal states may belong to the assignee on the sending peer.
+                if !self.fill_received_task_state(&mut task)? {
+                    task.state_id = None;
+                }
+                payload["stateId"] = json!(task.state_id);
+                payload["stateGroup"] = json!(task.state_group);
+                payload["stateName"] = json!(task.state_name);
+                payload["status"] = json!(task.status);
+            }
+        }
         self.conn.execute(
             "UPDATE tasks SET payload_json=?,project_id=?,creator_id=?,assignee_id=?,updated_at=?,version=?,state_id=?,state_group=?,state_name=? WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0",
             params![payload.to_string(), task.project_id, task.creator_id, task.assignee_id, task.updated_at, task.version, task.state_id, task.state_group, task.state_name, task.id],
@@ -5173,7 +5196,7 @@ impl Database {
         // Reapply newer field writes in a stable order so delivery order cannot erase
         // independent edits or give replicas different winners for the same field.
         self.replay_task_updates(&mut payload, &op.entity_id, snapshot_version, Some(op))?;
-        self.save_replicated_task(&payload)
+        self.save_replicated_task(payload)
     }
 
     fn reconcile_recurrence_create(&self, op: &SyncOperation) -> Result<(), String> {
@@ -5189,7 +5212,7 @@ impl Database {
         self.fill_task_state_from_payload(&mut payload)?;
         if payload["id"].as_str() != Some(&op.entity_id) { return Err("Invalid recurring task identity".into()); }
         self.replay_task_updates(&mut payload, &op.entity_id, 0, None)?;
-        self.save_replicated_task(&payload)
+        self.save_replicated_task(payload)
     }
 
     fn apply_workspace_operation_inner(&self, op: &SyncOperation) -> Result<bool, String> {
@@ -5236,7 +5259,7 @@ impl Database {
                     let inserted = self.insert_task_value(&payload, false)?;
                     let mut payload = serde_json::to_value(inserted).map_err(|error| error.to_string())?;
                     self.replay_task_updates(&mut payload, &op.entity_id, op.version, None)?;
-                    self.save_replicated_task(&payload)?;
+                    self.save_replicated_task(payload)?;
                 } else if let Some((0, false)) = existing_task {
                     if op.entity_id.starts_with("task-recurrence-") {
                         self.reconcile_recurrence_create(op)?;
