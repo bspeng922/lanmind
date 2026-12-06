@@ -4816,6 +4816,23 @@ pub fn run() {
     );
     let startup_plugin = plugins::extract_launch_plugin_arg(std::env::args());
     STARTED_BY_PLUGIN_SHORTCUT.store(startup_plugin.is_some(), Ordering::Release);
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let context = {
+        let mut context = context;
+        let main_window = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == "main")
+            .expect("main window configuration");
+        main_window.decorations = true;
+        main_window.shadow = true;
+        main_window.hidden_title = true;
+        main_window.title_bar_style = tauri::TitleBarStyle::Overlay;
+        context
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(plugin_key) = plugins::extract_launch_plugin_arg(&args) {
@@ -5394,7 +5411,7 @@ pub fn run() {
         ];
             handler(invoke)
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("启动智域协同失败")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]

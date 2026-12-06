@@ -52,6 +52,10 @@ export function isMacOS(): boolean {
   return detectPlatformFromNavigator() === 'macos';
 }
 
+export function isMacOSDesktop(): boolean {
+  return isTauri() && isMacOS();
+}
+
 export function isWindows(): boolean {
   if (cachedPlatform) {
     return cachedPlatform === 'windows';

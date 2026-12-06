@@ -20,7 +20,7 @@ import { LanMindLogo } from './LanMindLogo';
 import { WorkspaceSwitcher } from './workspace/WorkspaceSwitcher';
 import type { Workspace, WorkspaceMember } from '../types';
 import { ApiService } from '../services/api';
-import { isMacOS, getPlatform } from '../utils/platform';
+import { isMacOS, isMacOSDesktop } from '../utils/platform';
 import {
   blurWindowControlFocus,
   scheduleWindowControlFocusReset,
@@ -83,11 +83,8 @@ export const Header: React.FC<HeaderProps> = ({
   useLocale();
   const [isWindowMaximized, setIsWindowMaximized] = useState(false);
   const [isDesktopPinned, setIsDesktopPinned] = useState(false);
-  const [isMac, setIsMac] = useState(isMacOS());
-
-  useEffect(() => {
-    getPlatform().then(() => setIsMac(isMacOS())).catch(() => {});
-  }, []);
+  const isMac = isMacOS();
+  const nativeTitleBar = isMacOSDesktop();
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -111,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || nativeTitleBar) return;
 
     const appWindow = getCurrentWindow();
     let active = true;
@@ -171,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({
       unlisten?.();
       unlistenFocus?.();
     };
-  }, []);
+  }, [nativeTitleBar]);
 
   const runWindowCommand = async (command: 'minimize' | 'maximize' | 'close') => {
     blurWindowControlFocus();
@@ -204,44 +201,12 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
-      data-tauri-drag-region
-      onDoubleClick={handleTitleBarDoubleClick}
+      data-tauri-drag-region={nativeTitleBar ? undefined : true}
+      onDoubleClick={nativeTitleBar ? undefined : handleTitleBarDoubleClick}
       className="app-header min-h-12 shrink-0 bg-surface text-main pl-3.5 flex items-center justify-between gap-2 z-40 select-none"
     >
-      {/* Left: App Title & Dynamic Themed Logo (with macOS window controls) */}
-      <div data-tauri-drag-region className="app-header-start flex flex-wrap items-center gap-2.5">
-        {isMac && isTauri() && (
-          <div className="flex items-center space-x-2 mr-1 group" data-no-drag>
-            <button
-              type="button"
-              onClick={() => runWindowCommand('close')}
-              className="w-3 h-3 rounded-full bg-[#ff5f56] hover:brightness-90 flex items-center justify-center text-[#4c0000] transition-transform active:scale-95 cursor-pointer"
-              title={tr("common:header.close")}
-              aria-label={tr("common:header.closeWindow")}
-            >
-              <X className="w-2 h-2 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-            <button
-              type="button"
-              onClick={() => runWindowCommand('minimize')}
-              className="w-3 h-3 rounded-full bg-[#ffbd2e] hover:brightness-90 flex items-center justify-center text-[#5c3c00] transition-transform active:scale-95 cursor-pointer"
-              title={tr("common:header.minimize")}
-              aria-label={tr("common:header.minimizeWindow")}
-            >
-              <Minus className="w-2 h-2 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-            <button
-              type="button"
-              onClick={() => runWindowCommand('maximize')}
-              className="w-3 h-3 rounded-full bg-[#27c93f] hover:brightness-90 flex items-center justify-center text-[#003e00] transition-transform active:scale-95 cursor-pointer"
-              title={isWindowMaximized ? tr("common:header.restore") : tr("common:header.maximize")}
-              aria-label={tr("common:header.maximizeWindow")}
-            >
-              <Square className="w-1.5 h-1.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-          </div>
-        )}
-        <div data-tauri-drag-region className="app-header-brand flex items-center gap-2.5">
+      <div data-tauri-drag-region={nativeTitleBar ? undefined : true} className="app-header-start flex flex-wrap items-center gap-2.5">
+        {!nativeTitleBar && <div data-tauri-drag-region className="app-header-brand flex items-center gap-2.5">
           <LanMindLogo size="sm" className="pointer-events-none gap-2" />
           <div data-tauri-drag-region className="flex min-w-0 flex-col">
             <h1 data-tauri-drag-region className="truncate text-[13px] font-semibold tracking-tight text-main leading-none">
@@ -251,7 +216,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span data-tauri-drag-region>{tr("common:header.lanTaskManagement")}</span>
             </div>
           </div>
-        </div>
+        </div>}
         {/* Back and Forward navigation buttons */}
         <div data-no-drag className="flex items-center gap-0.5 pl-0.5">
           <button
@@ -288,7 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Middle Drag Region + Command Palette Trigger */}
-      <div data-tauri-drag-region className="flex flex-1 items-center justify-center px-2 min-w-0">
+      <div data-tauri-drag-region={nativeTitleBar ? undefined : true} className="flex flex-1 items-center justify-center px-2 min-w-0">
         {onOpenCommandPalette && (
           <button
             type="button"
@@ -372,7 +337,7 @@ export const Header: React.FC<HeaderProps> = ({
 
 
         {/* Window Control Buttons (Windows/Linux) */}
-        {!isMac && isTauri() && (
+        {!nativeTitleBar && isTauri() && (
           <div className="ml-1 flex h-full items-stretch border-l border-edge/80">
             <button
               type="button"

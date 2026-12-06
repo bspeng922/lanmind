@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { tr } from '../i18n';
+import { isMacOSDesktop } from '../utils/platform';
+import { MacTitleBar } from '../components/MacTitleBar';
 
 /**
  * Calling spec:
@@ -24,6 +26,7 @@ export const AppShell: React.FC<AppShellProps> = ({ rail, sidebar, topbar, drawe
   },[navigationOpen]);
   return (
   <div className="app-shell flex h-full w-full min-h-0 flex-1 select-none flex-col overflow-hidden bg-canvas font-sans text-main">
+    {isMacOSDesktop() && <MacTitleBar />}
     <div className="app-shell-topbar flex shrink-0 items-center border-b border-edge bg-surface">
       {sidebar && <button type="button" data-testid="mobile-navigation-toggle" className="ml-2 shrink-0 rounded-lg p-2 text-sub hover:bg-hover hover:text-main transition-colors lg:hidden" aria-label={tr(navigationOpen?'common:sidebar.collapseNavigation':'common:sidebar.expandNavigation')} aria-expanded={navigationOpen} onClick={()=>setNavigationOpen(value=>!value)}>{navigationOpen?<X className="h-4 w-4"/>:<Menu className="h-4 w-4"/>}</button>}
       <div className="min-w-0 flex-1">{topbar}</div>

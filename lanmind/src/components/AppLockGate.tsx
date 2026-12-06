@@ -9,12 +9,15 @@ import { ApiService, AppLockStatus } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import { StartupLockView } from './AppStartupReady';
 import { LanMindLogo } from './LanMindLogo';
+import { isMacOSDesktop } from '../utils/platform';
+import { MacTitleBar } from './MacTitleBar';
 
 export const APP_LOCK_STATE_EVENT = 'app-lock://state';
 
 export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolean; desktop?: boolean; onReady?: (view: StartupLockView) => void }> = ({ children, primary = true, desktop = isTauri(), onReady }) => {
   useLocale();
   const { currentTheme } = useTheme();
+  const nativeTitleBar = primary && isMacOSDesktop();
   const [status, setStatus] = useState<AppLockStatus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [password, setPassword] = useState('');
@@ -153,7 +156,8 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
       )}
 
       {!initializing && <>
-      {primary && <div className="app-lock-topbar flex h-12 shrink-0 items-center justify-between border-b border-edge/80 bg-surface/80 backdrop-blur-md px-4" data-tauri-drag-region>
+      {nativeTitleBar && <MacTitleBar />}
+      {primary && !nativeTitleBar && <div className="app-lock-topbar flex h-12 shrink-0 items-center justify-between border-b border-edge/80 bg-surface/80 backdrop-blur-md px-4" data-tauri-drag-region>
         <div className="flex items-center gap-2.5" data-tauri-drag-region>
           <LanMindLogo size="sm" showText subtitle={tr("settings:appLockGate.lanmind")} />
           <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[11px] font-medium text-info ml-2">
