@@ -67,7 +67,7 @@ git tag v<version> <release-commit>
 git push origin v<version>
 ```
 
-推送 Tag 会触发发布流程。确认各平台构建及 `publish-release` 完成，逐项核对 Release 说明、安装包版本、文件数量和下载文件的 SHA-256。`workflow_dispatch` 必须选择与工程版本一致的版本 Tag。失败后可在同一 Tag 重试草稿。已公开的 Release 需要通过新版本交付修复。
+推送 Tag 会触发发布流程。确认各平台构建及 `publish-release` 完成，逐项核对 Release 说明、安装包版本、文件数量和下载文件的 SHA-256。构建失败后，从 `main` 手动运行工作流并填写现有的 `release_tag`，即可用最新版工作流构建该 Tag 的源码。已公开的 Release 需要通过新版本交付修复。
 
 ## 本地打包与产物
 

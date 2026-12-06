@@ -5,10 +5,18 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to build
+        required: true
+        type: string
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
   cancel-in-progress: false
+
+env:
+  RELEASE_REF: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
 
 jobs:
   prepare-release:
@@ -20,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Test macOS release checks
         run: python3 -m unittest discover -s lanmind/scripts -p test_verify_macos_release.py -v
@@ -42,8 +52,8 @@ jobs:
             const fs = require('node:fs');
             const config = JSON.parse(fs.readFileSync('lanmind/src-tauri/tauri.conf.json', 'utf8'));
             const tag = `v${config.version}`;
-            if (context.ref !== `refs/tags/${tag}`) {
-              throw new Error(`Release builds must run on the version tag ${tag}; select that tag for workflow_dispatch.`);
+            if (process.env.RELEASE_REF !== `refs/tags/${tag}`) {
+              throw new Error(`Release builds must check out the version tag ${tag}.`);
             }
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
             const repository = `https://github.com/${repo.owner}/${repo.repo}`;
@@ -79,7 +89,7 @@ jobs:
             }
             if (!release) {
               release = (await github.rest.repos.createRelease({
-                ...repo, tag_name: tag, target_commitish: context.sha,
+                ...repo, tag_name: tag,
                 name: `LanMind ${tag}`, body,
                 draft: true, prerelease: false,
               })).data;
@@ -111,6 +121,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -140,6 +152,7 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_OPTIONS: '--max-old-space-size=4096'
           # Respect CI mode so create-dmg skips Finder AppleScript on hosted runners.
           TAURI_BUNDLER_DMG_IGNORE_CI: 'false'
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
@@ -180,7 +193,7 @@ jobs:
             if (!Number.isSafeInteger(releaseId) || releaseId <= 0) throw new Error('Invalid draft release ID');
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
             const { data: release } = await github.rest.repos.getRelease({ ...repo, release_id: releaseId });
-            if (!release.draft || context.ref !== `refs/tags/${release.tag_name}`) {
+            if (!release.draft || process.env.RELEASE_REF !== `refs/tags/${release.tag_name}`) {
               throw new Error('The release no longer matches the draft for this version tag');
             }
             await github.rest.repos.updateRelease({ ...repo, release_id: releaseId, draft: false });
