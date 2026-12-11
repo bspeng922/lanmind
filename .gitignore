@@ -96,6 +96,7 @@ desktop.ini
 .codex-db-test/
 
 # Private documentation and local working notes
+/AGENTS.md
 docs/private/
 docs/internal/
 docs/drafts/
