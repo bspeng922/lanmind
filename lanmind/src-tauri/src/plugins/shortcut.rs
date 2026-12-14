@@ -7,6 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(any(target_os = "macos", test))]
+mod macos;
+
 pub const LAUNCH_ARG: &str = "--open-plugin";
 const MAX_ICON_BYTES: u64 = 128 * 1024;
 const MAX_ICO_PNG_BYTES: usize = 512 * 1024;
@@ -352,19 +355,7 @@ $shortcut.Save()
 
     #[cfg(target_os = "macos")]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let home = std::env::var_os("HOME").ok_or_else(|| fail("IO"))?;
-        let desktop = PathBuf::from(home).join("Desktop");
-        directory(&desktop)?;
-        let path = desktop.join(format!("{name}.command"));
-        let escaped_exe = exe.to_string_lossy().replace('\'', "'\\''");
-        let content = format!(
-            "#!/bin/sh\nnohup '{escaped_exe}' {LAUNCH_ARG} '{}' >/dev/null 2>&1 &\n",
-            plugin.plugin_key
-        );
-        io(fs::write(&path, content))?;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
-        return Ok(path);
+        return macos::create(root, plugin, &exe, &name, rendered_icon_png);
     }
 
     #[allow(unreachable_code)]

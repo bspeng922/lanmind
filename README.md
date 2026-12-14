@@ -214,6 +214,22 @@
 
 > 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
 
+### macOS 首次打开
+
+将 LanMind 拖入「应用程序」后，首次打开时，macOS 可能提示 Apple 无法验证 LanMind。确认安装包来自 LanMind 官方 GitHub Releases 后，可按以下步骤打开。
+
+1. 在「应用程序」中打开 LanMind。出现「未打开“LanMind”」提示时，点击「完成」。
+
+   ![macOS 首次打开 LanMind 时的验证提示与「完成」按钮](docs/images/macos-lanmind-first-launch.png)
+
+2. 打开「系统设置 → 隐私与安全性」，向下滚动到「安全性」。找到 LanMind 的拦截记录，点击「仍要打开」。
+
+   ![macOS 隐私与安全性中的 LanMind 拦截记录与「仍要打开」按钮](docs/images/macos-lanmind-open-anyway.png)
+
+3. 在再次出现的提示中确认打开。系统要求验证身份时，按提示完成。
+
+参见 [Apple 支持：在 Mac 上安全地打开 App](https://support.apple.com/zh-cn/102445)。
+
 ---
 
 ## 快速上手与开发构建
