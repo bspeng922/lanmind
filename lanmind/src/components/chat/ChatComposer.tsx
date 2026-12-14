@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ChatComposer — Isolated message composer owning draft text, pasted images, emoji picker, @mention autocomplete, and portaled screenshot options.
  *
@@ -492,7 +493,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                     <ChevronDown className="w-3 h-4" />
                   </button>
                   {showScreenshotMenu && screenshotMenuPos && typeof document !== 'undefined' && createPortal(
-                    <div
+                    <div data-glass-surface="popover"
                       ref={screenshotPopupRef}
                       id="chat-screenshot-menu"
                       role="menu"
@@ -550,7 +551,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                     ? tr('chat:lanChatModal.historyIsKeptNewMessagesAreNo')
                     : tr('chat:lanChatModal.enterToSendShiftEnterForA')}
                 </span>
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={() => void submitSend()}
                   disabled={(!inputText.trim() && pastedImages.length === 0) || isReadOnly || isSendingMessage || Boolean(pasteProgress || attachmentProgress)}
@@ -558,7 +559,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(({
                 >
                   {isSendingMessage ? <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                   <span>{tr('chat:lanChatModal.send')}</span>
-                </button>
+                </UiGlassButton>
               </div>
             </div>
           </div>

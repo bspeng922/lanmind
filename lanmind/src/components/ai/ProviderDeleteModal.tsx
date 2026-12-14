@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ProviderDeleteModal — 模型供应商删除确认弹窗。
  *
@@ -44,7 +45,7 @@ export const ProviderDeleteModal: React.FC<ProviderDeleteModalProps> = ({
       className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-edge bg-surface p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" className="relative w-full max-w-md rounded-2xl border border-edge bg-surface p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
         {/* 顶部标题栏 */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3 text-danger">
@@ -83,11 +84,11 @@ export const ProviderDeleteModal: React.FC<ProviderDeleteModalProps> = ({
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-40"
+            className="glass-action rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-40"
           >
             {tr("ai:v2.cancel")}
           </button>
-          <button
+          <UiGlassButton
             type="button"
             disabled={busy}
             onClick={onConfirm}
@@ -104,7 +105,7 @@ export const ProviderDeleteModal: React.FC<ProviderDeleteModalProps> = ({
                 <span>{tr("ai:v2.confirmDelete")}</span>
               </>
             )}
-          </button>
+          </UiGlassButton>
         </div>
       </div>
     </div>,

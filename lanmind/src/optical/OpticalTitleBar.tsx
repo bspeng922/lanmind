@@ -2,17 +2,20 @@ import { tr, useLocale } from "../i18n";
 import React from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Upload, ScanLine, Minus, Square, X } from 'lucide-react';
+import { handleGlassTabKeyDown, UiGlassLens } from '../components/ui/UiGlassLens';
 
 export interface OpticalTitleBarProps {
   tab: 'send' | 'receive';
   onTabChange: (tab: 'send' | 'receive') => void;
   receiverOnly?: boolean;
+  tabId: string;
 }
 
 export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
   tab,
   onTabChange,
   receiverOnly = false,
+  tabId,
 }) => {
   useLocale();
 
@@ -38,11 +41,15 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
       data-tauri-drag-region
       className="optical-titlebar relative min-h-12 shrink-0 bg-surface border-b border-edge text-main px-4 py-1.5 flex items-center justify-center z-30 select-none"
     >
-      <div data-no-drag className="flex items-center bg-muted/70 p-1 rounded-full border border-subtle shadow-soft">
+      <div data-no-drag data-glass-host role="tablist" aria-label={tr("native:titles.optical")} onKeyDown={handleGlassTabKeyDown} className="optical-mode-switch glass-tabs flex items-center bg-muted/70 p-1 rounded-full border border-subtle shadow-soft">
+        <UiGlassLens value={tab} />
         <button
           type="button"
           role="tab"
+          id={`${tabId}-send-tab`}
+          aria-controls={`${tabId}-send-panel`}
           aria-selected={tab === 'send'}
+          tabIndex={tab === 'send' ? 0 : -1}
           onClick={() => onTabChange('send')}
           className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all ${
             tab === 'send'
@@ -50,13 +57,19 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
               : 'text-sub font-medium hover:text-main'
           }`}
         >
-          <Upload className="w-3.5 h-3.5" />
-          <span>{tr("optical:opticalTitleBar.sendFiles")}</span>
+          {tab === 'send' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+          <span className="glass-tab-label flex items-center gap-1.5">
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            {tr("optical:opticalTitleBar.sendFiles")}
+          </span>
         </button>
         <button
           type="button"
           role="tab"
+          id={`${tabId}-receive-tab`}
+          aria-controls={`${tabId}-receive-panel`}
           aria-selected={tab === 'receive'}
+          tabIndex={tab === 'receive' ? 0 : -1}
           onClick={() => onTabChange('receive')}
           className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs transition-all ${
             tab === 'receive'
@@ -64,8 +77,11 @@ export const OpticalTitleBar: React.FC<OpticalTitleBarProps> = ({
               : 'text-sub font-medium hover:text-main'
           }`}
         >
-          <ScanLine className="w-3.5 h-3.5" />
-          <span>{tr("optical:opticalTitleBar.receive")}</span>
+          {tab === 'receive' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+          <span className="glass-tab-label flex items-center gap-1.5">
+            <ScanLine className="h-3.5 w-3.5" aria-hidden="true" />
+            {tr("optical:opticalTitleBar.receive")}
+          </span>
         </button>
       </div>
 

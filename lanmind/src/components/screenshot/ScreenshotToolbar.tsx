@@ -152,7 +152,8 @@ export const ScreenshotToolbar: React.FC<Props> = ({
   return (
     <div
       ref={toolbarRef}
-      className={`absolute z-50 flex flex-col gap-1 rounded-xl border border-white/20 bg-slate-900/95 p-1 text-white shadow-2xl backdrop-blur-md select-none w-max ${
+      data-theme="dark"
+      className={`screenshot-toolbar absolute z-50 flex flex-col gap-1 rounded-xl border border-white/20 bg-slate-900/95 p-1 text-white shadow-2xl backdrop-blur-md select-none w-max ${
         dragging ? 'pointer-events-none opacity-85' : 'opacity-100'
       } transition-opacity duration-150`}
       style={style}
@@ -167,9 +168,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
             <div className="flex items-center gap-0.5">
               <button
                 type="button"
+                aria-pressed={activeTool === 'rect'}
                 onClick={() => onSelectTool(activeTool === 'rect' ? 'select' : 'rect')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'rect'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -182,9 +184,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'arrow'}
                 onClick={() => onSelectTool(activeTool === 'arrow' ? 'select' : 'arrow')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'arrow'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -197,9 +200,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'brush'}
                 onClick={() => onSelectTool(activeTool === 'brush' ? 'select' : 'brush')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'brush'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -212,9 +216,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'text'}
                 onClick={() => onSelectTool(activeTool === 'text' ? 'select' : 'text')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'text'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -227,9 +232,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'mosaic'}
                 onClick={() => onSelectTool(activeTool === 'mosaic' ? 'select' : 'mosaic')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'mosaic'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -242,9 +248,10 @@ export const ScreenshotToolbar: React.FC<Props> = ({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'eraser'}
                 onClick={() => onSelectTool(activeTool === 'eraser' ? 'select' : 'eraser')}
                 disabled={dragging || !!submitting}
-                className={`rounded p-1.5 transition-colors disabled:opacity-40 ${
+                className={`glass-choice rounded p-1.5 transition-colors disabled:opacity-40 ${
                   activeTool === 'eraser'
                     ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                     : 'hover:bg-white/15 text-slate-200'
@@ -349,8 +356,9 @@ export const ScreenshotToolbar: React.FC<Props> = ({
                 <button
                   key={w}
                   type="button"
+                  aria-pressed={strokeWidth === w}
                   onClick={() => onChangeStrokeWidth(w as StrokeWidth)}
-                  className={`flex h-4.5 w-4.5 items-center justify-center rounded transition-colors ${
+                  className={`glass-choice flex h-4.5 w-4.5 items-center justify-center rounded transition-colors ${
                     strokeWidth === w ? 'bg-sky-500/30 ring-1 ring-sky-400' : 'hover:bg-white/10'
                   }`}
                   title={`${w}px`}
@@ -374,8 +382,9 @@ export const ScreenshotToolbar: React.FC<Props> = ({
                 <button
                   key={size}
                   type="button"
+                  aria-pressed={fontSize === size}
                   onClick={() => onChangeFontSize(size)}
-                  className={`px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                  className={`glass-choice px-1.5 py-0.5 rounded text-[10px] transition-colors ${
                     fontSize === size
                       ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                       : 'text-slate-300 hover:bg-white/10'
@@ -397,8 +406,9 @@ export const ScreenshotToolbar: React.FC<Props> = ({
                 <button
                   key={size}
                   type="button"
+                  aria-pressed={mosaicBlockSize === size}
                   onClick={() => onChangeMosaicBlockSize(size)}
-                  className={`px-1.5 py-0.5 rounded text-[10px] transition-colors ${
+                  className={`glass-choice px-1.5 py-0.5 rounded text-[10px] transition-colors ${
                     mosaicBlockSize === size
                       ? 'bg-sky-500/30 text-sky-300 ring-1 ring-sky-400'
                       : 'text-slate-300 hover:bg-white/10'

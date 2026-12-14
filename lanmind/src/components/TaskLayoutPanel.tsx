@@ -143,7 +143,7 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
     );
   };
 
-  if (mode === 'layout') return <div id={id} role="dialog" aria-label={tr('tasks:taskLayoutPanel.projectLayoutSettings')} className="project-layout-panel pb-3">
+  if (mode === 'layout') return <div data-glass-surface="popover" id={id} role="dialog" aria-label={tr('tasks:taskLayoutPanel.projectLayoutSettings')} className="project-layout-panel pb-3">
     <div className="px-3.5 pt-3 pb-2 text-xs font-semibold text-main">{tr('tasks:taskLayoutPanel.layout')}</div>
     <div className="project-layout-views" role="group" aria-label={tr('tasks:taskLayoutPanel.projectView')}>
       {PROJECT_VIEWS.map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-pressed={layout.view === value} data-selected={layout.view === value}
@@ -151,7 +151,7 @@ export const TaskLayoutPanel: React.FC<TaskLayoutPanelProps> = ({ id, tasks, lay
     </div>
   </div>;
 
-  return <div id={id} role="dialog" aria-label={tr('tasks:taskLayoutPanel.sortingAndFilters', { value0: prefix })} className="project-layout-panel">
+  return <div data-glass-surface="popover" id={id} role="dialog" aria-label={tr('tasks:taskLayoutPanel.sortingAndFilters', { value0: prefix })} className="project-layout-panel">
     <div className="px-3.5 pt-3 pb-2 text-xs font-semibold text-main">{tr('tasks:taskLayoutPanel.sortingAndFilters2')}</div>
     <div className="flex items-center justify-between gap-3 px-3.5 py-3 text-xs text-main">
       <div><span>{tr('tasks:taskLayoutPanel.completedTasks')}</span>{layout.statusFilter.length > 0 && <p className="mt-1 text-[10px] text-quiet">{tr('tasks:taskLayoutPanel.explicitStatuses')}</p>}</div>

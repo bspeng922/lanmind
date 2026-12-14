@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * AIMessageThread — Memoized scrollable AI conversation thread with precomputed O(N) run/alternative/follow-up lookup maps.
  *
@@ -235,9 +236,9 @@ export const AIMessageThread: React.FC<AIMessageThreadProps> = React.memo(({
             </p>
           ) : (
             !hasEnabledModels && (
-              <button type="button" className="ai-v2-btn primary" onClick={onOpenSettings}>
+              <UiGlassButton type="button" className="ai-v2-btn primary" onClick={onOpenSettings}>
                 {tr('ai:v2.addConnection')}
-              </button>
+              </UiGlassButton>
             )
           )}
         </div>
@@ -344,7 +345,7 @@ const AIMessageRow = React.memo(function AIMessageRow({
             {message.status !== 'completed' && <span>{tr(`ai:v2.status_${message.status}`)}</span>}
           </header>
           {isEditing ? (
-            <div className="w-full rounded-xl border border-accent bg-surface p-2.5 shadow-soft transition-all">
+            <div className="glass-input-group w-full rounded-xl border border-accent bg-surface p-2.5 shadow-soft transition-all">
               <textarea
                 autoFocus
                 rows={Math.min(8, Math.max(2, editDraft.split('\n').length))}
@@ -384,7 +385,7 @@ const AIMessageRow = React.memo(function AIMessageRow({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    className="rounded-full border border-edge bg-card px-3 py-1 text-xs text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+                    className="glass-action rounded-full border border-edge bg-card px-3 py-1 text-xs text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
                     disabled={busy}
                     onClick={() => {
                       setEditingMessageId('');
@@ -393,7 +394,7 @@ const AIMessageRow = React.memo(function AIMessageRow({
                   >
                     {tr('ai:v2.cancel')}
                   </button>
-                  <button
+                  <UiGlassButton
                     type="button"
                     className="rounded-full bg-accent px-4 py-1 text-xs font-medium text-on-accent hover:opacity-90 transition-opacity disabled:opacity-50"
                     disabled={!editDraft.trim() || busy}
@@ -405,7 +406,7 @@ const AIMessageRow = React.memo(function AIMessageRow({
                     }}
                   >
                     {tr('ai:v2.send')}
-                  </button>
+                  </UiGlassButton>
                 </div>
               </div>
             </div>

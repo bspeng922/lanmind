@@ -174,7 +174,7 @@ export function TaskEventPopover({
   };
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={popoverRef}
       role="dialog"
       aria-modal="true"
@@ -241,7 +241,7 @@ export function TaskEventPopover({
               <button
                 type="button"
                 onClick={handleToggleComplete}
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-main hover:bg-hover transition-colors"
+                className="glass-action flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-main hover:bg-hover transition-colors"
                 title={completed ? tr('calendar:calendarView.restoreToToDo') : tr('calendar:calendarView.completeTask')}
               >
                 {completed ? (
@@ -256,7 +256,7 @@ export function TaskEventPopover({
                 <button
                   type="button"
                   onClick={handlePostponeOneDay}
-                  className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-main transition-colors"
+                  className="glass-action flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sub hover:bg-hover hover:text-main transition-colors"
                   title={tr('calendar:calendarView.postponeOneDay')}
                 >
                   <ArrowRight className="h-3 w-3" />
@@ -288,7 +288,7 @@ export function TaskEventPopover({
               onOpenEditTask(task);
               onClose();
             }}
-            className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent/90 transition-colors shadow-sm"
+            className="glass-action flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:bg-accent/90 transition-colors shadow-sm"
           >
             <Edit3 className="h-3 w-3" />
             <span>{tr('calendar:calendarView.edit')}</span>

@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * AIComposer — Isolated AI input bar owning draft text, attachments, file extraction, and mode/skills/mcp/roots menus.
  *
@@ -365,7 +366,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
               </button>
 
               {modeMenuOpen && (
-                <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-64 rounded-xl border border-edge bg-surface p-1.5 shadow-xl">
+                <div data-glass-surface="popover" className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-64 rounded-xl border border-edge bg-surface p-1.5 shadow-xl">
                   <div className="px-2 py-1 text-meta font-semibold text-quiet">{tr('ai:v2.mode')}</div>
                   {[
                     {
@@ -451,7 +452,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {skillsMenuOpen && (
-                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-72 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div data-glass-surface="popover" className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-72 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.skills')}</span>
                       <span className="text-meta text-quiet">
@@ -513,7 +514,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {mcpMenuOpen && (
-                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-96 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div data-glass-surface="popover" className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-96 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.mcp')}</span>
                       <span className="text-meta text-quiet">
@@ -532,7 +533,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                           return (
                             <label
                               key={item.id}
-                              className={`flex items-start gap-2 rounded-lg p-2.5 cursor-pointer transition-colors border ${
+                              className={`glass-choice flex items-start gap-2 rounded-lg p-2.5 cursor-pointer transition-colors border ${
                                 checked ? 'bg-accent/10 border-accent/30 text-main' : 'hover:bg-hover border-transparent text-sub'
                               }`}
                             >
@@ -602,7 +603,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
                 </button>
 
                 {rootsMenuOpen && (
-                  <div className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
+                  <div data-glass-surface="popover" className="glass-popover absolute bottom-full mb-1.5 left-0 z-50 w-80 max-h-80 overflow-y-auto rounded-xl border border-edge bg-surface p-2.5 shadow-xl">
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-edge/40">
                       <span className="text-xs font-semibold text-main">{tr('ai:v2.authorizeRoot')}</span>
                       <button
@@ -673,14 +674,14 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
             {currentRun ? (
               <button
                 type="button"
-                className="flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger/20 transition-colors shadow-2xs"
+                className="glass-action flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger/20 transition-colors shadow-2xs"
                 onClick={() => void onCancelRun(currentRun)}
               >
                 <Square size={13} />
                 <span>{tr('ai:v2.stop')}</span>
               </button>
             ) : (
-              <button
+              <UiGlassButton
                 type="button"
                 className="theme-btn-primary px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shadow-soft transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 aria-label={tr('ai:v2.send')}
@@ -689,7 +690,7 @@ export const AIComposer = forwardRef<AIComposerHandle, AIComposerProps>(({
               >
                 <ArrowUp size={14} />
                 <span>{tr('ai:v2.send')}</span>
-              </button>
+              </UiGlassButton>
             )}
           </div>
         </div>

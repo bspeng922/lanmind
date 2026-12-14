@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import { isComposingKeyboardEvent } from '../../utils/keyboard';
 import React, { useId, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, MessageCircleQuestion, Send } from 'lucide-react';
@@ -95,7 +96,7 @@ export const AskUserCard: React.FC<Props> = ({ request, answer = '', onAnswer, d
     </fieldset>)}
   </>;
 
-  return <section className="ai-question-card" aria-label={tr('ai:ask.title')} data-state={answer ? 'answered' : interactive ? 'waiting' : 'inactive'}>
+  return <section data-glass-surface="card" className="ai-question-card" aria-label={tr('ai:ask.title')} data-state={answer ? 'answered' : interactive ? 'waiting' : 'inactive'}>
     <header className="ai-question-header">
       <span className="ai-question-icon">{answer ? <Check size={16} /> : <MessageCircleQuestion size={16} />}</span>
       <strong>{tr('ai:ask.title')}</strong>
@@ -125,10 +126,10 @@ export const AskUserCard: React.FC<Props> = ({ request, answer = '', onAnswer, d
         {error && <p role="alert" className="ai-v2-error">{error}</p>}
         <div className="ai-question-footer">
           <span>{request.questions.length ? tr('ai:ask.progress', { count: completed, total: request.questions.length }) : tr('ai:ask.shortcut')}</span>
-          <button type="submit" className="ai-v2-btn primary" disabled={locked || !formatted}>
+          <UiGlassButton type="submit" className="ai-v2-btn primary" disabled={locked || !formatted}>
             {busy ? <Loader2 size={13} className="motion-safe:animate-spin" /> : submitted ? <Check size={13} /> : <Send size={13} />}
             {tr(busy ? 'ai:ask.submitting' : submitted ? 'ai:ask.submitted' : 'ai:v2.submitAnswer')}
-          </button>
+          </UiGlassButton>
         </div>
       </form>}
     </div>

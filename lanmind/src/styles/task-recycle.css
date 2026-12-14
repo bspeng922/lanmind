@@ -1,5 +1,5 @@
-@layer theme, base, components, utilities, theme-variants;
-@layer components {
+@layer theme, base, app-components, utilities, theme-variants;
+@layer app-components {
 .task-recycle-view { display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; color:var(--text-main); background:var(--bg-canvas); }
 .recycle-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 24px 12px; }
 .recycle-heading-text { flex:1; min-width:0; }

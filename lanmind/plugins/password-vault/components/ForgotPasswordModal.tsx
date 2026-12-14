@@ -103,10 +103,11 @@ export function ForgotPasswordModal({
       }
     >
       <div className="space-y-4">
-        <div className="flex items-center gap-1.5 border-b border-edge pb-2">
+        <div className="glass-segments vault-settings-tabs flex items-center gap-1.5 border-b border-edge pb-2">
           <button
             type="button"
             disabled={busy}
+            aria-pressed={tab === 'recover'}
             onClick={() => { setTab('recover'); setError(''); }}
             className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
               tab === 'recover'
@@ -120,6 +121,8 @@ export function ForgotPasswordModal({
           <button
             type="button"
             disabled={busy}
+            aria-pressed={tab === 'reset'}
+            data-tone="danger"
             onClick={() => { setTab('reset'); setError(''); }}
             className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
               tab === 'reset'

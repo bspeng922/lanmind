@@ -50,11 +50,12 @@ export function ModelSettingsPanel({
 
   return (
     <section className="ai-v2 space-y-4" aria-label={tr("ai:v2.settings")}>
-      <nav className="flex flex-wrap gap-1" aria-label={tr("ai:v2.settings")}>
+      <nav className="glass-segments flex flex-wrap gap-1" aria-label={tr("ai:v2.settings")}>
         {["models", "skills", "mcp", "schedules"].map((t) => (
           <button
             key={t}
             type="button"
+            aria-pressed={tab === t}
             className={`ai-v2-tab ${tab === t ? "is-active" : ""}`}
             onClick={() => setTab(t)}
           >

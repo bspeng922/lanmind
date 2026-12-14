@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ScheduleSettingsPanel — 定时任务管理与丰富动作配置面板。
  * 支持丰富动作模式：
@@ -307,7 +308,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
           </p>
         </div>
 
-        <button
+        <UiGlassButton
           type="button"
           disabled={busy || !!editingSchedule}
           onClick={handleStartCreate}
@@ -315,7 +316,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{tr("ai:v2.addSchedule")}</span>
-        </button>
+        </UiGlassButton>
       </div>
 
       {error && !editingSchedule && (
@@ -347,7 +348,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
           className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="ui-dialog-fit glass-panel relative flex w-full max-w-[740px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover shadow-2xl animate-in zoom-in-95 duration-150">
+          <div data-glass-surface="dialog" className="ui-dialog-fit glass-panel relative flex w-full max-w-[740px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover shadow-2xl animate-in zoom-in-95 duration-150">
             {/* 弹窗头部 */}
             <div className="flex shrink-0 items-center justify-between border-b border-edge/70 px-6 py-4">
               <span id={modalTitleId} className="text-sm font-bold text-main">
@@ -398,10 +399,11 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
             </div>
             <div>
               <label className="font-semibold text-sub block mb-1.5">{tr("ai:schedules.actionTypeLabel")}</label>
-              <div className="grid grid-cols-3 gap-1.5 rounded-full border border-edge/80 bg-canvas/50 p-1">
+              <div className="glass-segments grid grid-cols-3 gap-1.5 rounded-full border border-edge/80 bg-canvas/50 p-1">
                 <button
                   type="button"
                   onClick={() => setActionType("prompt")}
+                  aria-pressed={actionType === 'prompt'}
                   className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "prompt"
                       ? "border-subtle bg-surface text-main shadow-soft"
@@ -415,6 +417,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                 <button
                   type="button"
                   onClick={() => setActionType("webhook")}
+                  aria-pressed={actionType === 'webhook'}
                   className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "webhook"
                       ? "border-subtle bg-surface text-main shadow-soft"
@@ -428,6 +431,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                 <button
                   type="button"
                   onClick={() => setActionType("script")}
+                  aria-pressed={actionType === 'script'}
                   className={`flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition-all ${
                     actionType === "script"
                       ? "border-subtle bg-surface text-main shadow-soft"
@@ -628,7 +632,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                     return (
                       <label
                         key={s.id}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs cursor-pointer transition-colors ${
+                        className={`glass-choice inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs cursor-pointer transition-colors ${
                           checked
                             ? "border-accent bg-accent/15 text-accent font-semibold"
                             : "border-edge bg-canvas text-sub hover:bg-hover hover:text-main"
@@ -668,7 +672,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
               >
                 {tr("ai:v2.cancel")}
               </button>
-              <button
+              <UiGlassButton
                 type="button"
                 disabled={busy}
                 onClick={handleSaveSchedule}
@@ -676,7 +680,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />}
                 <span>{tr("ai:v2.save")}</span>
-              </button>
+              </UiGlassButton>
             </div>
           </div>
         </div>,
@@ -746,7 +750,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => handleStartEdit(s)}
-                      className="rounded-lg border border-edge bg-canvas/60 px-2.5 py-1 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+                      className="glass-action rounded-lg border border-edge bg-canvas/60 px-2.5 py-1 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
                     >
                       {tr("ai:schedules.editBtn")}
                     </button>
@@ -754,7 +758,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => setHistorySchedule(s)}
-                      className="rounded-lg border border-edge bg-canvas/60 p-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main hover:border-accent/40 transition-colors"
+                      className="glass-action rounded-lg border border-edge bg-canvas/60 p-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main hover:border-accent/40 transition-colors"
                       title={tr("ai:schedules.historyBtn")}
                       aria-label={tr("ai:schedules.historyBtn")}
                     >
@@ -764,7 +768,7 @@ export const ScheduleSettingsPanel: React.FC<{ catalog: Catalog }> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDelete(s)}
-                      className={`rounded-lg border p-1.5 text-xs font-semibold transition-colors ${
+                      className={`glass-action rounded-lg border p-1.5 text-xs font-semibold transition-colors ${
                         isDeleting
                           ? "border-danger-solid bg-danger-solid text-on-solid motion-safe:animate-pulse"
                           : "border-edge bg-canvas/60 text-sub hover:bg-danger/10 hover:text-danger hover:border-danger/30"

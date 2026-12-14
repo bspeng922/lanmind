@@ -233,7 +233,7 @@ export const TaskModalMoreMenu: React.FC<TaskModalMoreMenuProps> = ({
       </button>
 
       {open && menuPos && typeof document !== 'undefined' && createPortal(
-        <div
+        <div data-glass-surface="popover"
           ref={menuRef}
           role="menu"
           aria-label={tr("tasks:taskModal.moreActions")}

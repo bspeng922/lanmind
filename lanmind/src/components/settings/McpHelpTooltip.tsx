@@ -73,7 +73,7 @@ export const McpHelpTooltip: React.FC<{ content: string; align?: 'center' | 'lef
             id={tooltipId}
             role="tooltip"
             data-theme={position.theme ?? undefined}
-            className={`mcp-help-tooltip mcp-help-tooltip-portal origin-bottom-left ${
+            data-glass-surface="popover" className={`mcp-help-tooltip mcp-help-tooltip-portal origin-bottom-left ${
               align === 'left' ? 'mcp-help-tooltip-left' : ''
             }`}
             style={{ left: position.left, top: position.top, transition: 'none' }}

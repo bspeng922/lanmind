@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -169,7 +170,7 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
         </div>}
       </div>}
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4 sm:p-6">
-        <div className="app-lock-card w-full max-w-[400px] rounded-2xl border border-edge bg-card p-6 sm:p-7 shadow-popover relative">
+        <div data-glass-surface="dialog" className="app-lock-card w-full max-w-[400px] rounded-2xl border border-edge bg-card p-6 sm:p-7 shadow-popover relative">
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-info/30 to-transparent" aria-hidden="true" />
           
           <div className="mb-5 flex items-center justify-center">
@@ -236,13 +237,13 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
                 </div>
               </div>
               {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2 text-xs font-medium text-danger animate-in fade-in">{localizeMessage(error)}</p>}
-              <button
+              <UiGlassButton
                 type="submit"
                 disabled={busy || !password}
                 className="theme-btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold shadow-lg shadow-info/20 transition-all active:scale-[0.99] disabled:opacity-50"
               >
                 {busy ? <><Loader2 className="h-4 w-4 motion-safe:animate-spin" />{tr("settings:appLockGate.unlocking")}</> : tr("settings:appLockGate.unlock")}
-              </button>
+              </UiGlassButton>
             </form>
           ) : (
             <div className="mt-4 space-y-4 text-center text-xs text-sub">
@@ -251,12 +252,12 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
                 <p className="font-medium text-main">{tr("settings:appLockGate.enterYourPasswordInTheMainWindow")}</p>
                 <p className="mt-1 text-[11px] text-quiet">{tr("settings:appLockGate.unlockingTheMainWindowAlsoUnlocksAll")}</p>
               </div>
-              <button
+              <UiGlassButton
                 type="button"
                 className="theme-btn-primary flex h-10 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold shadow-md"
                 onClick={() => void invoke('reveal_main_window')}
               >
-                {tr("settings:appLockGate.openMainWindow")}</button>
+                {tr("settings:appLockGate.openMainWindow")}</UiGlassButton>
             </div>
           )}
         </div>

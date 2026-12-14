@@ -93,7 +93,7 @@ export const AIUserPromptsTimeline: React.FC<AIUserPromptsTimelineProps> = ({
     >
       {/* 展开浮动卡片（参考 DeepSeek 效果） */}
       {isExpanded ? (
-        <div
+        <div data-glass-surface="popover"
           role="dialog"
           aria-label={tr('ai:v2.promptsTimeline')}
           className="ai-prompts-timeline-card flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"

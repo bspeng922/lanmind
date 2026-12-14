@@ -621,7 +621,11 @@ fn sanitize_theme(theme: Value) -> Value {
             colors.insert(name.into(), json!(value));
         }
     }
-    json!({"id":if theme["id"]=="light"{"light"}else{"dark"},"colors":colors})
+    json!({
+        "id": if theme["id"] == "light" { "light" } else { "dark" },
+        "glassEffect": theme["glassEffect"].as_bool().unwrap_or_default(),
+        "colors": colors,
+    })
 }
 
 fn parse_hex_color(raw: &str) -> Option<(u8, u8, u8)> {

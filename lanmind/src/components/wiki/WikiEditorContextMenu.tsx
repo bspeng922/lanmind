@@ -135,7 +135,7 @@ export const WikiEditorContextMenu: React.FC<WikiEditorContextMenuProps> = ({
     'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-danger hover:bg-danger/10 transition-colors cursor-pointer';
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       role="menu"
       data-theme={currentTheme.id}

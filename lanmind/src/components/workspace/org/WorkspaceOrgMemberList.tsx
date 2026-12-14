@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../../ui/UiGlassButton';
 /**
  * WorkspaceOrgMemberList — 工作区右侧部门成员列表与配置面板。
  *
@@ -184,14 +185,14 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
 
           {/* 添加成员按钮 */}
           {canManage && (
-            <button
+            <UiGlassButton
               type="button"
               onClick={onOpenAddMember}
               className="ui-button bg-accent text-on-accent hover:opacity-90"
             >
               <UserPlus className="h-3.5 w-3.5" />
               <span>{tr('settings:workspaceSettings.addMember')}</span>
-            </button>
+            </UiGlassButton>
           )}
         </div>
       </div>

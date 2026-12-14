@@ -124,7 +124,7 @@ export const TaskPropertiesSidebar: React.FC<TaskPropertiesSidebarProps> = (prop
                   key={day}
                   aria-pressed={active}
                   onClick={() => toggleWeekday(day)}
-                  className={`flex h-6 w-full min-w-0 items-center justify-center rounded-md font-medium transition-colors ${
+                  className={`glass-choice flex h-6 w-full min-w-0 items-center justify-center rounded-md font-medium transition-colors ${
                     mode === 'create' ? 'text-xs' : 'text-[11px]'
                   } ${
                     active

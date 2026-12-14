@@ -140,7 +140,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
     EMOJI_CATEGORIES.find((cat) => cat.id === activeCategory) || EMOJI_CATEGORIES[0];
 
   return (
-    <div
+    <div data-glass-surface="popover"
       ref={containerRef}
       className="glass-popover absolute bottom-16 left-3 z-40 w-72 rounded-2xl border border-subtle/80 bg-surface/95 p-3 shadow-popover backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
       style={{

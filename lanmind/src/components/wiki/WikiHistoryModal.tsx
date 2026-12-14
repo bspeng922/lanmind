@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * WikiHistoryModal — 页面历史修改记录（参考主流企业 Wiki 规范设计）。
  *
@@ -172,7 +173,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
         }
       }}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-main">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 text-main">
         {/* 顶部面包屑与关闭按钮 */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-edge px-5 bg-canvas/60">
           <nav className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs text-quiet mr-4">
@@ -227,7 +228,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               type="button"
               disabled={selectedIds.length !== 2}
               onClick={handleCompareClick}
-              className="flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-card hover:bg-hover text-main shadow-2xs"
+              className="glass-action flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-card hover:bg-hover text-main shadow-2xs"
             >
               <GitCompare className="h-3.5 w-3.5 text-accent" />
               <span>{tr('wiki:wikiHistory.compareSelected')} {selectedIds.length > 0 ? `(${selectedIds.length}/2)` : ''}</span>
@@ -339,7 +340,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="flex h-7 w-7 items-center justify-center rounded border border-edge bg-card hover:bg-hover disabled:opacity-40"
+                className="glass-action flex h-7 w-7 items-center justify-center rounded border border-edge bg-card hover:bg-hover disabled:opacity-40"
                 aria-label={tr('wiki:wikiHistory.prevPage')}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -351,7 +352,8 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                     key={pageNumber}
                     type="button"
                     onClick={() => setPage(pageNumber)}
-                    className={`flex h-7 w-7 items-center justify-center rounded text-xs font-medium transition-colors ${
+                    aria-current={currentPage === pageNumber ? 'page' : undefined}
+                    className={`glass-action flex h-7 w-7 items-center justify-center rounded text-xs font-medium transition-colors ${
                       currentPage === pageNumber
                         ? 'bg-accent text-on-accent font-semibold shadow-2xs'
                         : 'border border-edge bg-card hover:bg-hover text-main'
@@ -365,7 +367,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="flex h-7 w-7 items-center justify-center rounded border border-edge bg-card hover:bg-hover disabled:opacity-40"
+                className="glass-action flex h-7 w-7 items-center justify-center rounded border border-edge bg-card hover:bg-hover disabled:opacity-40"
                 aria-label={tr('wiki:wikiHistory.nextPage')}
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -384,7 +386,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
           className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4"
           onClick={() => setPreviewRevision(null)}
         >
-          <div
+          <div data-glass-surface="dialog"
             className="ui-dialog-fit flex w-full max-w-3xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
@@ -401,7 +403,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 {previewRevision.id !== '__current__' && (
-                  <button
+                  <UiGlassButton
                     type="button"
                     onClick={() => {
                       setActionConfirm({ type: 'restore', target: previewRevision });
@@ -411,7 +413,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>{tr('wiki:wikiHistory.restoreThisVersion')}</span>
-                  </button>
+                  </UiGlassButton>
                 )}
                 <button
                   type="button"
@@ -442,7 +444,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
           className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4"
           onClick={() => setCompareRevisions(null)}
         >
-          <div
+          <div data-glass-surface="dialog"
             className="ui-dialog-fit flex w-full max-w-5xl flex-col rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
@@ -513,11 +515,11 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActionConfirm(null)}
-                className="rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-sub hover:bg-hover"
+                className="glass-action rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-sub hover:bg-hover"
               >
                 {tr('wiki:wikiHistory.cancel')}
               </button>
-              <button
+              <UiGlassButton
                 type="button"
                 onClick={actionConfirm.type === 'restore' ? handleRestoreConfirm : handleDeleteConfirm}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold shadow-2xs ${
@@ -527,7 +529,7 @@ export const WikiHistoryModal: React.FC<WikiHistoryModalProps> = ({
                 }`}
               >
                 {actionConfirm.type === 'restore' ? tr('wiki:wikiHistory.confirmRestore') : tr('wiki:wikiHistory.confirmDelete')}
-              </button>
+              </UiGlassButton>
             </div>
           </div>
         </div>

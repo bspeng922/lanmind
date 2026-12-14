@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 /**
  * SettingsModal — Slim settings navigation shell routing tabs to dedicated feature panels.
  *
@@ -429,19 +430,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const contentShell = (content: React.ReactNode) => (
     <div className="settings-content-shell flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
       <div ref={contentAreaRef} aria-label={activeTitle} className="settings-content-scroll min-h-0 flex-1 overflow-y-auto bg-canvas/40">
-        <div className="settings-content">{content}</div>
+        <div key={activeTab} data-glass-surface="section" className="settings-content">{content}</div>
       </div>
       <div className="settings-footer flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-edge bg-surface text-meta">
         {activeTab === 'shortcuts' ? (
-          <button
+          <UiGlassButton
             type="button"
             onClick={handleResetDefaults}
             disabled={savingShortcuts}
-            className="flex items-center gap-1.5 rounded-lg border border-subtle bg-surface px-3 py-1.5 text-sub transition-colors hover:bg-hover hover:text-main"
+            className="glass-action flex items-center gap-1.5 rounded-lg border border-subtle bg-surface px-3 py-1.5 text-sub transition-colors hover:bg-hover hover:text-main"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{tr('settings:settingsModal.restoreDefaultShortcuts')}</span>
-          </button>
+          </UiGlassButton>
         ) : activeTab === 'theme' ? (
           <div className="text-meta text-sub">
             {tr('settings:settingsModal.currentTheme')}
@@ -597,7 +598,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
       onClick={(e) => e.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-label={tr('settings:settingsModal.settings')}

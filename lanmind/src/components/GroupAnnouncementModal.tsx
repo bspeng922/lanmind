@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /**
@@ -144,7 +145,7 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="ui-dialog-fit w-full max-w-2xl overflow-hidden rounded-xl border border-subtle/80 bg-surface shadow-popover backdrop-blur-md flex flex-col">
+      <div data-glass-surface="dialog" className="ui-dialog-fit w-full max-w-2xl overflow-hidden rounded-xl border border-subtle/80 bg-surface shadow-popover backdrop-blur-md flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-edge px-5 py-3.5 bg-surface/90">
           <div className="flex items-center space-x-2.5">
@@ -169,7 +170,7 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
                   setIsCreating(true);
                   setErrorMessage('');
                 }}
-                className="flex items-center space-x-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-2.5 py-1.5 text-xs font-medium text-warning transition-colors"
+                className="glass-action flex items-center space-x-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-2.5 py-1.5 text-xs font-medium text-warning transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{tr("chat:groupAnnouncementModal.postAnnouncement")}</span>
@@ -249,16 +250,16 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsCreating(false)}
-                    className="rounded-lg border border-subtle bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
+                    className="glass-action rounded-lg border border-subtle bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
                   >
                     {tr("chat:groupAnnouncementModal.cancel")}</button>
-                  <button
+                  <UiGlassButton
                     type="submit"
                     disabled={isSubmitting}
                     className="theme-btn-primary rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
                   >
                     {isSubmitting ? tr("chat:groupAnnouncementModal.posting") : tr("chat:groupAnnouncementModal.post")}
-                  </button>
+                  </UiGlassButton>
                 </div>
               </div>
             </form>
@@ -399,7 +400,7 @@ export const GroupAnnouncementModal: React.FC<GroupAnnouncementModalProps> = ({
           <div className="text-[11px] text-quiet">{tr("chat:groupAnnouncementModal.announcements", { value0: announcements.length })}</div>
           <button
             onClick={onClose}
-            className="rounded-lg border border-subtle bg-card px-4 py-1.5 text-xs text-main hover:bg-hover"
+            className="glass-action rounded-lg border border-subtle bg-card px-4 py-1.5 text-xs text-main hover:bg-hover"
           >
             {tr("chat:groupAnnouncementModal.close")}</button>
         </div>

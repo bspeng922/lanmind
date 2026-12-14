@@ -1,6 +1,6 @@
 /* Optical File Transfer Styles — Theme Synchronized & Responsive */
-@layer theme, base, components, utilities, theme-variants;
-@layer components {
+@layer theme, base, app-components, utilities, theme-variants;
+@layer app-components {
 .optical-shell {
   width: 100%;
   height: 100%;

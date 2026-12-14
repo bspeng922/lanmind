@@ -1,3 +1,5 @@
+import { UiGlassButton } from './ui/UiGlassButton';
+import { UiGlassLens, handleGlassTabKeyDown } from './ui/UiGlassLens';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -309,7 +311,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4"
           onClick={(e) => e.stopPropagation()}
         >
-        <div className="bg-surface border border-edge rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-popover overflow-y-auto max-h-[90vh]">
+        <div data-glass-surface="dialog" className="bg-surface border border-edge rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-popover overflow-y-auto max-h-[90vh]">
           <div className="flex items-center justify-between pb-3 border-b border-edge">
           <h2 className="text-sm font-bold text-main flex items-center gap-2">
             {projectToEdit ? (
@@ -513,26 +515,35 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-2">
-              <div className="flex rounded-full border border-edge bg-hover/50 p-0.5" role="tablist" aria-label={tr("projects:projectModal.memberSource")}>
+              <div data-glass-host className="glass-tabs glass-segments flex rounded-full border border-edge bg-hover/50 p-0.5" role="tablist" onKeyDown={handleGlassTabKeyDown} aria-label={tr("projects:projectModal.memberSource")}>
+                <UiGlassLens value={memberSource} />
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={memberSource === 'people'}
+                  tabIndex={memberSource === 'people' ? 0 : -1}
                   onClick={() => setMemberSource('people')}
                   className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                     memberSource === 'people' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:bg-hover'
                   }`}
                 >
+                  {memberSource === 'people' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
                   <Users className="w-3 h-3" />
-                  <span>{tr("projects:projectModal.people", { value0: users.length })}</span>
+                  <span className="glass-tab-label">{tr("projects:projectModal.people", { value0: users.length })}</span>
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={memberSource === 'org'}
+                  tabIndex={memberSource === 'org' ? 0 : -1}
                   onClick={() => setMemberSource('org')}
                   className={`flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                     memberSource === 'org' ? 'bg-accent text-on-accent shadow-soft' : 'text-sub hover:bg-hover'
                   }`}
                 >
+                  {memberSource === 'org' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
                   <FolderTree className="w-3 h-3" />
-                  <span>{tr("projects:projectModal.localOrganizations", { value0: localDirectory.units.length })}</span>
+                  <span className="glass-tab-label">{tr("projects:projectModal.localOrganizations", { value0: localDirectory.units.length })}</span>
                 </button>
               </div>
               <input
@@ -599,6 +610,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                             type="button"
                             disabled={!isProjectAdmin || isCurrentUser || isCreator}
                             onClick={() => handleToggleMember(u.id)}
+                            aria-pressed={isMember}
                             data-active={isMember}
                             className={`project-permission-action px-2 py-1 text-[10px] font-semibold rounded ${
                               isMember
@@ -614,6 +626,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                             type="button"
                             disabled={!isProjectAdmin || isCurrentUser || isCreator}
                             onClick={() => handleToggleAdmin(u.id)}
+                            aria-pressed={isAdmin}
                             data-active={isAdmin}
                             className={`project-permission-action px-2 py-1 text-[10px] font-semibold rounded flex items-center gap-1 ${
                               isAdmin
@@ -648,13 +661,13 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 className="ui-cancel-button px-4 py-2 rounded-xl font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {tr("projects:projectModal.cancel")}</button>
-              <button
+              <UiGlassButton
                 type="submit"
                 disabled={isBusy}
                 className="theme-btn-primary px-5 py-2 font-bold rounded-xl shadow-panel disabled:cursor-wait"
               >
                 {isSaving ? tr("projects:projectModal.saving") : tr("projects:projectModal.saveProjectSettings")}
-              </button>
+              </UiGlassButton>
             </div>
           </div>
           </form>

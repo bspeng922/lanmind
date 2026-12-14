@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useState, useMemo } from 'react';
 import { X, Search, Send, User as UserIcon, Users, Check } from 'lucide-react';
@@ -87,7 +88,7 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-fadeIn"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="ui-dialog-fit glass-panel w-full max-w-md overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md flex flex-col">
+      <div data-glass-surface="dialog" className="ui-dialog-fit glass-panel w-full max-w-md overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-edge/80 px-4 py-3">
           <div className="flex items-center space-x-2">
@@ -124,9 +125,10 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
             />
           </div>
 
-          <div className="flex space-x-1.5">
+          <div className="glass-segments flex space-x-1.5">
             <button
               onClick={() => setActiveTab('all')}
+              aria-pressed={activeTab === 'all'}
               className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
                 activeTab === 'all'
                   ? 'bg-info/10 text-info border border-info/40'
@@ -136,6 +138,7 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
               {tr("common:forwardMessageModal.all")}</button>
             <button
               onClick={() => setActiveTab('users')}
+              aria-pressed={activeTab === 'users'}
               className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
                 activeTab === 'users'
                   ? 'bg-info/10 text-info border border-info/40'
@@ -144,6 +147,7 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
             >{tr("common:forwardMessageModal.contacts", { value0: availableUsers.length })}</button>
             <button
               onClick={() => setActiveTab('groups')}
+              aria-pressed={activeTab === 'groups'}
               className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
                 activeTab === 'groups'
                   ? 'bg-info/10 text-info border border-info/40'
@@ -273,17 +277,17 @@ export const ForwardMessageModal: React.FC<ForwardMessageModalProps> = ({
           <div className="flex space-x-2">
             <button
               onClick={onClose}
-              className="rounded-lg border border-subtle/80 bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
+              className="glass-action rounded-lg border border-subtle/80 bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
             >
               {tr("common:forwardMessageModal.cancel")}</button>
-            <button
+            <UiGlassButton
               onClick={handleConfirmForward}
               disabled={!selectedTarget || isSending}
               className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-on-solid hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-1"
             >
               <Send className="w-3 h-3" />
               <span>{isSending ? tr("common:forwardMessageModal.sending") : tr("common:forwardMessageModal.send")}</span>
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>

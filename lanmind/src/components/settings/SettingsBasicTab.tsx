@@ -248,7 +248,7 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onToggleRestDay(day)}
-                className={`rounded-md border py-2 text-meta font-semibold transition-colors ${
+                className={`glass-choice rounded-md border py-2 text-meta font-semibold transition-colors ${
                   selected
                     ? 'border-warning/50 bg-warning/10 text-warning'
                     : 'border-subtle bg-surface text-sub hover:bg-hover hover:text-main'
@@ -404,7 +404,8 @@ export const SettingsBasicTab: React.FC<SettingsBasicTabProps> = ({
                 type="button"
                 disabled={!notificationDurationSettings.autoDismiss}
                 onClick={() => onDurationSecondsChange(sec)}
-                className={`px-2 py-0.5 rounded text-meta font-mono transition-all border ${
+                aria-pressed={isSelected}
+                className={`glass-choice px-2 py-0.5 rounded text-meta font-mono transition-all border ${
                   isSelected
                     ? 'border-warning/50 bg-warning/15 font-bold text-warning'
                     : 'bg-surface/80 border-edge text-sub hover:text-main hover:border-subtle disabled:opacity-50'

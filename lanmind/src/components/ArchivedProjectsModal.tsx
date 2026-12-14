@@ -112,7 +112,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="ui-dialog-fit glass-panel flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" className="ui-dialog-fit glass-panel flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
           <div className="flex items-center gap-2.5">
@@ -227,7 +227,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
                           onSelectProject(project);
                           onClose();
                         }}
-                        className="flex items-center gap-1 rounded-lg border border-edge bg-surface px-2.5 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+                        className="glass-action flex items-center gap-1 rounded-lg border border-edge bg-surface px-2.5 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
                         title="查看项目详情"
                       >
                         <ArrowUpRight className="h-3.5 w-3.5" />
@@ -240,7 +240,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
                         type="button"
                         onClick={() => handleRestore(project)}
                         disabled={isRestoring || isDeleting}
-                        className="flex items-center gap-1.5 rounded-lg bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent transition-colors disabled:opacity-50"
+                        className="glass-action flex items-center gap-1.5 rounded-lg bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent hover:text-on-accent transition-colors disabled:opacity-50"
                         title={tr('projects:archivedProjects.restoreProject')}
                       >
                         {isRestoring ? (
@@ -282,7 +282,7 @@ export const ArchivedProjectsModal: React.FC<ArchivedProjectsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+            className="glass-action rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
           >
             {tr('projects:archivedProjects.close')}
           </button>

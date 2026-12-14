@@ -176,7 +176,7 @@ export const TaskSubWorkItemsSection: React.FC<TaskSubWorkItemsSectionProps> = (
           <button
             type="button"
             onClick={handleAdd}
-            className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-surface px-2.5 py-1 text-[11px] font-medium text-sub hover:text-main hover:bg-hover transition-colors shadow-2xs active:scale-95"
+            className="glass-action inline-flex items-center gap-1 rounded-lg border border-subtle bg-surface px-2.5 py-1 text-[11px] font-medium text-sub hover:text-main hover:bg-hover transition-colors shadow-2xs active:scale-95"
           >
             <Plus className="h-3.5 w-3.5 text-info" />
             <span>{tr('tasks:childTasksEditor.addChildTask')}</span>

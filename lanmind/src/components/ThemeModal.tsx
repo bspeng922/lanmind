@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { tr, useLocale } from "../i18n";
 import React from 'react';
 import { useTheme } from '../context/ThemeContext';
@@ -17,7 +18,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="ui-dialog-fit glass-panel w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" className="ui-dialog-fit glass-panel w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-edge bg-surface p-6 shadow-popover animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-edge">
           <div className="flex items-center space-x-2 text-feature">
@@ -130,11 +131,11 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ isOpen, onClose }) => {
             </span>
           </div>
 
-          <button
+          <UiGlassButton
             onClick={onClose}
             className="theme-btn-primary px-4 py-1.5 text-xs font-bold rounded-xl"
           >
-            {tr("settings:themeModal.done")}</button>
+            {tr("settings:themeModal.done")}</UiGlassButton>
         </div>
       </div>
     </div>

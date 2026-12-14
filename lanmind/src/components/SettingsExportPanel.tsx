@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -45,7 +46,7 @@ function ExportChoiceCard({ type = 'radio', name, value, label, description, che
   onChange: () => void;
 }) {
   const id = useId();
-  return <label htmlFor={id} className={`flex min-h-12 min-w-0 items-start gap-2.5 rounded-xl border p-3 ${
+  return <label htmlFor={id} className={`glass-choice flex min-h-12 min-w-0 items-start gap-2.5 rounded-xl border p-3 ${
     checked ? 'border-accent bg-accent/10' : 'border-edge hover:bg-hover'
   } ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
     <input id={id} type={type} name={name} value={value} checked={checked} disabled={disabled}
@@ -403,7 +404,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
 
         {/* Action Button Row */}
         <div className="pt-3 border-t border-edge flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
-          <button
+          <UiGlassButton
             type="submit"
             disabled={isExporting}
             className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-on-accent hover:bg-accent/90 disabled:opacity-50 transition-colors shadow-soft"
@@ -418,7 +419,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
                 ? tr('settings:exportSettings.exporting')
                 : tr('settings:exportSettings.exportBtn')}
             </span>
-          </button>
+          </UiGlassButton>
         </div>
       </form>
 

@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useState, useEffect, useMemo } from 'react';
@@ -34,8 +35,9 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm" style={{ backgroundColor: 'var(--overlay)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm">
       <div
+        data-glass-surface="dialog"
         className="glass-panel rounded-2xl border border-edge bg-surface text-main max-w-xl w-full p-6 space-y-4 shadow-popover overflow-y-auto max-h-[85vh]"
       >
         <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border-main)' }}>
@@ -61,13 +63,7 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
             <span>{tr("common:riskAlertsModal.analyzingTasks")}</span>
           </div>
         ) : warnings.length === 0 ? (
-          <div
-            className="py-12 text-center rounded-xl border"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
+          <div data-glass-surface="card" className="py-12 text-center rounded-xl border border-subtle bg-card">
             <CheckCircle className="w-10 h-10 text-success mx-auto mb-2" />
             <h3 className="text-xs font-bold" style={{ color: 'var(--text-main)' }}>{tr("common:riskAlertsModal.noSignificantRisksFound")}</h3>
             <p className="text-[11px] mt-1" style={{ color: 'var(--text-sub)' }}>{tr("common:riskAlertsModal.noHighRiskP1P2TasksWere")}</p>
@@ -79,6 +75,7 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
               return (
                 <div
                   key={w.id}
+                  data-glass-surface="card"
                   className={`p-4 rounded-xl border space-y-2.5 ${
                     w.level === 'high'
                       ? 'bg-rose-500/10 border-rose-500/30'
@@ -130,11 +127,11 @@ export const RiskAlertsModal: React.FC<RiskAlertsModalProps> = ({ isOpen, onClos
         )}
 
         <div className="flex justify-end pt-2">
-          <button
+          <UiGlassButton
             onClick={onClose}
             className="theme-btn-primary px-4 py-1.5 text-xs font-semibold rounded-lg"
           >
-            {tr("common:riskAlertsModal.gotIt")}</button>
+            {tr("common:riskAlertsModal.gotIt")}</UiGlassButton>
         </div>
       </div>
     </div>

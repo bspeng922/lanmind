@@ -404,7 +404,7 @@ export function GroupedModelSelect({
 
   const menu =
     isOpen && menuPosition ? (
-      <div
+      <div data-glass-surface="popover"
         ref={menuRef}
         id={listboxId}
         role="listbox"
@@ -535,7 +535,7 @@ export function GroupedModelSelect({
         className={
           iconOnly
             ? "inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg border border-edge/60 bg-surface/80 hover:bg-hover text-sub hover:text-main text-xs font-medium transition-colors disabled:opacity-40 shrink-0"
-            : "flex w-full items-center justify-between gap-2 rounded-xl border border-edge bg-surface/90 px-3 py-1.5 text-xs text-main shadow-2xs hover:border-accent/40 focus:outline-none focus:border-accent transition-colors disabled:opacity-50"
+            : "glass-select-trigger flex w-full items-center justify-between gap-2 rounded-xl border border-edge bg-surface/90 px-3 py-1.5 text-xs text-main shadow-2xs hover:border-accent/40 focus:outline-none focus:border-accent transition-colors disabled:opacity-50"
         }
       >
         {iconOnly ? (

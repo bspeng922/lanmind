@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useId, useRef, useState } from 'react';
@@ -25,14 +26,14 @@ export const AppLockPasswordDialog: React.FC<{ title: string; description: strin
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
   }}>
-    <form className="w-full max-w-sm overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && password) onConfirm(password); }}>
+    <form data-glass-surface="dialog" className="w-full max-w-sm overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy && password) onConfirm(password); }}>
       <header className="flex items-center justify-between gap-3 border-b border-edge px-5 py-4"><h3 id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold"><LockKeyhole className="h-4 w-4 text-info" />{title}</h3><button type="button" className="ui-modal-close-btn" aria-label={tr("settings:appLockPasswordDialog.closePasswordVerification")} disabled={busy} onClick={onCancel}><X className="h-4 w-4" /></button></header>
       <div className="space-y-4 px-5 py-4">
         <p id={`${id}-description`} className="text-xs leading-6 text-sub">{description}</p>
         <div><label htmlFor={`${id}-password`} className="mb-2 block text-xs font-medium text-sub">{tr("settings:appLockPasswordDialog.currentUnlockPassword")}</label><div className="relative"><input ref={input} id={`${id}-password`} required disabled={busy} type={visible ? 'text' : 'password'} autoComplete="current-password" maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} className="h-10 w-full rounded-lg border border-subtle bg-input pl-3 pr-10 text-sm" /><button type="button" className="project-toolbar-icon absolute right-1 top-1" disabled={busy} aria-label={visible ? tr("settings:appLockPasswordDialog.hideCurrentUnlockPassword") : tr("settings:appLockPasswordDialog.showCurrentUnlockPassword")} onClick={() => setVisible(!visible)}>{visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></div>
         {error && <p id={`${id}-error`} role="alert" className="text-xs leading-5 text-danger">{localizeMessage(error)}</p>}
       </div>
-      <footer className="flex justify-end gap-2 border-t border-edge px-5 py-3"><button type="button" className="ui-cancel-button rounded-lg px-3 py-2 text-xs" disabled={busy} onClick={onCancel}>{tr("settings:appLockPasswordDialog.cancel")}</button><button type="submit" className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50" disabled={busy || !password}>{busy && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}{busy ? tr("settings:appLockPasswordDialog.verifying") : tr("settings:appLockPasswordDialog.verifyAndContinue")}</button></footer>
+      <footer className="flex justify-end gap-2 border-t border-edge px-5 py-3"><button type="button" className="ui-cancel-button rounded-lg px-3 py-2 text-xs" disabled={busy} onClick={onCancel}>{tr("settings:appLockPasswordDialog.cancel")}</button><UiGlassButton type="submit" className="theme-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50" disabled={busy || !password}>{busy && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}{busy ? tr("settings:appLockPasswordDialog.verifying") : tr("settings:appLockPasswordDialog.verifyAndContinue")}</UiGlassButton></footer>
     </form>
   </div>, document.body);
 };

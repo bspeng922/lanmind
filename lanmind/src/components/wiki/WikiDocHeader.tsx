@@ -149,7 +149,7 @@ export const WikiDocHeader: React.FC<WikiDocHeaderProps> = ({
 
             {/* 图标选择弹窗 */}
             {iconMenuOpen && !isLocked && (
-              <div
+              <div data-glass-surface="popover"
                 role="menu"
                 className="absolute left-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-edge bg-surface/95 p-3 shadow-popover backdrop-blur-md animate-in fade-in zoom-in-95 duration-100 select-none"
               >
@@ -241,7 +241,7 @@ export const WikiDocHeader: React.FC<WikiDocHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenHistory}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-meta text-quiet hover:text-accent hover:bg-hover transition-colors cursor-pointer"
+            className="glass-choice inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-meta text-quiet hover:text-accent hover:bg-hover transition-colors cursor-pointer"
             title={tr('wiki:wikiEditor.updatedAtTooltip', {
               value0: updatedByName ? tr('wiki:wikiEditor.creatorLabel', { value0: updatedByName }) + ' ' : '',
               value1: new Date(updatedAt).toLocaleString(locale),

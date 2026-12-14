@@ -166,7 +166,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   };
 
   const menu = isOpen && menuPosition ? (
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       role="menu"
       aria-label={tr('settings:workspaceSettings.title')}

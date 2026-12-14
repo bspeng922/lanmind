@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 /**
  * ProjectSettingsModal — Dedicated Plane-style Project Management View.
  *
@@ -180,7 +181,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200 font-sans"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-[1140px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-[1140px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* Top Breadcrumb & Close Bar */}
         <div className="flex shrink-0 items-center justify-between border-b border-edge bg-surface px-6 py-3.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-sub">
@@ -495,12 +496,12 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+              className="glass-action rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
             >
               {tr('projects:projectSettings.cancel')}
             </button>
             {isProjectAdmin && (
-              <button
+              <UiGlassButton
                 type="button"
                 onClick={handleUpdateProject}
                 disabled={isSaving}
@@ -509,7 +510,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               >
                 {isSaving && <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />}
                 <span>{tr('projects:projectModal.saveProjectSettings')}</span>
-              </button>
+              </UiGlassButton>
             )}
           </div>
         </div>

@@ -14,7 +14,7 @@ export const LLMConfigModal: React.FC<{
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-6 animate-in fade-in duration-150"
       onClick={(event) => event.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-label={tr("ai:v2.settings")}

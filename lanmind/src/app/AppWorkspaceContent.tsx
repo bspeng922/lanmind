@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../components/ui/UiGlassButton';
 /**
  * AppWorkspaceContent — Active module viewport & lazy view router inside AppShell.
  *
@@ -245,14 +246,14 @@ export const AppWorkspaceContent: React.FC<AppWorkspaceContentProps> = ({
           <span className="truncate">{tr('projects:projectArchive.readonlyBanner')}</span>
         </div>
         {(selectedProject.admins.includes(currentUser.id) || selectedProject.createdBy === currentUser.id) && (
-          <button
+          <UiGlassButton
             type="button"
             onClick={() => handleRestoreProject(selectedProject)}
             className="flex shrink-0 items-center gap-1.5 rounded-lg bg-warning px-3 py-1 text-xs font-semibold text-on-warning hover:bg-warning/90 transition-colors shadow-2xs"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{tr('projects:archivedProjects.restoreProject')}</span>
-          </button>
+          </UiGlassButton>
         )}
       </div>
     )}

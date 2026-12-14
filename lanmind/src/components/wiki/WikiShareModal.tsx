@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Copy, Share2 } from 'lucide-react';
@@ -109,12 +110,12 @@ export const WikiShareModal: React.FC<WikiShareModalProps> = ({ document: doc, i
         }
     };
     return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm" onClick={(e) => e.stopPropagation()}>
-    <div role="dialog" aria-modal="true" aria-label={tr('wiki:wikiShare.ariaLabel')} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-edge bg-surface p-5 shadow-popover">
+    <div data-glass-surface="dialog" role="dialog" aria-modal="true" aria-label={tr('wiki:wikiShare.ariaLabel')} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-edge bg-surface p-5 shadow-popover">
       <div className="flex items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-sm font-bold text-main"><Share2 className="h-4 w-4"/>{tr('wiki:wikiShare.title')}</h3><button onClick={onClose} aria-label={tr('common:header.close')}><X className="h-4 w-4"/></button></div>
       <p className="mt-4 text-sm font-semibold text-main">{doc.title || tr('wiki:wikiView.untitledPage')}</p>
       <p className="my-3 text-xs text-sub">{tr('wiki:wikiShare.scopedNotice')}</p>
       <label className="flex items-center gap-2 text-xs text-main"><input type="checkbox" checked={descendants} onChange={e => setDescendants(e.target.checked)}/>{tr('wiki:wikiShare.includeDescendants')}</label>
-      <button className="theme-btn-primary my-4 px-3 py-2 text-xs" disabled={!status?.running || busy} onClick={() => void create()}>{tr('wiki:wikiShare.createLink')}</button>
+      <UiGlassButton className="theme-btn-primary my-4 px-3 py-2 text-xs" disabled={!status?.running || busy} onClick={() => void create()}>{tr('wiki:wikiShare.createLink')}</UiGlassButton>
       {!status?.running && <p className="text-xs text-sub">{tr('wiki:wikiShare.webDisabledTip')}</p>}
       <div className="max-h-72 space-y-3 overflow-auto">{shares.map(share => <div key={share.shareId} className="rounded-xl border border-edge p-3">
         <p className="mb-2 text-xs text-sub">{tr(share.includeDescendants ? 'wiki:wikiShare.pageAndDescendants' : 'wiki:wikiShare.pageOnly')}</p>

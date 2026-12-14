@@ -1,3 +1,5 @@
+import { UiGlassButton } from './ui/UiGlassButton';
+import { UiGlassLens, handleGlassTabKeyDown } from './ui/UiGlassLens';
 import { currentLocale } from '../i18n/core';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
@@ -287,7 +289,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-sm sm:p-5 overflow-hidden animate-in fade-in duration-150"
       onClick={(e) => e.stopPropagation()}
     >
-      <div role="dialog" aria-modal="true" aria-label={tr('chat:createGroupModal.createAProjectOrLanGroup')}
+      <div data-glass-surface="dialog" role="dialog" aria-modal="true" aria-label={tr('chat:createGroupModal.createAProjectOrLanGroup')}
         className="lan-chat-submodal ui-dialog-fit glass-panel bg-surface border border-subtle rounded-2xl max-w-xl w-full flex flex-col shadow-popover animate-in zoom-in-95 duration-150 overflow-hidden">
         {/* Pinned Header */}
         <div className="flex-shrink-0 flex items-center justify-between border-b border-edge/70 px-5 py-3.5">
@@ -421,29 +423,38 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
               />
             </div>
 
-            <div className="mb-2.5 flex rounded-full border border-edge/80 bg-canvas/50 p-1 gap-1" role="tablist" aria-label={tr("chat:createGroupModal.memberSource")}>
+            <div data-glass-host className="glass-tabs glass-segments mb-2.5 flex rounded-full border border-edge/80 bg-canvas/50 p-1 gap-1" role="tablist" onKeyDown={handleGlassTabKeyDown} aria-label={tr("chat:createGroupModal.memberSource")}>
+              <UiGlassLens value={memberSource} />
               <button
                 type="button"
                 role="tab"
                 aria-selected={memberSource === 'people'}
+                tabIndex={memberSource === 'people' ? 0 : -1}
                 onClick={() => setMemberSource('people')}
                 className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                   memberSource === 'people'
                     ? 'border-subtle bg-surface text-main shadow-soft'
                     : 'border-transparent text-sub hover:text-main hover:bg-hover/60'
                 }`}
-              >{tr("chat:createGroupModal.people", { value0: visibleSelectableGroupUsers.length })}</button>
+              >
+                {memberSource === 'people' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+                <span className="glass-tab-label">{tr("chat:createGroupModal.people", { value0: visibleSelectableGroupUsers.length })}</span>
+              </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={memberSource === 'org'}
+                tabIndex={memberSource === 'org' ? 0 : -1}
                 onClick={() => setMemberSource('org')}
                 className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
                   memberSource === 'org'
                     ? 'border-subtle bg-surface text-main shadow-soft'
                     : 'border-transparent text-sub hover:text-main hover:bg-hover/60'
                 }`}
-              >{tr("chat:createGroupModal.localOrganizations", { value0: safeLocalDirectory.units.length })}</button>
+              >
+                {memberSource === 'org' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+                <span className="glass-tab-label">{tr("chat:createGroupModal.localOrganizations", { value0: safeLocalDirectory.units.length })}</span>
+              </button>
             </div>
 
             {memberSource === 'org' ? (
@@ -522,7 +533,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
             >
               {tr("chat:createGroupModal.cancel")}
             </button>
-            <button
+            <UiGlassButton
               type="submit"
               form="create-group-form"
               disabled={!name.trim() || otherMembersCount === 0 || isSubmitting}
@@ -530,7 +541,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
               className="btn-confirm-group theme-btn-primary disabled:opacity-40 font-bold px-5 py-2 rounded-full text-xs transition-all shadow-soft"
             >
               {isSubmitting ? tr("chat:createGroupModal.creating") : tr("chat:createGroupModal.createGroup")}
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>

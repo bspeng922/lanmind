@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ModelProvidersPanel — 模型供应商管理面板（已配置供应商面板、快捷预设卡片、上游发现与模型标签管理）。
  *
@@ -428,7 +429,7 @@ export const ModelProvidersPanel: React.FC = () => {
                   setAssistantNameDraft("");
                   setAIAssistantName("");
                 }}
-                className="flex min-h-8 items-center gap-1 rounded-xl border border-edge bg-canvas px-2 py-1.5 text-meta font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+                className="glass-action flex min-h-8 items-center gap-1 rounded-xl border border-edge bg-canvas px-2 py-1.5 text-meta font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
                 title={tr("ai:v2.assistantResetTitle")}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -508,7 +509,7 @@ export const ModelProvidersPanel: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="provider-editor ui-dialog-fit glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+          <div data-glass-surface="dialog" className="provider-editor ui-dialog-fit glass-panel relative flex flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
             <div className="provider-editor-header flex items-center justify-between border-b border-edge/70 px-6 py-4">
             <div className="flex items-center gap-2">
               <span id={modalTitleId} className="text-sm font-bold text-main">
@@ -605,6 +606,7 @@ export const ModelProvidersPanel: React.FC = () => {
                 {draft.hasCredential && (
                   <button
                     type="button"
+                    aria-pressed={clearKey}
                     onClick={() => {
                       setClearKey(!clearKey);
                       setKeyInput("");
@@ -637,7 +639,7 @@ export const ModelProvidersPanel: React.FC = () => {
                 </div>
 
                 <div className="flex max-w-full flex-wrap items-center gap-2">
-                  <button
+                  <UiGlassButton
                     type="button"
                     disabled={busy}
                     aria-busy={pendingAction === "discover"}
@@ -646,13 +648,13 @@ export const ModelProvidersPanel: React.FC = () => {
                   >
                     {pendingAction === "discover" ? <><progress aria-label={tr("ai:v2.discover")} className="sr-only" /><Loader2 aria-hidden="true" className="w-3 h-3 motion-safe:animate-spin" /></> : <RefreshCw aria-hidden="true" className="w-3 h-3" />}
                     <span>{tr("ai:v2.discover")}</span>
-                  </button>
+                  </UiGlassButton>
 
                   {draft.models.length > 0 && (
                     <button
                       type="button"
                       onClick={handleClearAllModels}
-                      className="rounded-xl border border-edge bg-surface px-2.5 py-1.5 text-xs font-semibold text-quiet hover:text-danger hover:border-danger/30 transition-colors"
+                      className="glass-action rounded-xl border border-edge bg-surface px-2.5 py-1.5 text-xs font-semibold text-quiet hover:text-danger hover:border-danger/30 transition-colors"
                     >
                       {tr("ai:v2.clearModels")}
                     </button>
@@ -717,7 +719,7 @@ export const ModelProvidersPanel: React.FC = () => {
             >
               {tr("ai:v2.cancel")}
             </button>
-            <button
+            <UiGlassButton
               type="button"
               disabled={busy}
               aria-busy={pendingAction === "save"}
@@ -726,7 +728,7 @@ export const ModelProvidersPanel: React.FC = () => {
             >
               {pendingAction === "save" && <><progress aria-label={tr("ai:v2.saveConnection")} className="sr-only" /><Loader2 aria-hidden="true" className="w-3.5 h-3.5 motion-safe:animate-spin" /></>}
               <span>{tr("ai:v2.saveConnection")}</span>
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>,

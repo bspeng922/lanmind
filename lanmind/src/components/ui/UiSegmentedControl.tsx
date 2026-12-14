@@ -1,18 +1,7 @@
-/**
- * UiSegmentedControl — Apple Liquid Glass single-DOM segmented pill control.
- *
- * CALLING SPEC:
- *   <UiSegmentedControl items={[...]} value={val} onChange={setVal} size="sm" />
- *
- * SIDE EFFECTS / COMPATIBILITY:
- *   - When `glassEffectEnabled` is true, renders a crisp single-label Liquid Glass capsule
- *     with spring-eased sliding thumb pill and zero duplicated offscreen label copies.
- *   - Supports ArrowLeft / ArrowRight / Home / End keyboard navigation per ARIA radiogroup.
- *   - When disabled, renders standard segmented `<button>` elements preserving fallback classes.
- */
-
 import React, { useRef } from 'react';
 import { useTheme } from '../../context/ThemeContext';
+import { isComposingKeyboardEvent } from '../../utils/keyboard';
+import { UiGlassLens } from './UiGlassLens';
 
 export interface UiSegmentedItem {
   value: string;
@@ -47,11 +36,8 @@ export const UiSegmentedControl: React.FC<UiSegmentedControlProps> = ({
 
   if (glassEffectEnabled) {
     const rawIndex = items.findIndex((item) => item.value === value);
-    const selectedIndex = rawIndex >= 0 ? rawIndex : 0;
-    const count = Math.max(items.length, 1);
-
     const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-      if (items.length === 0) return;
+      if (items.length === 0 || isComposingKeyboardEvent(event.nativeEvent)) return;
       let nextIndex = -1;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
         nextIndex = (index + 1) % items.length;
@@ -76,49 +62,30 @@ export const UiSegmentedControl: React.FC<UiSegmentedControlProps> = ({
         role="radiogroup"
         aria-label={ariaLabel}
         data-size={size}
-        data-ready=""
-        className={`ui-glisse-segmented lg-segmented ${className}`.trim()}
-        style={{
-          ['--lg-tabs' as string]: count,
-          ['--lg-index' as string]: selectedIndex,
-        }}
+        data-glass-host
+        className={`ui-segmented-control ${className}`.trim()}
       >
-        <span className="lg-glass lg-tab-bar-glass" aria-hidden="true" />
-        <div
-          className="ui-segmented-track"
-          style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-        >
-          <span
-            className="ui-segmented-thumb"
-            aria-hidden="true"
-            style={{
-              width: `calc(100% / ${count})`,
-              transform: `translateX(${selectedIndex * 100}%)`,
-            }}
-          />
-          {items.map((item, index) => {
-            const selected = item.value === value;
-            return (
-              <button
-                key={item.value}
-                ref={(el) => {
-                  buttonRefs.current[index] = el;
-                }}
-                type="button"
-                role="radio"
-                title={item.title}
-                aria-checked={selected}
-                data-selected={selected ? '' : undefined}
-                tabIndex={selected || (rawIndex < 0 && index === 0) ? 0 : -1}
-                onClick={() => onChange(item.value)}
-                onKeyDown={(e) => handleKeyDown(e, index)}
-                className="lg-tab ui-segmented-btn"
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+        <UiGlassLens value={rawIndex >= 0 ? value : null} />
+        {items.map((item, index) => {
+          const selected = item.value === value;
+          return (
+            <button
+              key={item.value}
+              ref={(el) => { buttonRefs.current[index] = el; }}
+              type="button"
+              role="radio"
+              title={item.title}
+              aria-checked={selected}
+              tabIndex={selected || (rawIndex < 0 && index === 0) ? 0 : -1}
+              onClick={() => onChange(item.value)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+              className="ui-segmented-option"
+            >
+              {selected && <span className="ui-segmented-highlight" data-glass-highlight aria-hidden="true" />}
+              <span className="ui-segmented-label">{item.label}</span>
+            </button>
+          );
+        })}
       </div>
     );
   }

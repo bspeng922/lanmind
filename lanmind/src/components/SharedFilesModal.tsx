@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
@@ -226,7 +227,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
   };
 
   return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-overlay p-4 backdrop-blur-sm" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget && newFolder === null && !busy && !transferBusy) onClose(); }}>
-    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="shared-files-title" tabIndex={-1} className="ui-dialog-fit flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover outline-none">
+    <div data-glass-surface="dialog" ref={panel} role="dialog" aria-modal="true" aria-labelledby="shared-files-title" tabIndex={-1} className="ui-dialog-fit flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-edge bg-surface text-main shadow-popover outline-none">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-edge px-5 py-4">
         <div className="flex min-w-0 items-center gap-2"><FolderUp className="h-5 w-5 shrink-0 text-info" /><h2 id="shared-files-title" className="truncate text-sm font-semibold">{owner ? tr('chat:shares.mine') : tr('chat:shares.userTitle', { name: user.nickname })}</h2></div>
         <div className="flex shrink-0 items-center gap-2">
@@ -237,7 +238,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       <div className="border-b border-edge bg-canvas/40 px-5 py-3 text-xs leading-5 text-sub">{owner ? tr('chat:shares.ownerHint') : tr('chat:shares.remoteHint')}</div>
       {owner && <div className="flex flex-wrap gap-2 border-b border-edge px-5 py-3">
         <button type="button" disabled={busy} onClick={() => void add(false)} className="theme-btn-secondary flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"><File className="h-3.5 w-3.5" />{tr('chat:shares.addFile')}</button>
-        <button type="button" disabled={busy} onClick={() => void add(true)} className="theme-btn-primary flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"><FolderPlus className="h-3.5 w-3.5" />{tr('chat:shares.addDirectory')}</button>
+        <UiGlassButton type="button" disabled={busy} onClick={() => void add(true)} className="theme-btn-primary flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs"><FolderPlus className="h-3.5 w-3.5" />{tr('chat:shares.addDirectory')}</UiGlassButton>
       </div>}
       {!owner && selected && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3">
         <span className="min-w-0 flex-1 truncate text-xs text-sub" title={`${selected.root.name}/${selected.path}`}>{selected.root.name}{selected.path ? ` / ${selected.path}` : ''}</span>
@@ -248,7 +249,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       </div>}
       {newFolder !== null && <form onSubmit={event => void mkdir(event)} className="flex flex-wrap gap-2 border-b border-edge px-5 py-3">
         <input autoFocus value={newFolder} onChange={event => setNewFolder(event.target.value)} maxLength={255} aria-label={tr('chat:shares.folderName')} placeholder={tr('chat:shares.folderName')} className="min-w-0 flex-1 rounded-md border border-edge bg-input px-3 py-1.5 text-xs" />
-        <button type="submit" disabled={busy || !newFolder.trim()} className="theme-btn-primary rounded-md px-3 py-1.5 text-xs">{tr('chat:shares.create')}</button>
+        <UiGlassButton type="submit" disabled={busy || !newFolder.trim()} className="theme-btn-primary rounded-md px-3 py-1.5 text-xs">{tr('chat:shares.create')}</UiGlassButton>
         <button type="button" onClick={() => setNewFolder(null)} className="theme-btn-secondary rounded-md px-3 py-1.5 text-xs">{tr('chat:shares.cancel')}</button>
       </form>}
       {error && <p role="alert" className="mx-5 mt-3 rounded-md border border-danger/20 bg-danger/10 px-3 py-2 text-xs leading-5 text-danger">{error}</p>}
@@ -287,7 +288,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
                   type="button"
                   disabled={busy}
                   onClick={() => void mutate(() => SharedFilesApi.remove(root.id))}
-                  className="rounded-lg border border-danger/20 px-2 py-1 text-xs text-danger hover:bg-danger/10 hover:border-danger/40 transition-colors"
+                  className="glass-action rounded-lg border border-danger/20 px-2 py-1 text-xs text-danger hover:bg-danger/10 hover:border-danger/40 transition-colors"
                 >
                   {tr('chat:shares.stop')}
                 </button>
@@ -304,7 +305,7 @@ export const SharedFilesModal: React.FC<Props> = ({ user, currentUser, onClose }
       {transferBusy && <div className="border-t border-edge px-5 py-3">
         <div className="mb-2 flex items-center gap-2 text-xs text-sub"><Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" /><span className="min-w-0 flex-1 truncate">{transfer?.name ?? uploadFile?.name ?? tr('chat:shares.preparing')}</span>
           {uploadFile && uploadFile.count > 1 && <span className="shrink-0">{tr('common:fileTransfer.fileCount', uploadFile)}</span>}
-          <span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
+          <span className="shrink-0 text-[10px]">{transfer ? `${bytes(transfer.received)} / ${bytes(transfer.total)}` : ''}</span><button type="button" disabled={cancelling} onClick={() => void cancel()} className="glass-action rounded px-2 py-1 text-danger hover:bg-hover disabled:opacity-40">{cancelling ? tr('chat:shares.cancelling') : tr('chat:shares.cancel')}</button></div>
         <progress aria-label={tr(uploadFile ? 'common:fileTransfer.uploading' : 'chat:shares.progress')} max={transfer?.total || 1} value={transfer?.total ? transfer.received : undefined} className="file-operation-progress-bar" />
       </div>}
       <footer className="shrink-0 border-t border-edge px-5 py-3 text-[11px] leading-5 text-quiet">{tr('chat:shares.footer')}</footer>

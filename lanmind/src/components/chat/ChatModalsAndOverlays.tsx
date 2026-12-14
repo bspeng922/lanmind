@@ -240,7 +240,7 @@ export const ChatModalsAndOverlays: React.FC<ChatModalsAndOverlaysProps> = ({
       />
 
       {contextMenu && typeof document !== 'undefined' && createPortal(
-        <div
+        <div data-glass-surface="popover"
           role="menu"
           data-theme={contextMenu.theme ?? undefined}
           aria-label={tr('chat:lanChatModal.groupActions')}

@@ -34,7 +34,7 @@ export const TrayUnreadWindow: React.FC = () => {
 
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden rounded-xl bg-surface"
+      className="tray-unread-panel flex h-full w-full flex-col overflow-hidden rounded-xl bg-surface"
       onMouseEnter={() => void invoke('keep_tray_unread_popup_open')}
       onMouseLeave={() => void invoke('hide_tray_unread_popup')}
     >

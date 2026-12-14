@@ -9,10 +9,11 @@ import { tr, useLocale } from "../i18n";
  *   without navigating away or opening heavy full-screen dialogs.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { Palette, Check, ChevronDown, Monitor, Sparkles } from 'lucide-react';
 import { ThemePreference } from '../types';
+import { UiSwitch } from './ui/UiSwitch';
 
 interface ThemeQuickSwitcherProps {
   onOpenFullCustomizer?: () => void;
@@ -22,9 +23,11 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
   onOpenFullCustomizer,
 }) => {
   useLocale();
-  const { currentTheme, themePreference, setThemeId, allThemes } = useTheme();
+  const { currentTheme, themePreference, setThemeId, allThemes, glassEffectEnabled, setGlassEffectEnabled } = useTheme();
+  const glassSwitchId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -47,12 +50,18 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
   };
 
   return (
-    <div className="relative" ref={containerRef} data-no-drag>
+    <div className="theme-quick-switcher relative" ref={containerRef} data-no-drag onKeyDown={(event) => {
+      if (!isOpen || event.key !== 'Escape') return;
+      event.stopPropagation();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }}>
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex h-8 w-10 items-center justify-center gap-1 rounded-lg border border-subtle/80 bg-card/80 text-main transition-all hover:border-subtle hover:bg-hover/90 active:scale-95"
+        className="flex h-8 w-10 items-center justify-center gap-1 rounded-lg border border-subtle/80 bg-card/80 text-main transition-colors hover:border-subtle hover:bg-hover/90 motion-safe:active:scale-95"
         title={tr("settings:themeQuickSwitcher.changeTheme", { value0: currentTheme.name, value1: themePreference === 'system' ? tr('common:labels.systemSuffix') : '' })}
         aria-label={tr("settings:themeQuickSwitcher.changeThemeCurrently", { value0: currentTheme.name, value1: themePreference === 'system' ? tr('common:labels.systemDescription') : '' })}
         aria-expanded={isOpen}
@@ -62,7 +71,7 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
           style={{ background: currentTheme.previewColor }}
         />
         <ChevronDown
-          className={`h-3 w-3 text-sub transition-transform duration-150 ${
+          className={`h-3 w-3 text-sub motion-safe:transition-transform duration-150 ${
             isOpen ? 'rotate-180 text-main' : ''
           }`}
         />
@@ -70,7 +79,7 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
 
       {/* Floating Theme Menu */}
       {isOpen && (
-        <div className="theme-quick-switcher-menu absolute right-0 top-full mt-2 w-72 origin-top-right rounded-xl border border-subtle/80 bg-surface p-2 shadow-popover backdrop-blur-md z-50 animate-in fade-in zoom-in-95 duration-120">
+        <div data-glass-surface="popover" className="theme-quick-switcher-menu absolute right-0 top-full mt-2 w-72 origin-top-right rounded-xl border border-subtle/80 bg-surface p-2 shadow-popover backdrop-blur-md z-50 animate-in fade-in zoom-in-95 duration-120">
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-edge/80 mb-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-sub">
               <Palette className="h-3.5 w-3.5 text-info" />
@@ -139,6 +148,11 @@ export const ThemeQuickSwitcher: React.FC<ThemeQuickSwitcherProps> = ({
               );
             })}
           </div>
+
+          <label htmlFor={glassSwitchId} className="mt-1.5 flex cursor-pointer items-center justify-between gap-3 border-t border-edge px-2 pt-2 text-xs font-semibold text-main">
+            {tr('settings:settingsModal.glassEffect')}
+            <UiSwitch id={glassSwitchId} checked={glassEffectEnabled} onChange={setGlassEffectEnabled} size="sm" />
+          </label>
 
           {onOpenFullCustomizer && (
             <div className="mt-1.5 border-t border-edge/80 pt-1.5 px-1">

@@ -85,7 +85,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
 
   return (
     <div className="fixed inset-0 z-[90] flex items-start justify-center bg-overlay backdrop-blur-sm px-4 pt-[14vh]" onMouseDown={onClose}>
-      <div
+      <div data-glass-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-label={tr('common:commandPalette.title')}

@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * WikiPublicView — Public read-only viewer for shared Wiki documents on LAN.
  *
@@ -143,9 +144,9 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
   }, [currentDoc, documents]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-main">
+    <div className="public-view flex h-dvh flex-col overflow-hidden bg-canvas text-main">
       {/* Top Header */}
-      <header className="flex min-h-14 shrink-0 flex-nowrap items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-2 sm:px-6">
+      <header className="public-view-header relative z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-2 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {documents.length > 1 && (
             <button
@@ -176,11 +177,12 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 flex-nowrap">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
           <button
             type="button"
             onClick={handleCopyLink}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+            aria-label={tr(copied ? 'wiki:wikiPublic.copied' : 'wiki:wikiPublic.copyLink')}
+            className={`glass-action flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               copied
                 ? 'bg-success text-white shadow-soft'
                 : 'border border-edge bg-canvas hover:bg-hover text-main shadow-xs'
@@ -189,12 +191,12 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">{tr('wiki:wikiPublic.copied')}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{tr('wiki:wikiPublic.copied')}</span>
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5 text-sub shrink-0" />
-                <span className="whitespace-nowrap">{tr('wiki:wikiPublic.copyLink')}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{tr('wiki:wikiPublic.copyLink')}</span>
               </>
             )}
           </button>
@@ -204,14 +206,14 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
           <LanguageSelect />
 
           {onEnterTaskApp && (
-            <button
+            <UiGlassButton
               type="button"
               onClick={onEnterTaskApp}
               className="theme-btn-primary flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 shadow-soft"
             >
               <span className="whitespace-nowrap">{tr('wiki:wikiPublic.taskManagement')}</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-            </button>
+            </UiGlassButton>
           )}
         </div>
       </header>
@@ -220,7 +222,7 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Collapsible Directory Sidebar */}
         {documents.length > 1 && sidebarOpen && (
-          <aside className="sidebar-scroll w-64 shrink-0 border-r border-edge bg-surface/50 p-3 overflow-y-auto">
+          <aside className="public-view-sidebar sidebar-scroll w-64 shrink-0 border-r border-edge bg-surface/50 p-3 overflow-y-auto">
             <div className="mb-2 flex items-center gap-1.5 px-2 py-1 text-xs font-bold text-sub">
               <FolderOpen className="h-3.5 w-3.5 text-accent" />
               <span>{tr('wiki:wikiPublic.documents')}</span>
@@ -263,13 +265,13 @@ export const WikiPublicView: React.FC<WikiPublicViewProps> = ({
               <h3 className="mt-3 text-sm font-bold text-danger">{tr(error === 'unavailable' ? 'wiki:wikiPublic.shareUnavailable' : 'wiki:wikiPublic.connectionFailed')}</h3>
               <p className="mt-1 text-xs text-sub">{tr(error === 'unavailable' ? 'wiki:wikiPublic.askPublisher' : 'wiki:wikiPublic.checkConnection')}</p>
               {onEnterTaskApp && (
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={onEnterTaskApp}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-fg hover:brightness-110"
                 >
                   <span>{tr('wiki:wikiPublic.taskManagement')}</span>
-                </button>
+                </UiGlassButton>
               )}
             </div>
           )}

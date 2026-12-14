@@ -122,7 +122,7 @@ export const AIConversationList: React.FC<AIConversationListProps> = ({
             <button
               type="button"
               onClick={() => setConfirmingDeleteId(null)}
-              className="rounded-md border border-edge px-2 py-1 text-meta text-sub transition-colors hover:bg-hover hover:text-main"
+              className="glass-action rounded-md border border-edge px-2 py-1 text-meta text-sub transition-colors hover:bg-hover hover:text-main"
             >
               {tr('ai:conversation.deleteCancel')}
             </button>
@@ -132,7 +132,7 @@ export const AIConversationList: React.FC<AIConversationListProps> = ({
                 setConfirmingDeleteId(null);
                 onDelete(conversation.id);
               }}
-              className="rounded-md bg-danger px-2 py-1 text-meta font-medium text-on-solid transition-opacity hover:opacity-90"
+              className="glass-action rounded-md bg-danger px-2 py-1 text-meta font-medium text-on-solid transition-opacity hover:opacity-90"
             >
               {tr('ai:conversation.deleteConfirmAction')}
             </button>
@@ -321,7 +321,7 @@ export const AIConversationList: React.FC<AIConversationListProps> = ({
 
       {/* 搜索栏 */}
       <div className="border-b border-edge p-2 shrink-0">
-        <div className="flex items-center gap-1.5 rounded-xl border border-edge bg-input px-2.5 focus-within:border-accent">
+        <div className="glass-input-group flex items-center gap-1.5 rounded-xl border border-edge bg-input px-2.5 focus-within:border-accent">
           <Search className="h-3.5 w-3.5 shrink-0 text-quiet" />
           <input
             ref={searchRef}

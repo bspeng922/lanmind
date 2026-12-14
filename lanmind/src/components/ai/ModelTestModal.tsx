@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ModelTestModal — 模型供应商连接与模型可用性测试弹窗（参考 Image 3）。
  *
@@ -200,7 +201,7 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题栏 */}
         <div className="flex shrink-0 items-center justify-between border-b border-edge px-6 py-4 bg-canvas/40">
           <div>
@@ -276,7 +277,7 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
           {/* 渠道模型操作栏 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-5 py-3 bg-canvas/10">
             <div className="flex flex-wrap items-center gap-3">
-              <button
+              <UiGlassButton
                 type="button"
                 disabled={actionsBusy || filteredModels.length === 0}
                 onClick={runBatchTest}
@@ -288,7 +289,7 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
                   <Gauge className="w-3.5 h-3.5" />
                 )}
                 <span>{isBatchTesting ? tr("ai:testModal.statusTesting") : tr("ai:testModal.testAll", { count: filteredModels.length })}</span>
-              </button>
+              </UiGlassButton>
               {failedModels.length > 0 && (
                 <button
                   type="button"
@@ -452,13 +453,13 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isBatchTesting || isRemoving}
-            className="rounded-xl border border-edge bg-surface px-5 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+            className="glass-action rounded-xl border border-edge bg-surface px-5 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
           >
             {tr("ai:testModal.close")}
           </button>
         </div>
       </div>
-      <dialog
+      <dialog data-glass-surface="dialog"
         ref={confirmationDialog}
         aria-labelledby={`${titleId}-remove`}
         aria-describedby={`${titleId}-remove-description`}
@@ -473,7 +474,7 @@ export const ModelTestModal: React.FC<ModelTestModalProps> = ({
         <p id={`${titleId}-remove-description`} className="mt-2 break-words text-xs leading-relaxed text-sub">{confirmation?.description}</p>
         <form method="dialog" className="mt-4 flex justify-end gap-2">
           <button type="submit" value="cancel" autoFocus className="ui-button border border-edge bg-surface text-main hover:bg-hover">{tr("ai:v2.cancel")}</button>
-          <button type="submit" value="remove" className="ui-button bg-danger-solid font-semibold text-on-solid hover:brightness-110">{tr("ai:v2.confirmDelete")}</button>
+          <UiGlassButton type="submit" value="remove" className="ui-button bg-danger-solid font-semibold text-on-solid hover:brightness-110">{tr("ai:v2.confirmDelete")}</UiGlassButton>
         </form>
       </dialog>
     </div>,

@@ -9,6 +9,7 @@ import { TaskFilterButton } from './TaskFilterButton';
 import { TaskFilterSummary } from './TaskFilterSummary';
 import { TaskFilterContext } from './TaskLayoutPanel';
 import { TaskSourceLabel } from './task/TaskSourceLabel';
+import { UiSegmentedControl } from './ui/UiSegmentedControl';
 
 interface TimelineViewProps extends TaskFilterContext {
   tasks: Task[];
@@ -105,12 +106,18 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ tasks, projects, use
           {scope === 'task' && layout && onLayoutChange && (
             <TaskFilterButton tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} projects={projects} users={users} currentUserId={currentUserId} activeView="timeline" />
           )}
-          <div role="group" aria-label={tr("calendar:timelineView.timelineDays")} className="timeline-days-switch flex items-center rounded-md border border-subtle bg-card p-0.5">
-            {([7, 14] as const).map((days) => <button key={days} type="button" aria-pressed={rangeDays === days} onClick={() => changeRangeDays(days)} className={`h-7 rounded px-2.5 text-[11px] font-medium transition-colors ${rangeDays === days ? 'bg-info/15 text-info' : 'text-sub hover:bg-hover hover:text-main'}`}>{tr("calendar:timelineView.days", { value0: days })}</button>)}
-          </div>
+          <UiSegmentedControl
+            ariaLabel={tr('calendar:timelineView.timelineDays')}
+            value={String(rangeDays)}
+            items={[7, 14].map(days => ({ value: String(days), label: tr('calendar:timelineView.days', { value0: days }) }))}
+            onChange={value => changeRangeDays(value === '14' ? 14 : 7)}
+            className="timeline-days-switch"
+            fallbackClassName="timeline-days-switch flex items-center rounded-md border border-subtle bg-card p-0.5"
+            getFallbackItemClassName={(_, selected) => `h-7 rounded px-2.5 text-[11px] font-medium transition-colors ${selected ? 'bg-info/15 text-info' : 'text-sub hover:bg-hover hover:text-main'}`}
+          />
           <div className="flex items-center gap-1">
             <button type="button" onClick={() => moveRange(-1)} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sub hover:bg-hover hover:text-main" title={tr("calendar:timelineView.previousDays", { value0: rangeDays })} aria-label={tr("calendar:timelineView.previousDays", { value0: rangeDays })}><ChevronLeft className="h-4 w-4" /></button>
-            <button type="button" onClick={() => setRange((current) => ({ ...current, start: startAroundToday(current.days) }))} className="h-8 rounded-md border border-subtle px-2.5 text-[11px] text-sub hover:bg-hover hover:text-main">{tr("calendar:timelineView.backToToday")}</button>
+            <button type="button" onClick={() => setRange((current) => ({ ...current, start: startAroundToday(current.days) }))} className="glass-action h-8 rounded-md border border-subtle px-2.5 text-[11px] text-sub hover:bg-hover hover:text-main">{tr("calendar:timelineView.backToToday")}</button>
             <button type="button" onClick={() => moveRange(1)} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sub hover:bg-hover hover:text-main" title={tr("calendar:timelineView.nextDays", { value0: rangeDays })} aria-label={tr("calendar:timelineView.nextDays", { value0: rangeDays })}><ChevronRight className="h-4 w-4" /></button>
           </div>
         </div>

@@ -116,6 +116,14 @@
 .task-list-actions { flex-wrap: wrap; }
 .task-list-actions > :first-child { flex: 1 1 10rem; min-inline-size: 0; max-inline-size: 100%; }
 .task-list-actions input { min-inline-size: 0; min-block-size: var(--control-size-sm); block-size: auto; padding-block: .375rem; font-size: var(--font-size-meta); line-height: 1.5; }
+@media (max-width: 639px) {
+  .public-view-header .theme-quick-switcher { position: static; }
+  .public-view-header .theme-quick-switcher-menu {
+    inset-inline-end: 0.75rem;
+    width: min(18rem, calc(100% - 1.5rem));
+  }
+}
+
 .network-header { min-inline-size: 0; }
 .network-header-actions {
   display: flex;

@@ -63,7 +63,7 @@ export const WikiPageTags: React.FC<WikiPageTagsProps> = ({ tags = [], isLocked 
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-quiet transition-colors hover:bg-hover hover:text-main focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          className="glass-choice inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-quiet transition-colors hover:bg-hover hover:text-main focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
           <Plus className="h-3 w-3" aria-hidden="true" />
           {tr('wiki:wikiEditor.addTag')}

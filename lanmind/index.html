@@ -75,7 +75,14 @@
         .app-splash__logo, .app-splash__progress::after { animation: none; }
         #app-splash { transition-duration: 80ms; }
       }
-    </style>
+      html[data-glass-effect] #app-splash {
+      background-image: radial-gradient(ellipse at 81% 5%, rgba(75, 122, 230, 0.22), transparent 58%),
+        radial-gradient(ellipse at 17% 95%, rgba(35, 166, 157, 0.17), transparent 53%);
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+      html[data-glass-effect] #app-splash { background-image: none; }
+    }
+  </style>
     <script type="module" src="/src/preload-theme.ts"></script>
     <script>
       if (window.location.search.includes('nosplash') || window.location.hash.includes('nosplash')) {

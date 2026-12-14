@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { glassMedia } from './glassMedia';
 
 // Exercise the production notification entry point with simulated desktop IPC.
 // No real application data, native windows, or system notifications are used.
@@ -213,6 +214,7 @@ test('snoozed reminders survive theme changes and use the latest theme', async (
 });
 
 test('notification card and snooze menu follow global liquid glass toggles across windows', async ({ page }) => {
+  await (await glassMedia(page))();
   await openNotificationWindow(page, false);
   await notify(page, 'glass-notify');
   const card = page.locator('.notification-card');

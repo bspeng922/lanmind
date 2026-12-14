@@ -191,7 +191,7 @@ export const TaskActivityTimeline: React.FC<TaskActivityTimelineProps> = ({
           <button
             type="button"
             onClick={retry}
-            className="mx-auto mt-3 flex items-center gap-1.5 rounded-lg border border-edge bg-surface px-3 py-1.5 font-medium text-main shadow-xs transition-colors hover:bg-hover"
+            className="glass-action mx-auto mt-3 flex items-center gap-1.5 rounded-lg border border-edge bg-surface px-3 py-1.5 font-medium text-main shadow-xs transition-colors hover:bg-hover"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {tr('tasks:taskActivityModal.retry')}

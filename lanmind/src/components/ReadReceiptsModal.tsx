@@ -66,7 +66,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div
+      <div data-glass-surface="dialog"
         className="ui-dialog-fit glass-panel flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-subtle/80 bg-surface/95 shadow-popover backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
       >
@@ -203,7 +203,7 @@ export const ReadReceiptsModal: React.FC<ReadReceiptsModalProps> = ({
         <div className="flex justify-end border-t border-edge/80 px-4 py-2.5 bg-surface/60">
           <button
             onClick={onClose}
-            className="rounded-lg border border-subtle/80 bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
+            className="glass-action rounded-lg border border-subtle/80 bg-card/80 px-3 py-1.5 text-xs text-sub hover:bg-hover"
           >
             {tr("chat:readReceiptsModal.close")}</button>
         </div>

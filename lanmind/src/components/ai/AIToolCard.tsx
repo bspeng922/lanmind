@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * AIToolCard — Collapsible tool execution/approval card and markdown title extractor for AgentWorkspace.
  *
@@ -184,7 +185,7 @@ export const AIToolCard: React.FC<AIToolCardProps> = React.memo(({ call, run, on
                 </details>
               )}
               <div className="flex gap-2 pt-1">
-                <button
+                <UiGlassButton
                   type="button"
                   className="ai-v2-btn primary inline-flex items-center gap-1.5"
                   disabled={busy}
@@ -192,7 +193,7 @@ export const AIToolCard: React.FC<AIToolCardProps> = React.memo(({ call, run, on
                 >
                   {busy ? <Loader2 size={12} className="motion-safe:animate-spin" /> : null}
                   <span>{busy ? tr('ai:v2.applyingChanges') : tr('ai:v2.approve')}</span>
-                </button>
+                </UiGlassButton>
                 <button
                   type="button"
                   className="ai-v2-btn"

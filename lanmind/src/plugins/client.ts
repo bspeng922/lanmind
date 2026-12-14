@@ -85,5 +85,9 @@ export function pluginError(cause: unknown): string {
 export function pluginAppearance(): Record<string, unknown> {
   const style = getComputedStyle(document.documentElement);
   const colors = Object.fromEntries(['--bg-canvas', '--bg-surface', '--bg-card', '--text-main', '--text-sub', '--text-quiet', '--border-main', '--accent'].map(key => [key, style.getPropertyValue(key).trim()]));
-  return { id: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', colors };
+  return {
+    id: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+    glassEffect: document.documentElement.hasAttribute('data-glass-effect'),
+    colors,
+  };
 }

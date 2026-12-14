@@ -355,7 +355,7 @@ export const WikiEditorTopBar: React.FC<WikiEditorTopBarProps> = ({
           {moreMenuOpen &&
             menuPos &&
             createPortal(
-              <div
+              <div data-glass-surface="popover"
                 ref={moreMenuRef}
                 role="menu"
                 data-theme={menuTheme}

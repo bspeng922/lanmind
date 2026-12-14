@@ -143,7 +143,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
   if (!isOpen || !pickerPos) return null;
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={containerRef}
       role="dialog"
       aria-modal="true"
@@ -181,7 +181,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
       </div>
 
       {/* 分类切换器 */}
-      <div className="flex items-center gap-1 border-b border-edge/60 bg-canvas/40 px-2 py-1.5 text-[11px]">
+      <div className="glass-segments glass-segments-compact flex items-center gap-1 border-b border-edge/60 bg-canvas/40 px-2 py-1.5 text-[11px]">
         {(
           [
             { id: 'all', label: tr('wiki:wikiPicker.all') || '全部' },
@@ -193,6 +193,7 @@ export const InlineReferencePicker: React.FC<InlineReferencePickerProps> = ({
           <button
             key={tab.id}
             type="button"
+            aria-pressed={activeKind === tab.id}
             onClick={() => setActiveKind(tab.id)}
             className={`rounded-md px-2 py-0.5 transition-colors ${
               activeKind === tab.id

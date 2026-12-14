@@ -9,6 +9,7 @@
     const context = await call('context.get');
     document.documentElement.lang = context.locale;
     document.documentElement.style.colorScheme = context.theme.id;
+    document.documentElement.toggleAttribute('data-glass-effect', context.theme.glassEffect === true);
     for (const [key, value] of Object.entries(context.theme.colors)) document.documentElement.style.setProperty(key, value);
     window.dispatchEvent(new CustomEvent('lanmind:context', { detail: context }));
     return context;

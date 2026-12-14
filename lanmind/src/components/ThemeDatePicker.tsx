@@ -281,7 +281,7 @@ export const ThemeDatePicker: React.FC<ThemeDatePickerProps> = ({
 
       {isOpen && menuPos &&
         createPortal(
-          <div
+          <div data-glass-surface="popover"
             ref={menuRef}
             id={popupId}
             role="dialog"

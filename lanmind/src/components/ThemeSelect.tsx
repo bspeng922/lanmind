@@ -1,3 +1,5 @@
+import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from '../../components/liquid-glass/glass-popup';
+import { useGlassOptics } from './ui/useGlassOptics';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -47,6 +49,8 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     searchLabel = tr('tasks:taskLayoutPanel.searchOptions'),
     emptyMessage,
   } = props;
+  const optical = useGlassOptics() && portal && !disabled;
+  const popup = useGlassPopup({ tempo: 'quick' });
   const clearValue = props.multiple ? props.clearValue : undefined;
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
@@ -76,6 +80,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     maxHeight: number;
     placement: 'top' | 'bottom';
   } | null>(null);
+  const [closingMenu, setClosingMenu] = useState<{ position: NonNullable<typeof menuPosition>; height: number } | null>(null);
   const [menuTheme, setMenuTheme] = useState<string | undefined>();
   const listboxId = useId();
   const activeOptionId = isOpen && visibleOptions[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
@@ -86,9 +91,22 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
   const selectedLabel = multiple ? selectionSummary || placeholder : selectedOption?.label ?? placeholder;
 
   const closeMenu = () => {
+    if (optical && menuPosition && menuRef.current && buttonRef.current?.hasAttribute('data-glass-anchor')) {
+      setClosingMenu({ position: menuPosition, height: menuRef.current.offsetHeight });
+    }
     setIsOpen(false);
     setMenuPosition(null);
   };
+
+  useEffect(() => {
+    if (!closingMenu) return;
+    if (!optical) {
+      setClosingMenu(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setClosingMenu(null), 360);
+    return () => window.clearTimeout(timer);
+  }, [closingMenu, optical]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -97,7 +115,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     };
     document.addEventListener('mousedown', handlePointerDown);
     return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isOpen]);
+  }, [isOpen, optical, menuPosition]);
 
   const calcPosition = () => {
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -143,28 +161,28 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
       setMenuTheme(rootRef.current?.closest<HTMLElement>('[data-theme]')?.dataset.theme);
     };
     position();
-    const observer = new ResizeObserver(position);
-    if (buttonRef.current) observer.observe(buttonRef.current);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(position) : null;
+    if (buttonRef.current) observer?.observe(buttonRef.current);
     const scroll = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) position(); };
     document.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', position);
     return () => {
       document.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', position);
-      observer.disconnect();
+      observer?.disconnect();
     };
   }, [isOpen, portal, options.length, searchable]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const menu = menuRef.current;
+    const menu = optical ? menuRef.current?.querySelector('.filter-select-popup-content') : menuRef.current;
     const option = activeOptionRef.current;
     if (!menu || !option) return;
-    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
-    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) {
-      menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
-    }
-  }, [activeIndex, isOpen]);
+    const item = option.getBoundingClientRect();
+    const scrollArea = menu.getBoundingClientRect();
+    if (item.top < scrollArea.top) menu.scrollTop -= scrollArea.top - item.top;
+    else if (item.bottom > scrollArea.bottom) menu.scrollTop += item.bottom - scrollArea.bottom;
+  }, [activeIndex, isOpen, optical]);
 
   useEffect(() => {
     if (isOpen && searchable) searchRef.current?.focus({ preventScroll: true });
@@ -179,6 +197,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
       setMenuTheme(rootRef.current?.closest<HTMLElement>('[data-theme]')?.dataset.theme);
     }
     setActiveIndex(Math.max(0, options.findIndex((option) => selectedValues.includes(option.value))));
+    setClosingMenu(null);
     setIsOpen(true);
     setSearch('');
   };
@@ -228,70 +247,91 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
     }
   };
 
-  const menu = isOpen ? (
+  const menuContents = isOpen ? (
+    <>
+      {searchable && <input ref={searchRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
+        aria-controls={listboxId} aria-activedescendant={activeOptionId}
+        autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        value={search} onChange={(event) => { setSearch(event.target.value); setActiveIndex(0); }} onKeyDown={(event) => {
+          if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) handleKeyDown(event);
+        }} className="filter-select-search" />}
+      <div id={listboxId} role="listbox" aria-label={ariaLabel} aria-multiselectable={multiple || undefined}>
+        {visibleOptions.map((option, index) => {
+          const isSelected = option.value === clearValue ? selectedValues.length === 0 : selectedValues.includes(option.value);
+          return (
+            <button
+              ref={index === activeIndex ? activeOptionRef : undefined}
+              id={`${listboxId}-${index}`}
+              key={option.value}
+              type="button"
+              role="option"
+              style={optical ? { '--glass-i': index } as React.CSSProperties : undefined}
+              title={option.label}
+              aria-selected={isSelected}
+              className="filter-select-option"
+              data-active={index === activeIndex}
+              data-selected={isSelected}
+              onFocus={() => setActiveIndex(index)}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => selectOption(option)}
+              onKeyDown={handleKeyDown}
+            >
+              <span className="filter-select-option-label">
+                {option.indicator === 'flag'
+                  ? <Flag className="filter-select-flag" data-tone={option.tone} aria-hidden="true" />
+                  : <span className="filter-select-dot" data-tone={option.tone || 'theme'} aria-hidden="true" />}
+                <span>{option.label}</span>
+              </span>
+              <Check className="filter-select-check" aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+      {visibleOptions.length === 0 && emptyMessage && <p role="status" className="px-2 py-1.5 text-xs text-sub">{emptyMessage}</p>}
+    </>
+  ) : null;
+
+  const closing = !isOpen && optical ? closingMenu : null;
+  const visiblePosition = menuPosition ?? closing?.position;
+  // Keep the anchor mounted through the return animation only. Idle fields share the panel material.
+  const showAnchor = optical && Boolean(visiblePosition);
+  const menu = (isOpen || closing) ? (
         <div
           ref={menuRef}
-          className={`filter-select-menu ${menuPosition?.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'} ${menuClassName}`}
+          data-glass-surface="popover"
+          data-glass-popup={optical ? '' : undefined}
+          data-glass-skip={optical ? '' : undefined}
+          data-open={optical && isOpen ? '' : undefined}
+          data-ending-style={closing ? '' : undefined}
+          data-side={visiblePosition?.placement}
+          aria-hidden={closing ? true : undefined}
+          className={`filter-select-menu ${visiblePosition?.placement === 'top' ? 'origin-bottom-left' : 'origin-top-left'} ${menuClassName}`}
           data-portal={portal || undefined}
           data-popover-owner={popoverOwnerId}
           data-theme={portal ? menuTheme : undefined}
-          style={portal ? (menuPosition ? {
+          style={portal ? (visiblePosition ? {
             position: 'fixed',
-            ...(menuPosition.bottom !== undefined
-              ? { bottom: `${menuPosition.bottom}px`, top: 'auto' }
-              : { top: `${menuPosition.top}px`, bottom: 'auto' }),
-            left: `${menuPosition.left}px`,
-            width: `${menuPosition.width}px`,
-            maxHeight: `${menuPosition.maxHeight}px`,
+            ...(visiblePosition.bottom !== undefined
+              ? { bottom: `${visiblePosition.bottom}px`, top: 'auto' }
+              : { top: `${visiblePosition.top}px`, bottom: 'auto' }),
+            left: `${visiblePosition.left}px`,
+            width: `${visiblePosition.width}px`,
+            maxHeight: `${visiblePosition.maxHeight}px`,
             minWidth: 0,
+            height: closing?.height,
+            pointerEvents: closing ? 'none' : undefined,
             zIndex: 99999,
             transition: 'none',
           } : undefined) : undefined}
         >
-          {searchable && <input ref={searchRef} type="search" aria-label={searchLabel} placeholder={searchLabel}
-            aria-controls={listboxId} aria-activedescendant={activeOptionId}
-            autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            value={search} onChange={(event) => { setSearch(event.target.value); setActiveIndex(0); }} onKeyDown={(event) => {
-              if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)) handleKeyDown(event);
-            }} className="filter-select-search" />}
-          <div id={listboxId} role="listbox" aria-label={ariaLabel} aria-multiselectable={multiple || undefined}>
-            {visibleOptions.map((option, index) => {
-              const isSelected = option.value === clearValue ? selectedValues.length === 0 : selectedValues.includes(option.value);
-              return (
-                <button
-                  ref={index === activeIndex ? activeOptionRef : undefined}
-                  id={`${listboxId}-${index}`}
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  title={option.label}
-                  aria-selected={isSelected}
-                  className="filter-select-option"
-                  data-active={index === activeIndex}
-                  data-selected={isSelected}
-                  onFocus={() => setActiveIndex(index)}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => selectOption(option)}
-                  onKeyDown={handleKeyDown}
-                >
-                  <span className="filter-select-option-label">
-                    {option.indicator === 'flag'
-                      ? <Flag className="filter-select-flag" data-tone={option.tone} aria-hidden="true" />
-                      : <span className="filter-select-dot" data-tone={option.tone || 'theme'} aria-hidden="true" />}
-                    <span>{option.label}</span>
-                  </span>
-                  <Check className="filter-select-check" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-          {visibleOptions.length === 0 && emptyMessage && <p role="status" className="px-2 py-1.5 text-xs text-sub">{emptyMessage}</p>}
+          {optical && <GlassPopupSurface popup={popup} />}
+          {isOpen && (optical ? <div className="filter-select-popup-content">{menuContents}</div> : menuContents)}
         </div>
   ) : null;
 
   return (
     <div ref={rootRef} className="filter-select" data-open={isOpen} style={{ width }}>
-      <button
+      <button data-glass-control="button" data-glass-host={showAnchor ? '' : undefined}
         ref={buttonRef}
         type="button"
         className="filter-select-trigger"
@@ -306,6 +346,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
       >
+        {showAnchor && <GlassPopupAnchor popup={popup} />}
         <span className="filter-select-value">
           {selectedOption?.indicator === 'flag'
             ? <Flag className="filter-select-flag" data-tone={selectedOption.tone} aria-hidden="true" />
@@ -315,7 +356,7 @@ export const ThemeSelect: React.FC<ThemeSelectProps> = (props) => {
         <ChevronDown className="filter-select-chevron" data-open={isOpen} aria-hidden="true" />
       </button>
 
-      {portal ? (isOpen && menuPosition && menu ? createPortal(menu, document.body) : null) : menu}
+      {portal ? (visiblePosition && menu ? createPortal(menu, document.body) : null) : menu}
     </div>
   );
 };

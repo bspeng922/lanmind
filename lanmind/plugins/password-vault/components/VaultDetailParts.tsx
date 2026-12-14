@@ -323,7 +323,7 @@ export function RecordMoreMenu({
       {isOpen &&
         menuPos &&
         createPortal(
-          <div
+          <div data-glass-surface="popover"
             role="menu"
             data-theme={menuPos.theme ?? undefined}
             className={`vault-more-menu fixed z-[99999] min-w-[150px] rounded-2xl border border-subtle bg-surface p-1.5 shadow-popover text-xs select-none ${

@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../components/ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /**
@@ -8,7 +9,7 @@ import { tr, useLocale } from "../i18n";
  *   Provides offline file encoding/QR display (sender) and camera/video decode (receiver).
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -19,11 +20,12 @@ import {
 } from 'lucide-react';
 import type { OpticalReceiverSession, ReceiverProgress } from './core/receive';
 import { MAX_BLOB_OUTPUT } from './core/types';
-import { prepareBrowserOutput, supportsBrowserOutput } from './storage/browserOutput';
-import { createOpticalObjectStore, type OpticalObjectStore } from './storage/objectStore';
-import { OpticalSessionStore } from './storage/sessionStore';
+import type { prepareBrowserOutput } from './storage/browserOutput';
+import type { OpticalObjectStore } from './storage/objectStore';
 import { opticalApi } from '../services/opticalApi';
 import { OpticalTitleBar } from './OpticalTitleBar';
+import { UiSwitch } from '../components/ui/UiSwitch';
+import { useTheme } from '../context/ThemeContext';
 import './optical.css';
 
 const SenderPanel = React.lazy(() =>
@@ -105,25 +107,28 @@ async function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> 
 export default function OpticalTransferApp() {
   useLocale();
   const receiverOnly = typeof window !== 'undefined' && window.location.pathname.includes('/receiver');
+  const tabId = useId();
   const [tab, setTab] = useState<Tab>(() => (receiverOnly ? 'receive' : 'send'));
 
   return (
     <main className="optical-shell">
-      <OpticalTitleBar tab={tab} onTabChange={setTab} receiverOnly={receiverOnly} />
+      <OpticalTitleBar tab={tab} onTabChange={setTab} receiverOnly={receiverOnly} tabId={tabId} />
       {!receiverOnly && (
-        <div className="optical-view" hidden={tab !== 'send'}>
+        <div className="optical-view" hidden={tab !== 'send'} role="tabpanel" id={`${tabId}-send-panel`} aria-labelledby={`${tabId}-send-tab`}>
           <React.Suspense fallback={null}><SenderPanel active={tab === 'send'} /></React.Suspense>
         </div>
       )}
-      <div className="optical-view" hidden={tab !== 'receive'}>
-        <ReceiverPanel active={tab === 'receive'} />
+      <div className="optical-view" hidden={tab !== 'receive'} role={receiverOnly ? undefined : 'tabpanel'} id={`${tabId}-receive-panel`} aria-labelledby={receiverOnly ? undefined : `${tabId}-receive-tab`}>
+        <ReceiverPanel active={tab === 'receive'} receiverOnly={receiverOnly} />
       </div>
     </main>
   );
 }
 
-function ReceiverPanel({ active }: { active: boolean }) {
+function ReceiverPanel({ active, receiverOnly }: { active: boolean; receiverOnly: boolean }) {
   useLocale();
+  const { glassEffectEnabled, setGlassEffectEnabled } = useTheme();
+  const glassSwitchId = useId();
   const [progress, setProgress] = useState<ReceiverProgress>(EMPTY_PROGRESS);
   const [password, setPassword] = useState('');
   const [cameraOn, setCameraOn] = useState(false);
@@ -149,7 +154,8 @@ function ReceiverPanel({ active }: { active: boolean }) {
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const nativeOutput = opticalApi.available();
   const picker = (window as SavePickerWindow).showSaveFilePicker;
-  const browserOutput = supportsBrowserOutput();
+  const browserOutput = typeof navigator.storage?.getDirectory === 'function'
+    && typeof globalThis.FileSystemFileHandle?.prototype.createWritable === 'function';
   const largeOutput = progress.totalBytes > MAX_BLOB_OUTPUT;
   const outputUnavailable = largeOutput && !nativeOutput && !picker && !browserOutput;
 
@@ -189,8 +195,10 @@ function ReceiverPanel({ active }: { active: boolean }) {
 
   useEffect(() => {
     let active = true;
-    void createOpticalObjectStore().then(async (store) => {
-      const recovery = await new OpticalSessionStore(store).latest();
+    void Promise.all([import('./storage/objectStore'), import('./storage/sessionStore')]).then(async ([objects, sessions]) => {
+      if (!active) return;
+      const store = await objects.createOpticalObjectStore();
+      const recovery = await new sessions.OpticalSessionStore(store).latest();
       if (!active) return;
       storeRef.current = store;
       setHasRecovery(Boolean(recovery));
@@ -537,6 +545,7 @@ function ReceiverPanel({ active }: { active: boolean }) {
       }
       if (largeOutput) {
         if (!browserOutput) throw new Error(tr('optical:opticalTransferApp.largeOutputUnavailable'));
+        const { prepareBrowserOutput } = await import('./storage/browserOutput');
         const prepared = await prepareBrowserOutput(session);
         if (sessionRef.current !== session) { prepared.dispose(); return; }
         downloadClicked.current = false;
@@ -592,12 +601,17 @@ function ReceiverPanel({ active }: { active: boolean }) {
     <section className="optical-workspace">
       {/* Left Column: Camera Viewfinder & Inputs */}
       <div className="optical-panel optical-receive-controls">
-        <div className="optical-panel-heading">
+        <div className="optical-panel-heading flex-wrap">
           <div>
             <span className="optical-eyebrow">{tr("optical:opticalTransferApp.receiver")}</span>
             <h2>{tr("optical:opticalTransferApp.scanQrFrames")}</h2>
           </div>
-          <Camera className="text-info" size={20} />
+          {receiverOnly ? (
+            <label htmlFor={glassSwitchId} className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-sub">
+              {tr('settings:settingsModal.glassEffect')}
+              <UiSwitch id={glassSwitchId} size="sm" checked={glassEffectEnabled} onChange={setGlassEffectEnabled} />
+            </label>
+          ) : <Camera className="text-info" size={20} />}
         </div>
 
         <div className="optical-camera-stage">
@@ -640,7 +654,7 @@ function ReceiverPanel({ active }: { active: boolean }) {
         </div>
 
         <div className="optical-action-row optical-receiver-actions">
-          <button
+          <UiGlassButton
             className="optical-primary"
             disabled={!storageReady}
             onClick={cameraOn ? stopCamera : () => void startCamera()}
@@ -656,7 +670,7 @@ function ReceiverPanel({ active }: { active: boolean }) {
                 <span>{tr("optical:opticalTransferApp.startScanning")}</span>
               </>
             )}
-          </button>
+          </UiGlassButton>
 
           <label className="optical-secondary">
             <Upload size={15} />
@@ -761,14 +775,14 @@ function ReceiverPanel({ active }: { active: boolean }) {
               <Download size={15} />
               {tr('optical:opticalTransferApp.downloadVerifiedFile')}
             </a>
-          ) : <button
+          ) : <UiGlassButton
             className="optical-primary w-full"
             disabled={!progress.complete || saving || outputUnavailable}
             onClick={() => void saveFile()}
           >
             <Download size={15} />
             <span>{tr("optical:opticalTransferApp.verifyAndSave")}</span>
-          </button>}
+          </UiGlassButton>}
           <p className="optical-hint">
             {outputUnavailable ? tr('optical:opticalTransferApp.largeOutputUnavailable')
               : tr("optical:opticalTransferApp.finalFilesAreCreatedOnlyAfterIntegrity")}</p>

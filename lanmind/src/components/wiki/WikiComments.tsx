@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * WikiComments — 知识库页面协同讨论评论区。
  *
@@ -187,7 +188,7 @@ export const WikiComments: React.FC<WikiCommentsProps> = ({
       </button>
     )}
     {isOpen && menuPos && createPortal(
-    <section id={panelId} role="dialog" aria-modal="false" aria-labelledby={`${panelId}-title`} data-theme={menuTheme}
+    <section data-glass-surface="popover" id={panelId} role="dialog" aria-modal="false" aria-labelledby={`${panelId}-title`} data-theme={menuTheme}
       style={{ position: 'fixed', ...menuPos, zIndex: 45, transition: 'none' }}
       className="wiki-discussion-panel origin-bottom-right flex min-h-0 flex-col overflow-hidden rounded-2xl border border-edge bg-surface text-main shadow-popover select-text">
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-edge px-4 py-3">
@@ -202,7 +203,7 @@ export const WikiComments: React.FC<WikiCommentsProps> = ({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* 评论输入框 */}
           <form onSubmit={handleSubmit} className="order-2 flex shrink-0 flex-col gap-2 border-t border-edge p-3">
-            <div className="relative rounded-xl border border-edge bg-surface shadow-2xs focus-within:border-accent/60 transition-colors overflow-hidden">
+            <div className="glass-input-group relative rounded-xl border border-edge bg-surface shadow-2xs focus-within:border-accent/60 transition-colors overflow-hidden">
               {/* 引用回复提示条 */}
               {replying && (
                 <div className="flex items-center justify-between gap-2 border-b border-edge/60 bg-accent/5 px-3 py-1.5 text-xs">
@@ -244,14 +245,14 @@ export const WikiComments: React.FC<WikiCommentsProps> = ({
                 <span className="text-meta text-quiet">
                   {replying ? tr('wiki:comments.replying', { name: replying.authorName }) : tr('wiki:comments.hint')}
                 </span>
-                <button
+                <UiGlassButton
                   type="submit"
                   disabled={!draft.trim() || submitting}
                   className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-all hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
                 >
                   <Send className="h-3 w-3" />
                   <span>{tr(replying ? 'wiki:comments.reply' : 'wiki:comments.publish')}</span>
-                </button>
+                </UiGlassButton>
               </div>
             </div>
           </form>

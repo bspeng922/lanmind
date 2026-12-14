@@ -223,7 +223,7 @@ export const GroupedMemberSelector: React.FC<GroupedMemberSelectorProps> = ({
                 type="button"
                 onClick={handleSelectAll}
                 disabled={totalCount === 0}
-                className="px-2 py-0.5 text-[10px] font-medium rounded border border-edge bg-card text-sub hover:border-accent hover:text-accent disabled:opacity-40 transition-colors flex items-center gap-1"
+                className="glass-action px-2 py-0.5 text-[10px] font-medium rounded border border-edge bg-card text-sub hover:border-accent hover:text-accent disabled:opacity-40 transition-colors flex items-center gap-1"
                 title={tr("chat:groupedMemberSelector.selectAllMembersInThisOrganizationAnd")}
               >
                 <CheckSquare className="w-2.5 h-2.5" />
@@ -233,7 +233,7 @@ export const GroupedMemberSelector: React.FC<GroupedMemberSelectorProps> = ({
                 type="button"
                 onClick={handleInvert}
                 disabled={totalCount === 0}
-                className="px-2 py-0.5 text-[10px] font-medium rounded border border-edge bg-card text-sub hover:border-accent hover:text-accent disabled:opacity-40 transition-colors flex items-center gap-1"
+                className="glass-action px-2 py-0.5 text-[10px] font-medium rounded border border-edge bg-card text-sub hover:border-accent hover:text-accent disabled:opacity-40 transition-colors flex items-center gap-1"
                 title={tr("chat:groupedMemberSelector.invertSelectionInThisOrganizationAndIts")}
               >
                 <RefreshCw className="w-2.5 h-2.5" />

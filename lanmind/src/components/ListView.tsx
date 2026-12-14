@@ -348,7 +348,7 @@ export const ListView: React.FC<ListViewProps> = ({
                 <div className="flex items-center gap-2 mt-4">
                   <button
                     onClick={() => updateLayout?.({ showCompleted: true })}
-                    className="px-4 py-1.5 text-xs font-semibold rounded-lg border border-subtle bg-card text-sub hover:bg-hover hover:text-main transition-colors"
+                    className="glass-action px-4 py-1.5 text-xs font-semibold rounded-lg border border-subtle bg-card text-sub hover:bg-hover hover:text-main transition-colors"
                   >
                     <span>{tr("tasks:listView.viewCompleted")}</span>
                   </button>
@@ -436,7 +436,7 @@ export const ListView: React.FC<ListViewProps> = ({
                       <MoreHorizontal className="h-3.5 w-3.5" />
                     </button>
                     {openActionMenuId === task.id && (
-                      <div
+                      <div data-glass-surface="popover"
                         role="menu"
                         aria-label={tr("tasks:listView.actions", { value0: task.title })}
                         style={{ maxHeight: actionMenuMaxHeight ?? undefined }}

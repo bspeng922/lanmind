@@ -167,7 +167,7 @@ export function DesktopAgendaStream({
                 <button
                   type="button"
                   onClick={() => onOpenNewTask(day.dateStr)}
-                  className={`desktop-cal-agenda-empty flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-xs transition-colors text-left border border-dashed border-transparent hover:border-current/20 ${
+                  className={`glass-choice desktop-cal-agenda-empty flex items-center gap-1.5 py-1.5 px-2 rounded-lg text-xs transition-colors text-left border border-dashed border-transparent hover:border-current/20 ${
                     isLight ? 'text-slate-400 hover:text-slate-600' : 'text-slate-500 hover:text-slate-300'
                   }`}
                 >

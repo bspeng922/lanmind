@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ModelFetchModal — 从上游获取模型后的勾选启用弹窗。
  *
@@ -102,7 +103,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题栏 */}
         <div className="flex shrink-0 items-center justify-between border-b border-edge px-5 py-3.5 bg-canvas/40">
           <div>
@@ -135,10 +136,11 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
               />
             </div>
 
-            <div className="flex rounded-lg border border-edge bg-canvas/60 p-0.5 text-xs font-semibold">
+            <div className="glass-segments flex rounded-lg border border-edge bg-canvas/60 p-0.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setActiveTab("all")}
+                aria-pressed={activeTab === 'all'}
                 className={`flex-1 rounded-md py-1 text-center transition-colors ${
                   activeTab === "all" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
                 }`}
@@ -148,6 +150,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab("new")}
+                aria-pressed={activeTab === 'new'}
                 className={`flex-1 rounded-md py-1 text-center transition-colors ${
                   activeTab === "new" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
                 }`}
@@ -157,6 +160,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab("existing")}
+                aria-pressed={activeTab === 'existing'}
                 className={`flex-1 rounded-md py-1 text-center transition-colors ${
                   activeTab === "existing" ? "bg-accent text-on-accent" : "text-sub hover:text-main"
                 }`}
@@ -198,7 +202,7 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
                   return (
                     <label
                       key={id}
-                      className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-xs transition-colors cursor-pointer select-none text-left w-full ${
+                      className={`glass-choice flex items-center gap-2.5 rounded-xl border p-2.5 text-xs transition-colors cursor-pointer select-none text-left w-full ${
                         isChecked
                           ? "border-accent/40 bg-accent/10 text-main font-medium"
                           : "border-edge bg-canvas/40 hover:border-accent/20 text-sub hover:text-main"
@@ -228,17 +232,17 @@ export const ModelFetchModal: React.FC<ModelFetchModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+              className="glass-action rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
             >
               {tr("ai:fetchModels.cancel")}
             </button>
-            <button
+            <UiGlassButton
               type="button"
               onClick={handleSave}
               className="rounded-xl bg-accent px-5 py-1.5 text-xs font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-soft"
             >
               {tr("ai:fetchModels.save")}
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>

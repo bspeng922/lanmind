@@ -338,7 +338,8 @@ export const ExcelPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
               <button
                 key={name}
                 onClick={() => selectSheet(name)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-medium transition-all flex-shrink-0 ${
+                aria-pressed={isActive}
+                className={`glass-choice flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-medium transition-all flex-shrink-0 ${
                   isActive
                     ? 'bg-emerald-500/20 text-success border border-emerald-500/40 shadow-soft'
                     : 'border border-edge bg-surface/60 text-sub hover:text-main hover:bg-hover'

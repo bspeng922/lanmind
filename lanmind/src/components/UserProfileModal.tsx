@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { tr, useLocale } from "../i18n";
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from '../types';
@@ -105,7 +106,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="ui-dialog-fit bg-surface border border-edge rounded-2xl max-w-md w-full overflow-y-auto p-6 space-y-5 shadow-popover animate-in fade-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" className="ui-dialog-fit bg-surface border border-edge rounded-2xl max-w-md w-full overflow-y-auto p-6 space-y-5 shadow-popover animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between pb-3 border-b border-edge">
           <div className="flex items-center space-x-2 text-info">
             <UserCheck className="w-5 h-5" />
@@ -176,7 +177,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     setUploadedImage(null);
                     setAvatar('👨‍💻');
                   }}
-                  className="px-2.5 py-2 bg-danger/10 text-danger border border-rose-500/30 rounded-xl hover:bg-danger/10"
+                  className="glass-action px-2.5 py-2 bg-danger/10 text-danger border border-rose-500/30 rounded-xl hover:bg-danger/10"
                   title={tr("chat:userProfileModal.clearAvatarImage")}
                 >
                   <X className="w-4 h-4" />
@@ -196,6 +197,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     setCustomAvatarInput('');
                     setUploadedImage(null);
                   }}
+                  aria-pressed={avatar === emoji && !customAvatarInput && !uploadedImage}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center text-lg transition-all ${
                     avatar === emoji && !customAvatarInput && !uploadedImage
                       ? 'bg-accent text-on-accent scale-110 shadow-panel ring-2 ring-accent/45'
@@ -252,7 +254,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               className="ui-cancel-button px-4 py-2 rounded-full font-semibold"
             >
               {tr("chat:userProfileModal.cancel")}</button>
-            <button
+            <UiGlassButton
               type="submit"
               disabled={loading || Boolean(imageProgress)}
               className="theme-btn-primary px-5 py-2 font-bold rounded-xl shadow-panel flex items-center gap-1.5"
@@ -265,7 +267,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   <span>{tr("chat:userProfileModal.saveProfile")}</span>
                 </>
               )}
-            </button>
+            </UiGlassButton>
           </div>
         </form>
       </div>

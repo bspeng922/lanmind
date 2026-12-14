@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * AIShareModal — AI 对话局域网分享弹窗（与知识库分享保持一致体验）。
  *
@@ -108,7 +109,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-150">
-      <div
+      <div data-glass-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-label={tr('ai:share.shareTitle')}
@@ -181,7 +182,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
               <button type="button" disabled={busy || !serverRunning} onClick={() => void updateShare(false)}
                 className="theme-btn-secondary rounded-lg px-3 py-2 text-xs">{tr('ai:share.createSnapshotLink')}</button>
               {shareId && <button type="button" disabled={busy} onClick={() => void updateShare(true)}
-                className="rounded-lg border border-danger/20 px-3 py-2 text-xs text-danger hover:bg-danger/10">{tr('ai:share.revokeSnapshotLink')}</button>}
+                className="glass-action rounded-lg border border-danger/20 px-3 py-2 text-xs text-danger hover:bg-danger/10">{tr('ai:share.revokeSnapshotLink')}</button>}
             </div>
             {shareId && <div className="flex items-center gap-2">
               <input
@@ -190,7 +191,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
                 aria-label={tr('ai:share.webLink')}
                 className="min-w-0 flex-1 rounded-xl border border-subtle bg-input/70 px-3 py-2 font-mono text-xs text-main outline-none select-all"
               />
-              <button
+              <UiGlassButton
                 type="button"
                 onClick={() => handleCopy(webShareUrl)}
                 disabled={!serverRunning || busy}
@@ -211,7 +212,7 @@ export const AIShareModal: React.FC<AIShareModalProps> = ({
                     <span>{tr('ai:share.copyLink')}</span>
                   </>
                 )}
-              </button>
+              </UiGlassButton>
             </div>}
             {!serverRunning && (
               <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-400">

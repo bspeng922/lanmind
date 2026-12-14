@@ -80,7 +80,7 @@ export function VaultHeaderActions({
         </Button>
 
         {moreOpen && (
-          <div
+          <div data-glass-surface="popover"
             role="menu"
             aria-label={tr('vault:more')}
             className="absolute right-0 top-full mt-1.5 z-50 w-48 rounded-xl border border-edge bg-surface/95 backdrop-blur-md p-1.5 shadow-popover select-none animate-in fade-in zoom-in-95 duration-100"

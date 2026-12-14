@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { tr, useLocale } from "../i18n";
 /**
  * PPTPresentationView — Renders the generated PPT presentation plan and slides cards.
@@ -52,25 +53,25 @@ export const PPTPresentationView: React.FC<PPTPresentationViewProps> = ({
           <button
             type="button"
             onClick={onBackToTasks}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-edge bg-card px-3 text-xs text-sub transition-colors hover:bg-hover hover:text-main"
+            className="glass-action flex h-9 items-center gap-1.5 rounded-lg border border-edge bg-card px-3 text-xs text-sub transition-colors hover:bg-hover hover:text-main"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {tr("reports:pPTPresentationView.backToTasks")}</button>
-          <button
+          <UiGlassButton
             type="button"
             onClick={onExportPPT}
             disabled={loading || !hasSelectedTemplate}
             className="report-studio-primary flex h-9 flex-shrink-0 items-center gap-2 rounded-lg px-4 text-xs font-semibold disabled:opacity-50"
           >
             <Presentation className="h-4 w-4" />
-            {tr("reports:pPTPresentationView.exportPresentation")}</button>
+            {tr("reports:pPTPresentationView.exportPresentation")}</UiGlassButton>
         </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <div className="mx-auto max-w-5xl space-y-3">
           {presentationPlan.slides.map((slide, index) => (
-            <article key={slide.id} className="rounded-xl border border-edge bg-card p-4 shadow-soft">
+            <article data-glass-surface="card" key={slide.id} className="rounded-xl border border-edge bg-card p-4 shadow-soft">
               <div className="flex items-start gap-3">
                 <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-feature/15 text-xs font-semibold tabular-nums text-feature">
                   {index + 1}

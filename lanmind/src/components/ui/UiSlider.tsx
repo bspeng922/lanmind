@@ -1,17 +1,7 @@
-/**
- * UiSlider — Unified full-width Apple macOS Liquid Glass slider with optional aligned scale ticks.
- *
- * CALLING SPEC:
- *   <UiSlider min={0} max={100} value={val} onChange={(next) => ...} ticks={[...]} />
- *
- * SIDE EFFECTS / COMPATIBILITY:
- *   - Uses a full-width CSS track (`20px` capsule thumb) aligned by exact linear formula
- *     `calc(10px + (100% - 20px) * progress)` so thumb center, track fill, and tick pips
- *     line up identically without dead end gaps or WebGL2 backdrop-mask clipping.
- */
-
 import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
+import { UiGlassMaterial } from './UiGlassMaterial';
+import { useGlassOptics } from './useGlassOptics';
 
 export interface UiSliderTick {
   value: number;
@@ -57,6 +47,7 @@ export const UiSlider: React.FC<UiSliderProps> = ({
   onChange,
 }) => {
   const { glassEffectEnabled } = useTheme();
+  const optical = useGlassOptics() && !disabled;
   const progress = computeFraction(value, min, max);
   const sliderStyle = {
     '--ui-slider-progress': String(progress),
@@ -115,7 +106,9 @@ export const UiSlider: React.FC<UiSliderProps> = ({
           <div aria-hidden="true" className="lg-slider-track">
             <div className="lg-slider-fill" />
           </div>
-          <div aria-hidden="true" className="lg-slider-thumb" />
+          <div aria-hidden="true" className="lg-slider-thumb" data-glass-host={optical ? '' : undefined}>
+            {optical && <UiGlassMaterial material="tinted" trigger=".lg-slider" pull={false} />}
+          </div>
           <input
             type="range"
             min={min}

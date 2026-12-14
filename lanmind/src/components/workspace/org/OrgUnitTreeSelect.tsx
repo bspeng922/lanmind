@@ -346,7 +346,7 @@ export const OrgUnitTreeSelect: React.FC<OrgUnitTreeSelectProps> = ({
   };
 
   const menu = isOpen ? (
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       id={listboxId}
       role="listbox"

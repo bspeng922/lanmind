@@ -142,7 +142,7 @@ export const ChildTaskItemCard: React.FC<ChildTaskItemCardProps> = ({
           <button
             type="button"
             onClick={onToggleExpand}
-            className="hidden sm:inline-flex items-center gap-1 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent hover:bg-accent/20 transition-colors shrink-0"
+            className="glass-choice hidden sm:inline-flex items-center gap-1 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent hover:bg-accent/20 transition-colors shrink-0"
             title={tr('tasks:childTasksEditor.hasDescription')}
           >
             <FileText className="h-3 w-3" />
@@ -178,7 +178,7 @@ export const ChildTaskItemCard: React.FC<ChildTaskItemCardProps> = ({
         <button
           type="button"
           onClick={onToggleExpand}
-          className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors shrink-0 ${
+          className={`glass-choice inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors shrink-0 ${
             isExpanded
               ? 'bg-hover text-main'
               : 'text-sub hover:bg-hover hover:text-main'

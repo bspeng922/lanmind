@@ -1,18 +1,19 @@
-@layer theme, base, components, utilities, theme-variants;
+@layer theme, base, app-components, utilities, theme-variants;
 @import "tailwindcss" source("./");
 @source "../plugins";
 @source "../*.html";
 @import "./styles/layout-tokens.css" layer(theme);
 @import "./styles/themes/index.css";
 @import "./styles/base.css" layer(base);
-@import "./styles/components.css" layer(components);
+@import "./styles/components.css" layer(app-components);
 @import "./styles/component-variants.css" layer(theme-variants);
-@import "./styles/controls.css" layer(components);
-@import "./styles/task-editor.css" layer(components);
-@import "./styles/task-list.css" layer(components);
-@import "./styles/i18n.css" layer(components);
-@import "./styles/layout.css" layer(components);
+@import "./styles/controls.css" layer(app-components);
+@import "./styles/task-editor.css" layer(app-components);
+@import "./styles/task-list.css" layer(app-components);
+@import "./styles/i18n.css" layer(app-components);
+@import "./styles/layout.css" layer(app-components);
 @import "./styles/glass-effect.css" layer(theme-variants);
+@import "./styles/glass-components.css" layer(theme-variants);
 @import "./styles/glisse-overrides.css";
 
 /* Tailwind variants and alpha modifiers apply to complete semantic utilities. */

@@ -318,7 +318,7 @@ export const ScreenshotSelection: React.FC<Props> = ({
   return (
     <div
       ref={surfaceRef}
-      className="fixed inset-0 overflow-hidden bg-black select-none"
+      className="screenshot-selection fixed inset-0 overflow-hidden bg-black select-none"
       style={{ cursor: getCursor(), touchAction: 'none' }}
       aria-label={tr('chat:screenshot.selectRegion')}
       onPointerDown={(event) => {
@@ -603,7 +603,7 @@ export const ScreenshotSelection: React.FC<Props> = ({
             onChange={(e) => setActiveTextInput({ ...activeTextInput, text: e.target.value })}
             onBlur={commitTextInput}
             placeholder={tr('chat:screenshot.textPlaceholder')}
-            className="rounded border border-sky-400 bg-slate-900/90 p-1.5 shadow-lg outline-none resize-none font-semibold text-white"
+            className="screenshot-text-input rounded border border-sky-400 bg-slate-900/90 p-1.5 shadow-lg outline-none resize-none font-semibold text-white"
             style={{
               color,
               fontSize: `${fontSize}px`,
@@ -617,7 +617,7 @@ export const ScreenshotSelection: React.FC<Props> = ({
       )}
 
       {/* Top hint notification */}
-      <div className="absolute top-5 left-1/2 -translate-x-1/2 rounded-lg bg-black/80 px-4 py-2 text-sm text-white pointer-events-none shadow-md">
+      <div data-theme="dark" className="screenshot-hint absolute top-5 left-1/2 -translate-x-1/2 rounded-lg bg-black/80 px-4 py-2 text-sm text-white pointer-events-none shadow-md">
         {error || tr('chat:screenshot.selectionHint')}
       </div>
 

@@ -1,3 +1,5 @@
+import { UiGlassButton } from './ui/UiGlassButton';
+import { handleGlassTabKeyDown, UiGlassLens } from './ui/UiGlassLens';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /**
@@ -392,13 +394,14 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
             {tr("reports:lLMReportStudio.chooseAPeriodAndProjectReviewThe")}
           </p>
         </div>
-        <div className="report-studio-tabs flex shrink-0 items-center rounded-lg bg-muted p-1">
+        <div className="report-studio-tabs glass-segments flex shrink-0 items-center rounded-lg bg-muted p-1">
           <button
             type="button"
             onClick={() => {
               setActiveTab('report');
               setReportError('');
             }}
+            aria-pressed={activeTab === 'report'}
             data-active={activeTab === 'report'}
             className="report-studio-tab flex items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
           >
@@ -411,6 +414,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
               setActiveTab('ppt');
               setReportError('');
             }}
+            aria-pressed={activeTab === 'ppt'}
             data-active={activeTab === 'ppt'}
             className="report-studio-tab flex items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
           >
@@ -434,6 +438,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => changeReportType(item.id)}
+                  aria-pressed={reportType === item.id}
                   data-active={reportType === item.id}
                   title={item.label}
                   className="report-studio-period flex min-w-0 items-center justify-center rounded px-1 text-center text-xs font-medium transition-colors"
@@ -456,6 +461,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => changePeriodPreset(item.id)}
+                    aria-pressed={periodPreset === item.id}
                     data-active={periodPreset === item.id}
                     title={item.label}
                     className="report-studio-period flex min-w-0 items-center justify-center rounded px-1.5 text-center text-xs font-medium transition-colors"
@@ -535,7 +541,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                 type="button"
                 onClick={handleExportPeriodTasks}
                 disabled={!periodTasks.length || exportingTasks}
-                className="flex h-8 items-center justify-center gap-1.5 rounded border border-edge px-2.5 text-xs font-semibold text-main hover:bg-hover disabled:opacity-50"
+                className="glass-action flex h-8 items-center justify-center gap-1.5 rounded border border-edge px-2.5 text-xs font-semibold text-main hover:bg-hover disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 {tr('reports:lLMReportStudio.exportPeriodTasks')}
@@ -637,27 +643,37 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
               /* Report has been generated: Show Markdown & Raw tasks tabs */
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-3 border-b border-edge px-4 py-3 sm:px-5">
-                  <div className="report-studio-tabs flex h-9 items-center rounded-md p-1" role="tablist" aria-label={tr("reports:lLMReportStudio.chooseReportView")}>
+                  <div className="report-studio-tabs glass-tabs flex h-9 items-center rounded-md p-1" data-glass-host role="tablist" onKeyDown={handleGlassTabKeyDown} aria-label={tr("reports:lLMReportStudio.chooseReportView")}>
+                    <UiGlassLens value={reportResultView} />
                     <button
                       type="button"
                       role="tab"
                       aria-selected={reportResultView === 'markdown'}
+                      tabIndex={reportResultView === 'markdown' ? 0 : -1}
                       data-active={reportResultView === 'markdown'}
                       onClick={() => setReportResultView('markdown')}
                       className="report-studio-tab flex h-7 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors"
                     >
-                      <FileText className="h-3.5 w-3.5" />
-                      {tr("reports:lLMReportStudio.report")}</button>
+                      {reportResultView === 'markdown' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+                      <span className="glass-tab-label flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        {tr("reports:lLMReportStudio.report")}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       role="tab"
                       aria-selected={reportResultView === 'tasks'}
+                      tabIndex={reportResultView === 'tasks' ? 0 : -1}
                       data-active={reportResultView === 'tasks'}
                       onClick={() => setReportResultView('tasks')}
                       className="report-studio-tab flex h-7 items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors"
                     >
-                      <ListChecks className="h-3.5 w-3.5" />
-                      {tr("reports:lLMReportStudio.sourceTasks")}{generatedReport.sourceTasks?.length ?? periodTasks.length})
+                      {reportResultView === 'tasks' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+                      <span className="glass-tab-label flex items-center gap-1.5">
+                        <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{tr("reports:lLMReportStudio.sourceTasks")}{generatedReport.sourceTasks?.length ?? periodTasks.length})</span>
+                      </span>
                     </button>
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-2">
@@ -668,7 +684,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                       type="button"
                       onClick={handleGenerateReport}
                       disabled={loading}
-                      className="flex h-8 items-center justify-center gap-1.5 rounded border border-subtle bg-surface px-3 text-xs text-sub transition-colors hover:bg-hover disabled:opacity-50"
+                      className="glass-action flex h-8 items-center justify-center gap-1.5 rounded border border-subtle bg-surface px-3 text-xs text-sub transition-colors hover:bg-hover disabled:opacity-50"
                       title={tr("reports:lLMReportStudio.regenerateTheReportFromTasksInThis")}
                     >
                       {loading ? (
@@ -681,7 +697,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyReportText}
-                      className="flex h-8 items-center justify-center gap-1.5 rounded border border-subtle bg-surface px-3 text-xs text-sub transition-colors hover:bg-hover"
+                      className="glass-action flex h-8 items-center justify-center gap-1.5 rounded border border-subtle bg-surface px-3 text-xs text-sub transition-colors hover:bg-hover"
                     >
                       {copiedSuccess ? <Check className="h-3.5 w-3.5 text-success" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
                       {copiedSuccess ? tr("reports:lLMReportStudio.copied") : tr("reports:lLMReportStudio.copyMarkdown")}
@@ -689,7 +705,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     <button
                       type="button"
                       onClick={handleClearGeneratedReport}
-                      className="flex h-8 items-center justify-center gap-1.5 rounded border border-danger/30 bg-danger/10 px-3 text-xs text-danger transition-colors hover:border-danger/60 hover:bg-danger/20"
+                      className="glass-action flex h-8 items-center justify-center gap-1.5 rounded border border-danger/30 bg-danger/10 px-3 text-xs text-danger transition-colors hover:border-danger/60 hover:bg-danger/20"
                       title={tr("reports:lLMReportStudio.clearTheReportAndReturnToThe")}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -726,7 +742,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                       {tr("reports:lLMReportStudio.matched")}<strong className="font-semibold text-main">{periodTasks.length}</strong> {tr("reports:lLMReportStudio.tasks")}</span>
                   </div>
 
-                  <button
+                  <UiGlassButton
                     type="button"
                     onClick={handleGenerateReport}
                     disabled={loading || periodTasks.length === 0}
@@ -738,7 +754,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                       <Sparkles className="h-3.5 w-3.5" />
                     )}
                     <span>{loading ? tr("reports:lLMReportStudio.analyzing") : tr("reports:lLMReportStudio.generateReport")}</span>
-                  </button>
+                  </UiGlassButton>
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-visible bg-surface/40 lg:overflow-y-auto">
@@ -776,7 +792,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     {tr("reports:lLMReportStudio.matched")}<strong className="font-semibold text-main">{periodTasks.length}</strong> {tr("reports:lLMReportStudio.tasks")}</span>
                 </div>
 
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={handleGeneratePPT}
                   disabled={loading || periodTasks.length === 0}
@@ -788,7 +804,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
                     <Presentation className="h-3.5 w-3.5" />
                   )}
                   <span>{loading ? tr("reports:lLMReportStudio.planningSlides") : tr("reports:lLMReportStudio.generateSlidePlan")}</span>
-                </button>
+                </UiGlassButton>
               </div>
 
               <div className="min-h-0 flex-1 overflow-visible bg-surface/40 lg:overflow-y-auto">

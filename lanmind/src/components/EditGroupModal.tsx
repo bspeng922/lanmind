@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { currentLocale } from '../i18n/core';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
@@ -179,7 +180,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
         className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="ui-dialog-fit flex flex-col w-full max-w-md bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
+        <div data-glass-surface="dialog" className="ui-dialog-fit flex flex-col w-full max-w-md bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-edge bg-canvas/40">
             <div className="flex items-center space-x-2.5">
@@ -306,7 +307,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
                   className="ui-cancel-button px-3.5 py-1.5 rounded-xl text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {tr("chat:editGroupModal.cancel")}</button>
-                <button
+                <UiGlassButton
                   type="submit"
                   disabled={!isAdmin || isBusy}
                   className="theme-btn-primary px-4 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -319,7 +320,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
                   ) : (
                     <span>{tr("chat:editGroupModal.saveChanges")}</span>
                   )}
-                </button>
+                </UiGlassButton>
               </div>
             </div>
           </form>

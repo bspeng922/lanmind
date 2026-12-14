@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
@@ -277,7 +278,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Right: Quick Action Controls & Panel Toggle */}
       <div data-no-drag className={`app-header-actions flex items-center gap-1 ${isMac ? 'pr-3' : 'pr-1'}`}>
         {/* Primary Action Button */}
-        <button
+        <UiGlassButton
           type="button"
           onClick={onOpenQuickAdd}
           className="theme-btn-primary inline-flex h-8 w-8 items-center justify-center rounded-md p-0 text-xs transition-colors"
@@ -285,7 +286,7 @@ export const Header: React.FC<HeaderProps> = ({
           aria-label={tr("common:header.quickAddTask")}
         >
           <Plus className="h-4 w-4" />
-        </button>
+        </UiGlassButton>
 
         {/* Risk Scanner Alert */}
         <button

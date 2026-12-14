@@ -97,6 +97,8 @@
     const palette = resolveColors(theme);
     const l = labels(currentLocale);
     if (barEl) {
+      barEl.toggleAttribute('data-glass-effect', theme?.glassEffect === true);
+      barEl.style.setProperty('--lm-glass-tint', theme?.id === 'light' ? 'rgba(248, 250, 255, 0.86)' : 'rgba(23, 29, 40, 0.88)');
       barEl.style.setProperty('--lm-surface', palette.surface);
       barEl.style.setProperty('--lm-border', palette.border);
       barEl.style.setProperty('--lm-text', palette.text);
@@ -189,6 +191,22 @@
         -webkit-user-select: none;
         box-sizing: border-box;
       }
+      @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+        .bar[data-glass-effect] {
+          background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), transparent 46%), var(--lm-glass-tint);
+          -webkit-backdrop-filter: blur(20px) saturate(145%);
+          backdrop-filter: blur(20px) saturate(145%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+      }
+      @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+        .bar[data-glass-effect] {
+          background: var(--lm-surface);
+          -webkit-backdrop-filter: none;
+          backdrop-filter: none;
+          box-shadow: none;
+        }
+      }
       .drag {
         flex: 1;
         min-width: 0;
@@ -245,6 +263,14 @@
         cursor: pointer;
         outline: none;
         transition: background-color 120ms ease, color 120ms ease;
+      }
+      .btn:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -3px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .bar[data-glass-effect] .btn > :is(svg, span) { transition: transform 140ms ease; }
+        .bar[data-glass-effect] .btn:active > :is(svg, span) { transform: scale(0.9); }
       }
       .btn:hover {
         background: var(--lm-hover, rgba(255,255,255,0.08));

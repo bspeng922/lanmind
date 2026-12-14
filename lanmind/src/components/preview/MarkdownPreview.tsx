@@ -230,35 +230,40 @@ export const MarkdownPreview: React.FC<Props> = ({ content, fileName }) => {
       {/* Top Controls Toolbar */}
       <div className="flex flex-wrap items-center justify-between border-b border-edge bg-surface px-4 py-2.5 text-xs">
         {/* Left: View Mode Toggle */}
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setViewMode('preview')}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
-              viewMode === 'preview'
-                ? 'bg-sky-500/20 text-info border border-sky-500/40 shadow-soft'
-                : 'text-sub hover:text-main hover:bg-hover/60'
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>{tr("common:markdownPreview.formattedView")}</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="glass-segments flex items-center gap-1.5">
+            <button
+              onClick={() => setViewMode('preview')}
+              aria-pressed={viewMode === 'preview'}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
+                viewMode === 'preview'
+                  ? 'bg-sky-500/20 text-info border border-sky-500/40 shadow-soft'
+                  : 'text-sub hover:text-main hover:bg-hover/60'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>{tr("common:markdownPreview.formattedView")}</span>
+            </button>
 
-          <button
-            onClick={() => setViewMode('source')}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
-              viewMode === 'source'
-                ? 'bg-sky-500/20 text-info border border-sky-500/40 shadow-soft'
-                : 'text-sub hover:text-main hover:bg-hover/60'
-            }`}
-          >
-            <Code className="h-3.5 w-3.5" />
-            <span>{tr("common:markdownPreview.sourceView")}</span>
-          </button>
+            <button
+              onClick={() => setViewMode('source')}
+              aria-pressed={viewMode === 'source'}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
+                viewMode === 'source'
+                  ? 'bg-sky-500/20 text-info border border-sky-500/40 shadow-soft'
+                  : 'text-sub hover:text-main hover:bg-hover/60'
+              }`}
+            >
+              <Code className="h-3.5 w-3.5" />
+              <span>{tr("common:markdownPreview.sourceView")}</span>
+            </button>
+          </div>
 
           {viewMode === 'preview' && tocList.length > 0 && (
             <button
+              aria-pressed={showToc}
               onClick={() => setShowToc(!showToc)}
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
+              className={`glass-action flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
                 showToc
                   ? 'bg-card text-info border border-subtle'
                   : 'text-sub hover:text-main'
@@ -275,7 +280,7 @@ export const MarkdownPreview: React.FC<Props> = ({ content, fileName }) => {
         <div className="flex items-center gap-2">
           <button
             onClick={handleCopyAll}
-            className="flex items-center gap-1.5 rounded-lg border border-edge bg-surface px-3 py-1.5 text-xs text-sub hover:border-subtle hover:text-main transition-colors"
+            className="glass-action flex items-center gap-1.5 rounded-lg border border-edge bg-surface px-3 py-1.5 text-xs text-sub hover:border-subtle hover:text-main transition-colors"
           >
             {copiedAll ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copiedAll ? tr("common:markdownPreview.fullTextCopied") : tr("common:markdownPreview.copyFullText")}</span>

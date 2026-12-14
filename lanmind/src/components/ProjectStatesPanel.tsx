@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { tr, useLocale } from '../i18n';
@@ -228,7 +229,7 @@ export const ProjectStatesPanel: React.FC<ProjectStatesPanelProps> = ({
           <h4 className="text-sm font-semibold text-main">{tr('tasks:stateEditor.title')}</h4>
           <p className="mt-0.5 text-xs text-sub">{tr('tasks:stateEditor.reorderHint')}</p>
         </div>
-        <button
+        <UiGlassButton
           type="button"
           onClick={() => handleAdd('unstarted')}
           disabled={Boolean(pendingId?.startsWith('new:'))}
@@ -236,7 +237,7 @@ export const ProjectStatesPanel: React.FC<ProjectStatesPanelProps> = ({
         >
           <Plus className="h-3.5 w-3.5" />
           {tr('tasks:stateEditor.addState')}
-        </button>
+        </UiGlassButton>
       </div>
 
       {errorMsg && (
@@ -359,7 +360,7 @@ export const ProjectStatesPanel: React.FC<ProjectStatesPanelProps> = ({
                           disabled={state.isDefault || isPending}
                           title={state.isDefault ? tr('tasks:stateEditor.defaultState') : tr('tasks:stateEditor.markAsDefault')}
                           aria-label={state.isDefault ? tr('tasks:stateEditor.defaultState') : tr('tasks:stateEditor.markAsDefault')}
-                          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                          className={`glass-choice inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
                             state.isDefault
                               ? 'border border-warning/30 bg-warning/10 text-warning cursor-default'
                               : 'border border-transparent text-sub hover:border-edge hover:bg-hover hover:text-main'

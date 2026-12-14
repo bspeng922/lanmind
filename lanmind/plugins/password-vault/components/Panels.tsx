@@ -371,9 +371,10 @@ export function SettingsPanel({ client, data, onClose }: { client: VaultClient; 
     >
       <div className="space-y-4">
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 border-b border-edge pb-2">
+        <div className="glass-segments vault-settings-tabs flex items-center gap-1.5 border-b border-edge pb-2">
           <button
             type="button"
+            aria-pressed={activeTab === 'general'}
             onClick={() => setActiveTab('general')}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'general' ? 'bg-accent/15 text-accent border border-accent/20' : 'text-sub hover:bg-hover'
@@ -384,6 +385,7 @@ export function SettingsPanel({ client, data, onClose }: { client: VaultClient; 
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === 'policy'}
             onClick={() => setActiveTab('policy')}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'policy' ? 'bg-accent/15 text-accent border border-accent/20' : 'text-sub hover:bg-hover'
@@ -394,6 +396,7 @@ export function SettingsPanel({ client, data, onClose }: { client: VaultClient; 
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === 'password'}
             onClick={() => setActiveTab('password')}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'password' ? 'bg-accent/15 text-accent border border-accent/20' : 'text-sub hover:bg-hover'

@@ -1,5 +1,7 @@
+import { UiGlassButton } from '../components/ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
-import { tr, useLocale } from "../i18n";
+import { tr } from '../i18n/core';
+import { useLocale } from '../i18n/preferences';
 /**
  * SenderPanel — Optical QR Code Sender Component.
  *
@@ -193,13 +195,13 @@ export function SenderPanel({ active = true }: { active?: boolean }) {
           />
         </label>
 
-        <button
+        <UiGlassButton
           className="optical-primary"
           disabled={!file || preparing}
           onClick={() => void prepare()}
         >
           {preparing ? `${preparePhase} ${prepareProgress}%` : tr("optical:senderPanel.prepareQrCodes")}
-        </button>
+        </UiGlassButton>
 
         {error && <p className="optical-error">{localizeMessage(error)}</p>}
 
@@ -255,14 +257,14 @@ export function SenderPanel({ active = true }: { active?: boolean }) {
             <RotateCcw size={15} />
             <span>{tr("optical:senderPanel.previousFrame")}</span>
           </button>
-          <button
+          <UiGlassButton
             className="optical-primary optical-play"
             disabled={!packetCount}
             onClick={() => setPlaying((value) => !value)}
           >
             {playing ? <Pause size={15} /> : <Play size={15} />}
             <span>{playing ? tr("optical:senderPanel.pause") : tr("optical:senderPanel.play")}</span>
-          </button>
+          </UiGlassButton>
           <button
             title={tr("optical:senderPanel.resetToFirstFrame")}
             disabled={!packetCount}

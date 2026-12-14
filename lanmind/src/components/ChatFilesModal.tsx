@@ -100,7 +100,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}>
-      <div className="ui-dialog-fit flex flex-col w-full max-w-xl bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" className="ui-dialog-fit flex flex-col w-full max-w-xl bg-surface border border-subtle/80 rounded-2xl shadow-popover overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-edge bg-canvas/40">
           <div className="flex items-center space-x-2.5">
@@ -138,10 +138,11 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
               className="w-full pl-9 pr-3 py-1.5 bg-canvas/60 border border-subtle/80 rounded-xl text-xs text-main placeholder-quiet focus:outline-none focus:border-accent/50 transition-colors"
             />
           </div>
-          <div className="flex items-center space-x-1 p-0.5 bg-canvas/80 border border-edge rounded-xl self-stretch sm:self-auto justify-center">
+          <div className="glass-segments flex items-center space-x-1 p-0.5 bg-canvas/80 border border-edge rounded-xl self-stretch sm:self-auto justify-center">
             <button
               type="button"
               onClick={() => setActiveCategory('all')}
+              aria-pressed={activeCategory === 'all'}
               className={`px-2.5 py-1 text-xs rounded-lg transition-colors font-medium ${
                 activeCategory === 'all'
                   ? 'bg-blue-600 text-on-solid shadow-soft'
@@ -151,6 +152,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveCategory('doc')}
+              aria-pressed={activeCategory === 'doc'}
               className={`px-2.5 py-1 text-xs rounded-lg transition-colors font-medium ${
                 activeCategory === 'doc'
                   ? 'bg-blue-600 text-on-solid shadow-soft'
@@ -161,6 +163,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveCategory('image')}
+              aria-pressed={activeCategory === 'image'}
               className={`px-2.5 py-1 text-xs rounded-lg transition-colors font-medium ${
                 activeCategory === 'image'
                   ? 'bg-blue-600 text-on-solid shadow-soft'
@@ -248,7 +251,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onDownloadFile(msg)}
-                      className="p-1.5 bg-blue-500/10 hover:bg-blue-600/20 text-info hover:text-info rounded-lg text-xs flex items-center space-x-1 border border-blue-500/20 transition-colors"
+                      className="glass-action p-1.5 bg-blue-500/10 hover:bg-blue-600/20 text-info hover:text-info rounded-lg text-xs flex items-center space-x-1 border border-blue-500/20 transition-colors"
                       title={tr("chat:chatFilesModal.downloadSaveAs")}
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -267,7 +270,7 @@ export const ChatFilesModal: React.FC<ChatFilesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl bg-card hover:bg-hover text-main text-xs font-semibold transition-colors"
+            className="glass-action px-3.5 py-1.5 rounded-xl bg-card hover:bg-hover text-main text-xs font-semibold transition-colors"
           >
             {tr("chat:chatFilesModal.complete")}</button>
         </div>

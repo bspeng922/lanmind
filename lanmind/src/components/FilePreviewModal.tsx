@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { currentLocale } from '../i18n/core';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
@@ -269,7 +270,7 @@ export const FilePreviewModal: React.FC<Props> = ({
       aria-modal="true"
       aria-label={tr("common:filePreviewModal.preview", { value0: name })}
     >
-      <div
+      <div data-glass-surface="dialog"
         className={`flex w-full flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover transition-all ${
           isFullscreen ? 'h-full max-h-full max-w-full rounded-none' : 'max-h-[92vh] max-w-6xl h-[88vh]'
         }`}
@@ -296,7 +297,7 @@ export const FilePreviewModal: React.FC<Props> = ({
             {isTxt && textContent && (
               <button
                 onClick={handleCopyText}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-card/80 px-2.5 text-xs text-sub hover:text-main transition-colors"
+                className="glass-action flex h-8 items-center gap-1.5 rounded-lg border border-subtle bg-card/80 px-2.5 text-xs text-sub hover:text-main transition-colors"
                 title={tr("common:filePreviewModal.copyText")}
               >
                 {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
@@ -380,14 +381,14 @@ export const FilePreviewModal: React.FC<Props> = ({
             )}
 
             {/* Download Button */}
-            <button
+            <UiGlassButton
               onClick={handleDownload}
               className="theme-btn-primary flex h-8 items-center gap-1.5 px-3 text-xs font-semibold rounded-lg"
               title={tr("common:filePreviewModal.downloadFile")}
             >
               <Download className="h-3.5 w-3.5" />
               <span>{tr("common:filePreviewModal.download")}</span>
-            </button>
+            </UiGlassButton>
 
             {/* Fullscreen Toggle */}
             <button
@@ -421,8 +422,8 @@ export const FilePreviewModal: React.FC<Props> = ({
             <div className="flex h-full flex-col items-center justify-center py-24 text-center">
               <AlertCircle className="h-10 w-10 text-warning mb-3" />
               <p className="text-xs text-sub">{localizeMessage(error)}</p>
-              <button onClick={handleDownload} className="theme-btn-primary mt-4 px-4 py-2 text-xs font-semibold">
-                {tr("common:filePreviewModal.downloadToView")}</button>
+              <UiGlassButton onClick={handleDownload} className="theme-btn-primary mt-4 px-4 py-2 text-xs font-semibold">
+                {tr("common:filePreviewModal.downloadToView")}</UiGlassButton>
             </div>
           ) : isDocx && buffer ? (
             <React.Suspense fallback={null}><DocxPreview arrayBuffer={buffer} fileName={name} /></React.Suspense>
@@ -466,8 +467,8 @@ export const FilePreviewModal: React.FC<Props> = ({
             <div className="flex h-full flex-col items-center justify-center py-24 text-center text-quiet">
               <FileText className="h-12 w-12 mb-3 opacity-40" />
               <p className="text-xs">{tr("common:filePreviewModal.previewIsNotAvailableForThisFile")}</p>
-              <button onClick={handleDownload} className="theme-btn-primary mt-4 px-4 py-2 text-xs font-semibold">
-                {tr("common:filePreviewModal.downloadAndViewLocally")}</button>
+              <UiGlassButton onClick={handleDownload} className="theme-btn-primary mt-4 px-4 py-2 text-xs font-semibold">
+                {tr("common:filePreviewModal.downloadAndViewLocally")}</UiGlassButton>
             </div>
           )}
         </div>

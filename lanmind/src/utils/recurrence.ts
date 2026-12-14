@@ -1,5 +1,5 @@
 import { isPending } from './workItemState';
-import { tr } from "../i18n";
+import { tr } from "../i18n/core";
 import { RecurrenceRule, RecurrenceType, RecurrenceWeekday, Task } from '../types';
 import {
   formatLocalTaskDateTime,

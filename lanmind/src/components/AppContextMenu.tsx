@@ -72,7 +72,7 @@ export const AppContextMenu: React.FC<AppContextMenuProps> = ({
   }, [onClose]);
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       role="menu"
       data-theme={currentTheme.id}

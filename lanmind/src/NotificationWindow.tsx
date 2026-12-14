@@ -1,3 +1,4 @@
+import { UiGlassButton } from './components/ui/UiGlassButton';
 import { tr, useLocale, currentLocale } from "./i18n";
 import { ApiService } from './services/api';
 import { featureEnabled, useFeatures } from './modules/state';
@@ -62,7 +63,6 @@ const isTauriEnv = (): boolean =>
   typeof window !== 'undefined' &&
   Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
 
-const TICK_INTERVAL_MS = 50;
 const isTestReminder = (item: DesktopNotification) => item.kind === 'reminder' && item.id.startsWith('test:');
 
 export function NotificationWindow() {
@@ -76,23 +76,18 @@ export function NotificationWindow() {
   const [notifications, setNotifications] = useState<DesktopNotification[]>(() =>
     isTauriEnv() ? [] : DEMO_NOTIFICATIONS,
   );
-  const [progress, setProgress] = useState(100);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const durationMs = Math.max(3, notificationSettings.durationSeconds) * 1000;
+  const remainingMs = useRef(durationMs);
+  const [secondsLeft, setSecondsLeft] = useState(notificationSettings.durationSeconds);
   useEffect(() => {
     if (!enabledFeatures.chat) setNotifications(items => items.filter(item => item.kind !== 'message' && item.feature !== 'chat'));
   }, [enabledFeatures.chat]);
   const [isPaused, setIsPaused] = useState(false);
-  const isPausedRef = useRef(false);
   const [isSnoozeOpen, setIsSnoozeOpen] = useState(false);
-  const isSnoozeOpenRef = useRef(false);
   const snoozeRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-  }, [isPaused]);
-
-  useEffect(() => {
-    isSnoozeOpenRef.current = isSnoozeOpen;
-  }, [isSnoozeOpen]);
+  const countdownPaused = isPaused || isSnoozeOpen;
 
   // Synchronize notification settings changes across windows in real time
   useEffect(() => {
@@ -186,8 +181,6 @@ export function NotificationWindow() {
 
     // Hiding a native window need not produce a DOM mouseleave. A subsequent
     // popup must not inherit the previous popup's paused countdown or menu.
-    isPausedRef.current = false;
-    isSnoozeOpenRef.current = false;
     setIsPaused(false);
     setIsSnoozeOpen(false);
     if (hadNotifications.current && isTauriEnv()) {
@@ -429,27 +422,42 @@ export function NotificationWindow() {
   }, [current?.id, current?.expiresAt, removeNotification]);
 
   useEffect(() => {
-    if (!current || hasPluginActions || !notificationSettings.autoDismiss) {
-      setProgress(100);
-      return;
-    }
+    remainingMs.current = durationMs;
+    if (progressRef.current) progressRef.current.style.transform = 'scaleX(1)';
+    setSecondsLeft(Math.ceil(durationMs / 1000));
+  }, [current?.id, hasPluginActions, notificationSettings.autoDismiss, durationMs]);
 
-    setProgress(100);
-    const durationMs = Math.max(3, notificationSettings.durationSeconds) * 1000;
-    let remainingMs = durationMs;
-
-    const timer = window.setInterval(() => {
-      if (isPausedRef.current || isSnoozeOpenRef.current) return;
-      remainingMs = Math.max(0, remainingMs - TICK_INTERVAL_MS);
-      setProgress((remainingMs / durationMs) * 100);
-      if (remainingMs === 0) {
-        clearInterval(timer);
+  // Only the seconds label needs React updates. The bar can run on the compositor.
+  useEffect(() => {
+    if (!current || hasPluginActions || !notificationSettings.autoDismiss || countdownPaused) return;
+    const deadline = performance.now() + remainingMs.current;
+    const bar = progressRef.current;
+    const scale = (ms: number) => `scaleX(${ms / durationMs})`;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const animation = reduceMotion ? undefined : bar?.animate?.(
+      [{ transform: scale(remainingMs.current) }, { transform: scale(0) }],
+      { duration: remainingMs.current, easing: 'linear', fill: 'forwards' },
+    );
+    let timer: number;
+    const tick = () => {
+      const left = Math.max(0, deadline - performance.now());
+      if (left === 0) {
         dismissCurrent.current();
+        return;
       }
-    }, TICK_INTERVAL_MS);
-
-    return () => clearInterval(timer);
-  }, [current?.id, hasPluginActions, notificationSettings.autoDismiss, notificationSettings.durationSeconds]);
+      const seconds = Math.ceil(left / 1000);
+      setSecondsLeft(seconds);
+      if (bar && !animation) bar.style.transform = scale(left);
+      timer = window.setTimeout(tick, Math.ceil(left - (seconds - 1) * 1000));
+    };
+    tick();
+    return () => {
+      clearTimeout(timer);
+      remainingMs.current = Math.max(0, deadline - performance.now());
+      animation?.cancel();
+      if (bar) bar.style.transform = scale(remainingMs.current);
+    };
+  }, [current?.id, hasPluginActions, notificationSettings.autoDismiss, countdownPaused, durationMs]);
 
   useEffect(() => {
     const content = contentRef.current;
@@ -495,8 +503,11 @@ export function NotificationWindow() {
   return (
     <main
       className="relative flex h-screen w-screen select-none flex-col overflow-hidden p-1.5 bg-transparent"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onPointerMove={isPaused ? undefined : event => {
+        // Revealing a new notification beneath a stationary cursor can synthesize an enter.
+        if (event.pointerType === 'mouse') setIsPaused(true);
+      }}
+      onPointerLeave={() => setIsPaused(false)}
       data-tauri-drag-region
     >
       {/* Outer border & subtle glow wrapper (strictly contains radial lighting & avoids clipping artifacts) */}
@@ -691,7 +702,7 @@ export function NotificationWindow() {
               ) : (
                 <span className="flex items-center gap-1 font-medium">
                   <Clock className="h-3 w-3 opacity-60" />
-                  <span>{tr("common:notificationWindow.closesInS", { value0: Math.ceil((progress / 100) * notificationSettings.durationSeconds) })}</span>
+                  <span>{tr("common:notificationWindow.closesInS", { value0: secondsLeft })}</span>
                 </span>
               )}
             </div>
@@ -699,7 +710,7 @@ export function NotificationWindow() {
             {/* Right: Actions */}
             <div className="flex shrink-0 items-center gap-2">
               {pluginNotice ? (hasPluginActions ? current.actions?.map((action, index) => (
-                <button
+                <UiGlassButton
                   key={action.id}
                   type="button"
                   onClick={() => void respondToPlugin(current.id, action.id)}
@@ -709,7 +720,7 @@ export function NotificationWindow() {
                     : 'ui-cancel-button rounded-lg px-3 py-1.5 text-xs font-medium'}
                 >
                   {action.label}
-                </button>
+                </UiGlassButton>
               )) : (
                 <button type="button" className="ui-cancel-button rounded-lg px-3 py-1.5 text-xs"
                   onClick={() => dismissCurrent.current()} disabled={pluginReply?.pending}>
@@ -722,14 +733,14 @@ export function NotificationWindow() {
                 className="ui-cancel-button px-3 py-1.5 text-xs rounded-lg font-medium"
               >
                 {tr("common:notificationWindow.dismiss")}</button>
-              <button
+              <UiGlassButton
                 type="button"
                 onClick={handleOpenMain}
                 className="theme-btn-primary flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-soft"
               >
                 <span>{tr(current.kind === 'message' ? 'common:notificationWindow.viewMessage' : 'common:notificationWindow.viewTask')}</span>
                 <ArrowRight className="h-3 w-3" />
-              </button>
+              </UiGlassButton>
               </>}
             </div>
           </div>
@@ -742,14 +753,13 @@ export function NotificationWindow() {
                 style={{ backgroundColor: 'color-mix(in srgb, var(--border-subtle) 75%, transparent)' }}
               >
                 <div
-                  className="h-full rounded-full transition-all ease-linear"
+                  ref={progressRef}
+                  className="h-full origin-left rounded-full"
                   style={{
-                    width: `${progress}%`,
                     background: appearance.progressGradient,
                     boxShadow: isPaused
                       ? `0 0 8px ${appearance.borderGlow}`
                       : `0 0 6px ${appearance.shadowGlow}`,
-                    transitionDuration: `${TICK_INTERVAL_MS}ms`,
                   }}
                 />
               </div>
@@ -766,8 +776,9 @@ export function NotificationWindow() {
             <button
               key={t.id}
               type="button"
+              aria-pressed={currentTheme.id === t.id}
               onClick={() => setThemeId(t.id)}
-              className={`px-1.5 py-0.5 rounded border transition-all ${
+              className={`glass-choice px-1.5 py-0.5 rounded border transition-all ${
                 currentTheme.id === t.id
                   ? 'border-blue-400 bg-blue-500/20 text-info font-bold'
                   : 'border-subtle bg-card text-sub hover:text-main'

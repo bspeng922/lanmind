@@ -1,3 +1,5 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
+import { UiGlassLens } from '../ui/UiGlassLens';
 /**
  * WorkspaceSettingsPanel — 工作区设置与管理面板。
  *
@@ -438,7 +440,8 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
         </div>
       )}
 
-      <div className="workspace-settings-tabs sidebar-scroll flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-edge" role="tablist" aria-label={tr('settings:workspaceSettings.title')}>
+      <div data-glass-host className="workspace-settings-tabs glass-tabs glass-segments sidebar-scroll flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-edge" role="tablist" aria-label={tr('settings:workspaceSettings.title')}>
+        <UiGlassLens value={visibleTab} />
         {visibleTabs.map(({ id, label, Icon }, index) => (
           <button
             key={id}
@@ -446,6 +449,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
             type="button"
             role="tab"
             aria-selected={visibleTab === id}
+            data-tone={id === 'dissolve' ? 'danger' : undefined}
             tabIndex={visibleTab === id ? 0 : -1}
             onClick={() => setActiveTab(id)}
             onKeyDown={(event) => {
@@ -471,10 +475,11 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 : 'hover:text-main aria-selected:border-accent aria-selected:text-accent'
             }`}
           >
+            {visibleTab === id && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
             <Icon className="h-4 w-4" aria-hidden="true" />
             <span>{tr(label)}</span>
             {id === 'users' && (
-              <span className="rounded-full bg-canvas px-1.5 py-0.2 text-caption text-quiet font-mono border border-edge" aria-hidden="true">
+              <span className="workspace-member-count rounded-full bg-canvas px-1.5 py-0.2 text-caption text-quiet font-mono border border-edge" aria-hidden="true">
                 {admittedMembers.length}
               </span>
             )}
@@ -541,7 +546,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
               {/* 保存操作区 */}
               {canManage && (
                 <div className="flex items-center gap-3 pt-3 border-t border-edge/60">
-                  <button
+                  <UiGlassButton
                     type="button"
                     onClick={() => void handleSave()}
                     disabled={!isDirty || isSaving}
@@ -549,7 +554,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                   >
                     {isSaving && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}
                     {isSaving ? tr('settings:workspaceSettings.saving') : tr('settings:workspaceSettings.save')}
-                  </button>
+                  </UiGlassButton>
                   {savedAt && (
                     <span className="flex items-center gap-1 text-xs text-success animate-in fade-in">
                       <Check className="h-3.5 w-3.5" /> {tr('settings:workspaceSettings.updated')}
@@ -630,7 +635,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
         <section role="tabpanel" aria-labelledby={`${tabsId}-dissolve`} tabIndex={0} className="rounded-xl border border-danger/30 bg-surface p-4">
           <h4 className="text-xs font-semibold text-danger">{tr('settings:workspaceSettings.dangerZone')}</h4>
           <p className="mt-2 text-xs leading-5 text-sub">{tr('settings:workspaceSettings.dissolveDescription')}</p>
-          <button type="button" onClick={() => setDissolveOpen(true)} className="mt-3 rounded-lg border border-danger/40 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
+          <button type="button" onClick={() => setDissolveOpen(true)} className="glass-action mt-3 rounded-lg border border-danger/40 px-4 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
             {tr('settings:workspaceSettings.dissolveWorkspace')}
           </button>
         </section>
@@ -693,7 +698,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
           className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in"
           onClick={(e) => e.stopPropagation()}
         >
-          <div role="dialog" aria-modal="true" aria-label={tr('settings:workspaceSettings.addMember')} className="w-full max-w-sm rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4">
+          <div data-glass-surface="dialog" role="dialog" aria-modal="true" aria-label={tr('settings:workspaceSettings.addMember')} className="w-full max-w-sm rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4">
             <div className="flex items-center justify-between border-b border-edge pb-2.5">
               <h4 className="text-sm font-bold text-main flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-accent" />
@@ -769,18 +774,18 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddMemberModal(false)}
-                  className="rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover"
+                  className="glass-action rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover"
                 >
                   {tr('settings:workspaceSettings.cancel')}
                 </button>
-                <button
+                <UiGlassButton
                   type="submit"
                   disabled={!invitee || isAddingMember || (showInviteName && !invitationWorkspaceName.trim())}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:opacity-90 disabled:opacity-50"
                 >
                   {isAddingMember && <Loader2 className="h-3 w-3 motion-safe:animate-spin" />}
                   <span>{tr('settings:workspaceSettings.confirmAdd')}</span>
-                </button>
+                </UiGlassButton>
               </div>
             </form>
           </div>
@@ -840,17 +845,17 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setCreateUnitModal({ isOpen: false, parentId: null, unitName: '' })}
-                  className="rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover transition-colors"
+                  className="glass-action rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover transition-colors"
                 >
                   取消
                 </button>
-                <button
+                <UiGlassButton
                   type="submit"
                   disabled={!createUnitModal.unitName.trim()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   <span>创建部门</span>
-                </button>
+                </UiGlassButton>
               </div>
             </form>
           </div>

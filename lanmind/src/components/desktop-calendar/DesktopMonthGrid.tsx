@@ -405,7 +405,7 @@ export function DesktopMonthGrid({
       {expandedDay &&
         popoverPos &&
         createPortal(
-          <UiGlass
+          <UiGlass data-glass-surface="popover"
             variant="regular"
             ref={popoverRef}
             data-theme={isLight ? 'light' : 'dark'}

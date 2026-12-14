@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useState, useEffect } from 'react';
@@ -126,7 +127,7 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
                   className={`px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all min-w-[100px] text-center ${
                     isRecording
                       ? 'bg-warning-solid text-on-warning border-warning motion-safe:animate-pulse shadow-panel'
-                      : 'bg-muted hover:bg-hover text-main border-subtle hover:border-warning/40'
+                      : 'glass-action bg-muted hover:bg-hover text-main border-subtle hover:border-warning/40'
                   }`}
                 >
                   {isRecording ? tr("settings:shortcutModal.pressANewShortcut") : formatShortcutKey(item.keyLabel, isMac)}
@@ -151,14 +152,14 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
 
         {/* Footer */}
         <div className="shrink-0 flex items-center justify-between pt-3 border-t border-edge text-xs">
-          <button
+          <UiGlassButton
             type="button"
             onClick={handleResetDefaults}
-            className="flex items-center gap-1.5 text-sub hover:text-main px-3 py-1.5 rounded-lg hover:bg-hover transition-colors"
+            className="glass-action flex items-center gap-1.5 text-sub hover:text-main px-3 py-1.5 rounded-lg hover:bg-hover transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{tr("settings:shortcutModal.restoreDefaultShortcuts")}</span>
-          </button>
+          </UiGlassButton>
 
           <div className="flex items-center space-x-2">
             <button
@@ -167,7 +168,7 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
               className="ui-cancel-button px-3.5 py-1.5 rounded-xl font-medium"
             >
               {tr("settings:shortcutModal.cancel")}</button>
-            <button
+            <UiGlassButton
               type="button"
               onClick={handleSave}
               disabled={saving}
@@ -175,7 +176,7 @@ export const ShortcutModal: React.FC<ShortcutModalProps> = ({
             >
               {saving && <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />}
               <span>{saving ? tr("settings:shortcutModal.applying") : tr("settings:shortcutModal.saveShortcuts")}</span>
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>

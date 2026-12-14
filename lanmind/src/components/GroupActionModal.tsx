@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /** Confirmation dialogs for group ownership transfer and deletion from the chat menu. */
@@ -159,6 +160,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               event.preventDefault();
               void handleTransferGroup();
             }}
+            data-glass-surface="dialog"
             className="glass-panel w-full max-w-md rounded-2xl border border-amber-500/30 bg-surface/95 p-6 shadow-popover backdrop-blur-md animate-in zoom-in-95 duration-150"
           >
             {/* Modal Header */}
@@ -261,14 +263,14 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               >
                 {tr("chat:groupActionModal.cancel")}
               </button>
-              <button
+              <UiGlassButton
                 type="submit"
                 disabled={!transferTargetId || isTransferring}
                 className="project-transfer-confirm flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all"
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
                 <span>{isTransferring ? tr("chat:groupActionModal.transferring") : tr("chat:groupActionModal.transferOwnership")}</span>
-              </button>
+              </UiGlassButton>
             </div>
           </form>
         </div>
@@ -288,6 +290,7 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               event.preventDefault();
               void handleDeleteGroup();
             }}
+            data-glass-surface="dialog"
             className="glass-panel w-full max-w-md rounded-2xl border border-rose-500/35 bg-surface/95 p-6 shadow-popover shadow-rose-950/25 backdrop-blur-md animate-in zoom-in-95 duration-150"
           >
             {/* Modal Header */}
@@ -397,14 +400,14 @@ export const GroupActionModal: React.FC<GroupActionModalProps> = ({
               >
                 {tr("chat:groupActionModal.cancel")}
               </button>
-              <button
+              <UiGlassButton
                 type="submit"
                 disabled={!canConfirmDelete || isDeleting}
                 className="project-delete-confirm flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-md shadow-rose-950/30 border border-rose-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Trash2 className="h-3.5 w-3.5 text-white" />
                 <span>{isDeleting ? tr("chat:groupActionModal.deleting") : tr("chat:groupActionModal.delete")}</span>
-              </button>
+              </UiGlassButton>
             </div>
           </form>
         </div>

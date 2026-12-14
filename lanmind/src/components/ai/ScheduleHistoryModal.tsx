@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ScheduleHistoryModal — 定时任务执行记录与状态详情浮层。
  * 展示每次触发的执行时间、执行状态、持续耗时、输入内容、输出结果、报错详情以及技术元数据。
@@ -240,7 +241,7 @@ export const ScheduleHistoryModal: React.FC<ScheduleHistoryModalProps> = ({
       aria-modal="true"
       aria-label={tr("ai:schedules.historyTitle")}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题栏 */}
         <div className="flex shrink-0 items-center justify-between border-b border-edge px-6 py-4">
           <div className="space-y-1">
@@ -272,11 +273,11 @@ export const ScheduleHistoryModal: React.FC<ScheduleHistoryModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <UiGlassButton
               type="button"
               disabled={isRunningNow}
               onClick={handleRunNow}
-              className="flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
+              className="glass-primary flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
               title={tr("ai:schedules.runNow")}
             >
               {isRunningNow ? (
@@ -285,13 +286,13 @@ export const ScheduleHistoryModal: React.FC<ScheduleHistoryModalProps> = ({
                 <Play className="w-3.5 h-3.5" />
               )}
               <span>{isRunningNow ? tr("ai:schedules.runningNow") : tr("ai:schedules.runNow")}</span>
-            </button>
+            </UiGlassButton>
 
             <button
               type="button"
               disabled={loading}
               onClick={() => void fetchRuns()}
-              className="flex items-center gap-1.5 rounded-xl border border-edge bg-canvas px-3 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+              className="glass-action flex items-center gap-1.5 rounded-xl border border-edge bg-canvas px-3 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
               title={tr("ai:schedules.refresh")}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "motion-safe:animate-spin text-accent" : ""}`} />
@@ -463,7 +464,7 @@ export const ScheduleHistoryModal: React.FC<ScheduleHistoryModalProps> = ({
                           e.stopPropagation();
                           handleCopy(r.id, `id-${r.id}`);
                         }}
-                        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-sub hover:bg-hover hover:text-main transition-colors shrink-0"
+                        className="glass-choice flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-sub hover:bg-hover hover:text-main transition-colors shrink-0"
                         title={tr("ai:schedules.copy")}
                       >
                         {copiedKey === `id-${r.id}` ? (
@@ -605,7 +606,7 @@ export const ScheduleHistoryModal: React.FC<ScheduleHistoryModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isRunningNow}
-            className="rounded-xl border border-edge bg-surface px-5 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+            className="glass-action rounded-xl border border-edge bg-surface px-5 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
           >
             {tr("ai:schedules.close")}
           </button>

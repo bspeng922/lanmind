@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import { tr, useLocale } from "../i18n";
 /**
@@ -603,12 +604,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               className="ui-cancel-button disabled:opacity-50">
               {tr('common:quickAddModal.cancel')}
             </button>
-            <button type="submit" disabled={!tasks.length || saving || Boolean(editing)}
+            <UiGlassButton type="submit" disabled={!tasks.length || saving || Boolean(editing)}
               className="theme-btn-primary">
               {saving ? tr('tasks:taskModal.saving') : tasks.length > 1
                 ? tr('common:quickAddModal.createTasks', { value0: tasks.length })
                 : tr('common:quickAddModal.createTask')}
-            </button>
+            </UiGlassButton>
           </div>
         </footer>
       </form>
@@ -628,11 +629,11 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       onClick={!standalone ? (e) => e.stopPropagation() : undefined}
     >
       {standalone ? (
-        <UiGlass variant="regular" ref={contentRef} className={cardClassName}>
+        <UiGlass data-glass-surface="dialog" variant="regular" ref={contentRef} className={cardClassName}>
           {quickAddContent}
         </UiGlass>
       ) : (
-        <div
+        <div data-glass-surface="dialog"
           ref={contentRef}
           role="dialog"
           aria-modal="true"

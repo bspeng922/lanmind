@@ -264,7 +264,7 @@ export const WorkspaceOrgTree: React.FC<WorkspaceOrgTreeProps> = ({
 
                       {/* 菜单浮层 */}
                       {activeMenuUnitId === unit.id && (
-                        <div
+                        <div data-glass-surface="popover"
                           data-unit-menu={unit.id}
                           role="menu"
                           onClick={(e) => e.stopPropagation()}
@@ -349,7 +349,7 @@ export const WorkspaceOrgTree: React.FC<WorkspaceOrgTreeProps> = ({
             <button
               type="button"
               onClick={() => onCreateUnit(null)}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium text-accent hover:bg-accent/10 transition-colors"
+              className="glass-action flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium text-accent hover:bg-accent/10 transition-colors"
               title={tr('settings:workspaceSettings.newRootUnit')}
             >
               <Plus className="h-3 w-3" />

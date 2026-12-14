@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -190,9 +191,9 @@ export function AgentSettingsPanel({
       {tab === "skills" && (
         <>
           <p className="text-xs leading-5 text-sub">{tr("ai:v2.skillsHint")}</p>
-          <button
+          <UiGlassButton
             type="button"
-            className="ai-v2-btn"
+            className="ai-v2-btn glass-primary"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -210,20 +211,20 @@ export function AgentSettingsPanel({
           >
             <FolderOpen size={14} />
             {tr("ai:v2.importSkill")}
-          </button>
+          </UiGlassButton>
         </>
       )}
       {tab === "mcp" && (
         <>
           <p className="text-xs leading-5 text-sub">{tr("ai:v2.mcpHint")}</p>
-          <button
+          <UiGlassButton
             type="button"
-            className="ai-v2-btn"
+            className="ai-v2-btn glass-primary"
             onClick={() => edit(newMcp())}
           >
             <Plus size={14} />
             {tr("ai:v2.addMcp")}
-          </button>
+          </UiGlassButton>
         </>
       )}
       {(tab === "skills" || tab === "mcp") &&
@@ -257,7 +258,7 @@ export function AgentSettingsPanel({
                   <button
                     type="button"
                     className={deleting === e.id
-                      ? "rounded-md bg-danger-solid px-2 py-1 text-xs font-semibold text-on-solid hover:brightness-110 disabled:opacity-50"
+                      ? "glass-action rounded-md bg-danger-solid px-2 py-1 text-xs font-semibold text-on-solid hover:brightness-110 disabled:opacity-50"
                       : "ai-v2-btn"}
                     disabled={busy}
                     aria-label={tr(deleting === e.id ? "ai:v2.confirmDelete" : "ai:v2.delete")}
@@ -331,7 +332,7 @@ export function AgentSettingsPanel({
           className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="ui-dialog-fit glass-panel relative flex w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
+          <div data-glass-surface="dialog" className="ui-dialog-fit glass-panel relative flex w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-150">
             {/* 弹窗头部 */}
             <div className="flex shrink-0 items-center justify-between border-b border-edge/70 px-6 py-4">
               <div className="flex items-center gap-2.5">
@@ -369,7 +370,7 @@ export function AgentSettingsPanel({
               onChange={(enabled) => setDraft({ ...draft, enabled })} />
           </div>
           {draft.kind === "mcp" && (
-            <div role="group" aria-label={tr("ai:v2.mcpConfigMode")} className="flex gap-1 rounded-lg border border-edge bg-canvas p-1">
+            <div role="group" aria-label={tr("ai:v2.mcpConfigMode")} className="glass-segments flex gap-1 rounded-lg border border-edge bg-canvas p-1">
               {(["form", "json"] as const).map((mode) => (
                 <button key={mode} type="button" aria-pressed={mcpMode === mode}
                   className={`ai-v2-tab flex-1 ${mcpMode === mode ? "is-active" : ""}`}
@@ -631,7 +632,7 @@ export function AgentSettingsPanel({
               >
                 {tr("ai:v2.cancel")}
               </button>
-              <button
+              <UiGlassButton
                 type="button"
                 className="theme-btn-primary flex items-center gap-2 rounded-full bg-accent px-5 py-2 text-xs font-semibold text-on-accent transition-all disabled:opacity-50 shadow-soft"
                 disabled={busy || (draft.kind === "mcp" && mcpMode === "json" ? !!jsonError : !draft.name.trim())}
@@ -644,7 +645,7 @@ export function AgentSettingsPanel({
               >
                 {busy && <RefreshCw size={13} className="motion-safe:animate-spin" />}
                 <span>{tr("ai:v2.save")}</span>
-              </button>
+              </UiGlassButton>
             </div>
           </div>
         </div>,

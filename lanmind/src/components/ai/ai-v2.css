@@ -1,5 +1,5 @@
-@layer theme, base, components, utilities, theme-variants;
-@layer components {
+@layer theme, base, app-components, utilities, theme-variants;
+@layer app-components {
 .ai-v2 {
   color: var(--text-main);
   font-size: var(--font-size-body);

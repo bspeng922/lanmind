@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /**
@@ -37,7 +38,7 @@ export const PPTPreviewModal: React.FC<PPTPreviewModalProps> = ({ template, onCl
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
       onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
     >
-      <div
+      <div data-glass-surface="dialog"
         className="ui-dialog-fit w-full max-w-3xl overflow-y-auto rounded-md border border-subtle bg-surface p-5 shadow-popover"
         onClick={(event) => event.stopPropagation()}
       >
@@ -125,7 +126,7 @@ export const PPTUploadModal: React.FC<PPTUploadModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-150"
       onClick={(event) => event.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         className="ui-dialog-fit w-full max-w-xl overflow-y-auto rounded-md border border-subtle bg-surface p-5 shadow-popover"
         onClick={(event) => event.stopPropagation()}
       >
@@ -158,12 +159,12 @@ export const PPTUploadModal: React.FC<PPTUploadModalProps> = ({
             className="ui-cancel-button h-8 rounded px-3 text-xs"
           >
             {tr("reports:pPTTemplateModals.cancel")}</button>
-          <button
+          <UiGlassButton
             type="button"
             onClick={onSubmit}
             className="report-studio-primary h-8 rounded px-4 text-xs font-semibold"
           >
-            {tr("reports:pPTTemplateModals.saveTheme")}</button>
+            {tr("reports:pPTTemplateModals.saveTheme")}</UiGlassButton>
         </div>
       </div>
     </div>,

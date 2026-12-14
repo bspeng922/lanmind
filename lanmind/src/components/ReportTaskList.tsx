@@ -215,7 +215,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
         </div>
 
         {/* Filter Pills */}
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="report-filters mt-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
@@ -248,6 +248,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
             <button
               type="button"
               onClick={() => toggleStatusFilter('in_progress')}
+              aria-pressed={activeFilters.has('in_progress')}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition-all ${
                 activeFilters.has('in_progress')
                   ? 'border-info/50 bg-info/20 text-info font-semibold shadow-xs'
@@ -263,6 +264,7 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
               <button
                 type="button"
                 onClick={() => toggleStatusFilter('blocked')}
+                aria-pressed={activeFilters.has('blocked')}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium transition-all ${
                     activeFilters.has('blocked')
                     ? 'border-danger/50 bg-danger/20 text-danger font-semibold shadow-xs'
@@ -295,13 +297,13 @@ export const ReportTaskList: React.FC<ReportTaskListProps> = ({
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             {(['P1', 'P2', 'P3', 'P4'] as PriorityFilter[]).map((priority) => (
-              <button key={priority} type="button" onClick={() => toggleSetValue(setPriorityFilters, priority)} className={`rounded-md border px-2 py-1 ${priorityFilters.has(priority) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>{priority}</button>
+              <button key={priority} type="button" aria-pressed={priorityFilters.has(priority)} onClick={() => toggleSetValue(setPriorityFilters, priority)} className={`rounded-md border px-2 py-1 ${priorityFilters.has(priority) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>{priority}</button>
             ))}
             {(['today', 'tomorrow'] as DateFilter[]).map((date) => (
-              <button key={date} type="button" onClick={() => toggleSetValue(setDateFilters, date)} className={`rounded-md border px-2 py-1 ${dateFilters.has(date) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>{date === 'today' ? tr("reports:reportTaskList.today") : tr("reports:reportTaskList.tomorrow")}</button>
+              <button key={date} type="button" aria-pressed={dateFilters.has(date)} onClick={() => toggleSetValue(setDateFilters, date)} className={`rounded-md border px-2 py-1 ${dateFilters.has(date) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>{date === 'today' ? tr("reports:reportTaskList.today") : tr("reports:reportTaskList.tomorrow")}</button>
             ))}
             {availableTags.map((tag) => (
-              <button key={tag} type="button" onClick={() => toggleSetValue(setTagFilters, tag)} className={`rounded-md border px-2 py-1 ${tagFilters.has(tag) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>#{tag}</button>
+              <button key={tag} type="button" aria-pressed={tagFilters.has(tag)} onClick={() => toggleSetValue(setTagFilters, tag)} className={`rounded-md border px-2 py-1 ${tagFilters.has(tag) ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-edge text-sub'}`}>#{tag}</button>
             ))}
           </div>
 

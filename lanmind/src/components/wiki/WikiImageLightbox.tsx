@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * WikiImageLightbox — Portal image viewer overlay with download button and Escape dismissal.
  *
@@ -61,20 +62,20 @@ export const WikiImageLightbox: React.FC<WikiImageLightboxProps> = ({
       }}
       className="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-overlay p-6 backdrop-blur-sm"
     >
-      <div
+      <div data-glass-surface="popover"
         onClick={(e) => e.stopPropagation()}
         className="glass-popover mb-3 flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-edge bg-surface/95 px-4 py-2 text-xs text-main shadow-popover"
       >
         <span className="truncate font-mono" title={image.name}>{image.name}</span>
         <div className="flex shrink-0 items-center gap-2">
-          <button
+          <UiGlassButton
             type="button"
             onClick={() => onDownload(image.assetPath || image.url, image.name)}
             className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{tr('wiki:assetMenu.downloadImage')}</span>
-          </button>
+          </UiGlassButton>
           <button
             type="button"
             onClick={onClose}

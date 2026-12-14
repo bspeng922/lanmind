@@ -442,7 +442,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
         })}
       </div>
       {moveMenu && createPortal(
-        <div
+        <div data-glass-surface="popover"
           role="menu"
           data-theme={currentTheme.id}
           data-kanban-move-menu={moveMenu.task.id}

@@ -9,6 +9,7 @@ import { formatFileSize } from '../utils/fileTransfer';
 import { getWorkspaceContext, sameWorkspace, type WorkspaceContext } from '../utils/workspaceContext';
 import { FileOperationProgress } from './common/FileOperationProgress';
 import { ThemeCheckbox } from './ThemeCheckbox';
+import { UiGlassButton } from './ui/UiGlassButton';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { extractWikiAssetFileName } from './wiki/wikiAssetHelper';
 import { encodeWikiAssetPath, listCachedWikiAssetPaths, readCachedWikiAsset } from './wiki/wikiAssetStore';
@@ -192,9 +193,9 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
           {scan && <button type="button" className={buttonClass} disabled={disabled} onClick={() => void reveal(scan.directory)}>
             <FolderOpen aria-hidden="true" className="h-4 w-4" />{tr('settings:attachmentResources.openResources')}
           </button>}
-          <button type="button" className={buttonClass} disabled={disabled} onClick={() => void refresh()}>
+          <UiGlassButton type="button" className={buttonClass + ' glass-primary'} disabled={disabled} onClick={() => void refresh()}>
             <RefreshCw aria-hidden="true" className="h-4 w-4" />{tr('settings:attachmentResources.scan')}
-          </button>
+          </UiGlassButton>
         </div>}
       </header>
 

@@ -7,13 +7,18 @@ test('the SDK survives native initialization order, propagates errors and never 
   const events = new EventTarget();
   const document = new EventTarget();
   const colors = new Map();
-  document.documentElement = { lang: '', style: { setProperty: (key, value) => colors.set(key, value) } };
+  const attributes = new Set();
+  document.documentElement = {
+    lang: '',
+    style: { setProperty: (key, value) => colors.set(key, value) },
+    toggleAttribute: (name, enabled) => enabled ? attributes.add(name) : attributes.delete(name),
+  };
   const window = { addEventListener: events.addEventListener.bind(events), dispatchEvent: events.dispatchEvent.bind(events) };
   vm.runInNewContext(fs.readFileSync(new URL('../src-tauri/src/plugins/sdk.js', import.meta.url), 'utf8'), { window, document, CustomEvent });
   assert.equal(Object.isFrozen(window.LanMind.tasks), true);
   assert.equal(Object.isFrozen(window.LanMind.ai), true);
   assert.equal(Object.getOwnPropertyDescriptor(window, 'LanMind').writable, false);
-  const context = { workspaceId: 'one', locale: 'en-US', theme: { id: 'light', colors: { '--bg-canvas': '#fff' } } };
+  const context = { workspaceId: 'one', locale: 'en-US', theme: { id: 'light', glassEffect: true, colors: { '--bg-canvas': '#fff' } } };
   const completion = { text: 'Hello', finishReason: 'stop', usage: { inputTokens: 5 } };
   const calls = [];
   // The SDK is injected before __TAURI_INTERNALS__ becomes available.
@@ -36,6 +41,12 @@ test('the SDK survives native initialization order, propagates errors and never 
   assert.equal(document.documentElement.lang, 'en-US');
   assert.equal(document.documentElement.style.colorScheme, 'light');
   assert.equal(colors.get('--bg-canvas'), '#fff');
+  assert.equal(attributes.has('data-glass-effect'), true);
+  context.theme.glassEffect = false;
+  const update = new Promise(resolve => events.addEventListener('lanmind:context', resolve, { once: true }));
+  window.dispatchEvent(new Event('lanmind:appearance'));
+  await update;
+  assert.equal(attributes.has('data-glass-effect'), false);
   assert.equal(new Set(calls.map(call => call.requestId)).size, calls.length);
   assert.ok(calls.every(call => call.command === 'plugin_bridge'));
 });

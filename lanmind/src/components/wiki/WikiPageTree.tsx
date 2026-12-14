@@ -612,7 +612,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
             </button>
 
             {createMenuOpen && (
-              <div
+              <div data-glass-surface="popover"
                 data-create-menu
                 role="menu"
                 style={{ boxShadow: 'var(--popover-shadow)' }}
@@ -722,7 +722,7 @@ export const WikiPageTree: React.FC<WikiPageTreeProps> = ({
         {tr('wiki:wikiView.pageCount', { value0: documents.length })}
       </div>
       {menuState && activeMenuDoc && typeof document !== 'undefined' && createPortal(
-        <div
+        <div data-glass-surface="popover"
           role="menu"
           data-page-menu={activeMenuDoc.id}
           data-theme={menuState.theme ?? undefined}

@@ -1,3 +1,4 @@
+import { UiGlassButton } from './UiGlassButton';
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -47,7 +48,7 @@ export function ConfirmDialog({
       }}
       onClick={(event) => event.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         className="max-h-full w-full max-w-sm overflow-y-auto overscroll-contain rounded-xl border border-edge bg-surface p-4 shadow-popover"
         role="dialog"
         aria-modal="true"
@@ -75,11 +76,11 @@ export function ConfirmDialog({
             ref={cancelButton}
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-subtle px-3 py-1.5 text-xs text-sub transition-colors hover:bg-hover hover:text-main"
+            className="glass-action rounded-md border border-subtle px-3 py-1.5 text-xs text-sub transition-colors hover:bg-hover hover:text-main"
           >
             {cancelLabel}
           </button>
-          <button
+          <UiGlassButton
             ref={confirmButton}
             type="button"
             onClick={onConfirm}
@@ -90,7 +91,7 @@ export function ConfirmDialog({
             }`}
           >
             {confirmLabel}
-          </button>
+          </UiGlassButton>
         </div>
       </div>
     </div>,

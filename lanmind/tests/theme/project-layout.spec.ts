@@ -29,11 +29,13 @@ async function chooseView(page: Page, view: string) {
   await layoutPanel(page).getByRole('button', { name: view, exact: true }).click();
 }
 
-test('layout filters stay consistent across all four project views', async ({ page }) => {
+test('layout filters stay consistent across all four project views in liquid glass mode', async ({ page }) => {
   test.slow();
+  await page.addInitScript(() => localStorage.setItem('lanmind-glass-effect', 'true'));
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await openProject(page);
+  await expect(page.locator('html')).toHaveAttribute('data-glass-effect', '');
   await expect(page.locator('.sidebar-project-view')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '按优先级筛选', exact: true })).toHaveCount(0);
   await expect(taskView(page).getByText('完成联调验证', { exact: true })).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * ChatMessageRow — Memoized individual message bubble/card for LAN Chat streams.
  *
@@ -233,14 +234,14 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = React.memo(({
                 </div>
               </div>
               {msg.fileUrl && msg.fileUrl !== '#' && (
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={() => onDownloadFile(msg)}
                   className="theme-btn-primary p-1.5 rounded-lg transition-colors flex-shrink-0"
                   title={tr('chat:lanChatModal.downloadLanFile')}
                 >
                   <Download className="w-4 h-4" />
-                </button>
+                </UiGlassButton>
               )}
             </div>
           </div>

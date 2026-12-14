@@ -298,3 +298,87 @@ button.task-comment-quote:hover { background: var(--bg-hover); }
   color: var(--text-main);
   font-size: var(--font-size-caption);
 }
+
+/* The selected radio provides GlassLens with its resting shape and tint. */
+.ui-segmented-control {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  align-items: stretch;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 2px;
+  border-radius: 9999px;
+  background-color: var(--glass-field-bg, var(--bg-input));
+  background-image: var(--glass-sheen, none);
+  box-shadow: inset 0 0 0 1px var(--glass-field-border, var(--border-main));
+  user-select: none;
+}
+
+.ui-segmented-option {
+  position: relative;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-sub);
+}
+
+.ui-segmented-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ui-segmented-option:hover,
+.ui-segmented-option[aria-checked="true"] {
+  color: var(--text-main);
+}
+
+.ui-segmented-option:focus-visible {
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.ui-segmented-highlight {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--glass-selection-edge, var(--border-strong));
+  border-radius: inherit;
+  background-color: var(--bg-elevated);
+  box-shadow: var(--glass-shadow-card, var(--soft-shadow));
+  pointer-events: none;
+}
+
+.ui-segmented-control[data-glass-moving] .ui-segmented-highlight {
+  opacity: 0;
+}
+
+.ui-segmented-control[data-glass-traveling] .ui-segmented-option[aria-checked="true"] {
+  color: var(--text-sub);
+}
+
+.ui-segmented-control.settings-weekstart-switch { min-width: min(210px, 100%); }
+.ui-segmented-control.desktop-cal-mode-switch { min-width: 124px; min-height: 26px; }
+.ui-segmented-control.desktop-cal-mode-switch .ui-segmented-option { padding: 0 8px; font-size: 11px; }
+.ui-segmented-control.desktop-cal-tone-switch { display: grid; width: 100%; }
+.ui-segmented-control.calendar-mode-switch { min-width: 132px; min-height: 28px; }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .ui-segmented-control > canvas { visibility: hidden; }
+  .ui-segmented-control[data-glass-moving] .ui-segmented-highlight { opacity: 1; }
+  .ui-segmented-control[data-glass-traveling] .ui-segmented-option[aria-checked="true"] { color: var(--text-main); }
+}
+
+@media (forced-colors: active) {
+  .ui-segmented-highlight { border-color: Highlight; }
+}
+
+.glass-tab-highlight { display: none; }

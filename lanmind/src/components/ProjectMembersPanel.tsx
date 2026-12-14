@@ -346,7 +346,7 @@ export const ProjectMembersPanel: React.FC<ProjectMembersPanelProps> = ({
             <button
               type="button"
               onClick={() => handleAddMember(user.id)}
-              className="flex items-center gap-0.5 rounded-md bg-accent px-2 py-0.5 text-[10px] font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-2xs"
+              className="glass-action flex items-center gap-0.5 rounded-md bg-accent px-2 py-0.5 text-[10px] font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-2xs"
               title={tr('projects:projectMembers.addToProject')}
             >
               <Plus className="w-3 h-3" />
@@ -420,7 +420,7 @@ export const ProjectMembersPanel: React.FC<ProjectMembersPanelProps> = ({
                         e.stopPropagation();
                         handleAddAllUnitMembers(branchUsers);
                       }}
-                      className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
+                      className="glass-choice opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
                       title={tr('projects:projectMembers.addAllGroupTooltip', { name: unit.name, count: unaddedBranchUsers.length })}
                     >
                       <UserPlus className="w-3 h-3" />
@@ -486,7 +486,7 @@ export const ProjectMembersPanel: React.FC<ProjectMembersPanelProps> = ({
                   e.stopPropagation();
                   handleAddAllUnitMembers(unassignedUsers);
                 }}
-                className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
+                className="glass-choice opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
                 title={tr('projects:projectMembers.addUnassignedTooltip', { count: unaddedCount })}
               >
                 <UserPlus className="w-3 h-3" />

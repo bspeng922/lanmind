@@ -94,7 +94,7 @@ export const WikiStatusBar: React.FC<WikiStatusBarProps> = ({
             type="button"
             onClick={onSave}
             title={tr('wiki:wikiEditor.clickToSave')}
-            className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-warning font-medium hover:bg-warning/10 transition-colors"
+            className="glass-choice flex items-center gap-1.5 rounded px-1.5 py-0.5 text-warning font-medium hover:bg-warning/10 transition-colors"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-warning motion-safe:animate-pulse shrink-0" />
             <span>{tr('wiki:wikiEditor.unsaved')}</span>
@@ -161,7 +161,7 @@ export const WikiStatusBar: React.FC<WikiStatusBarProps> = ({
 
       {/* 编辑与源码直接切换。 */}
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
-        <div role="group" aria-label={tr('wiki:wikiEditor.viewMode')} className="flex items-center rounded-lg border border-edge/80 bg-input/70 p-0.5">
+        <div role="group" aria-label={tr('wiki:wikiEditor.viewMode')} className="glass-segments glass-segments-compact flex items-center rounded-lg border border-edge/80 bg-input/70 p-0.5">
           <button
             type="button"
             onClick={() => onModeChange('live')}
@@ -198,7 +198,7 @@ export const WikiStatusBar: React.FC<WikiStatusBarProps> = ({
         <button
           type="button"
           onClick={onToggleFullWidth}
-          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-meta font-medium transition-colors ${
+          className={`glass-choice flex items-center gap-1 rounded-md px-2 py-0.5 text-meta font-medium transition-colors ${
             fullWidth
               ? 'bg-accent/15 text-accent border border-accent/30'
               : 'text-sub hover:bg-hover hover:text-main'

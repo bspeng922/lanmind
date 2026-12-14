@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 /**
@@ -85,6 +86,7 @@ export const ProjectTransferDialog: React.FC<ProjectTransferDialogProps> = ({
       onClick={(e) => e.stopPropagation()}
     >
       <form
+        data-glass-surface="dialog"
         onSubmit={(event) => {
           event.preventDefault();
           if (transferTargetId && !isTransferring) void onConfirmTransfer();
@@ -131,14 +133,14 @@ export const ProjectTransferDialog: React.FC<ProjectTransferDialogProps> = ({
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-edge px-5 py-3">
           <button type="button" onClick={onClose} disabled={isTransferring} className="ui-cancel-button rounded-md px-4 py-2 text-xs font-semibold disabled:opacity-50">{tr("projects:projectConfirmModals.cancel")}</button>
-          <button
+          <UiGlassButton
             type="submit"
             disabled={!transferTargetId || isTransferring}
             className="project-transfer-confirm flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-semibold"
           >
             <ArrowRightLeft className="h-3.5 w-3.5" />
             <span>{isTransferring ? tr("projects:projectConfirmModals.transferring") : tr("projects:projectConfirmModals.transferOwnership")}</span>
-          </button>
+          </UiGlassButton>
         </footer>
       </form>
     </div>
@@ -184,6 +186,7 @@ export const ProjectDeleteDialog: React.FC<ProjectDeleteDialogProps> = ({
       onClick={(e) => e.stopPropagation()}
     >
       <form
+        data-glass-surface="dialog"
         onSubmit={(event) => {
           event.preventDefault();
           if (canConfirmDelete && !isDeleting) void onConfirmDelete();
@@ -257,14 +260,14 @@ export const ProjectDeleteDialog: React.FC<ProjectDeleteDialogProps> = ({
             className="ui-cancel-button rounded-md px-4 py-2 text-xs font-semibold disabled:opacity-50"
           >
             {tr("projects:projectConfirmModals.cancel")}</button>
-          <button
+          <UiGlassButton
             type="submit"
             disabled={!canConfirmDelete || isDeleting}
             className="project-delete-confirm flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-semibold"
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span>{isDeleting ? tr("projects:projectConfirmModals.deleting") : tr("projects:projectConfirmModals.delete")}</span>
-          </button>
+          </UiGlassButton>
         </footer>
       </form>
     </div>

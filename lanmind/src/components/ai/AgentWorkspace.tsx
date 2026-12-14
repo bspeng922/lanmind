@@ -349,7 +349,7 @@ export const AgentWorkspace: React.FC<Props> = ({
               </button>
               {moreMenuPos &&
                 createPortal(
-                  <div
+                  <div data-glass-surface="popover"
                     ref={moreMenuRef}
                     role="menu"
                     data-theme={moreMenuPos.theme ?? undefined}
@@ -497,7 +497,7 @@ export const AgentWorkspace: React.FC<Props> = ({
       {settings &&
         createPortal(
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6 backdrop-blur-sm" onClick={(e) => e.stopPropagation()}>
-            <section
+            <section data-glass-surface="dialog"
               className="ui-dialog-fit glass-panel w-full max-w-2xl overflow-auto rounded-2xl border border-subtle bg-surface p-5 shadow-popover"
               role="dialog"
               aria-modal="true"

@@ -117,9 +117,10 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
       {/* Docx Control Toolbar */}
       <div className="flex flex-wrap items-center justify-between border-b border-edge bg-surface px-4 py-2.5 text-xs">
         {/* Left: View Mode Toggle */}
-        <div className="flex items-center gap-1.5">
+        <div className="glass-segments flex items-center gap-1.5">
           <button
             onClick={() => setViewMode('page')}
+            aria-pressed={viewMode === 'page'}
             disabled={isFallback}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
               viewMode === 'page'
@@ -134,6 +135,7 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
 
           <button
             onClick={() => setViewMode('flow')}
+            aria-pressed={viewMode === 'flow'}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition-all ${
               viewMode === 'flow'
                 ? 'bg-sky-500/20 text-info border border-sky-500/40 shadow-soft'

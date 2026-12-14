@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../components/ui/UiGlassButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -8,7 +9,7 @@ import { PluginDialog } from './PluginDialog';
 
 /** Mounted in the trusted main application, independent of whether settings is open. */
 export function PluginPermissionRequests() {
-  useLocale(); const { currentTheme } = useTheme(); const locale = currentLocale();
+  useLocale(); const { currentTheme, glassEffectEnabled } = useTheme(); const locale = currentLocale();
   const [requests, setRequests] = useState<PermissionRequest[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const mounted = useRef(false); const generation = useRef(0);
   const refresh = useCallback(async () => {
@@ -25,7 +26,7 @@ export function PluginPermissionRequests() {
     if (!isTauri()) return;
     const frame = requestAnimationFrame(() => { void pluginCall('appearance', { theme: pluginAppearance(), locale }).catch(() => {}); });
     return () => cancelAnimationFrame(frame);
-  }, [currentTheme.id, locale]);
+  }, [currentTheme.id, glassEffectEnabled, locale]);
   const request = requests[0];
   const decide = async (allow: boolean) => {
     if (!request || busy) return;
@@ -47,7 +48,7 @@ export function PluginPermissionRequests() {
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div className="flex justify-end gap-2">
       <button type="button" disabled={busy} className="ui-cancel-button rounded-lg px-4 py-2 text-sm" onClick={() => void decide(false)}>{tr('settings:pluginCenter.deny')}</button>
-      <button type="button" disabled={busy} className="theme-btn-primary rounded-lg px-4 py-2 text-sm" onClick={() => void decide(true)}>{tr('settings:pluginCenter.allow')}</button>
+      <UiGlassButton type="button" disabled={busy} className="theme-btn-primary rounded-lg px-4 py-2 text-sm" onClick={() => void decide(true)}>{tr('settings:pluginCenter.allow')}</UiGlassButton>
     </div>
   </PluginDialog>;
 }

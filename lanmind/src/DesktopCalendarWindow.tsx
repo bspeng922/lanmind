@@ -411,7 +411,7 @@ function DesktopCalendarContent() {
         <UiGlass
           variant="regular"
           data-no-drag="true"
-          className="desktop-cal-popover absolute right-3 top-12 z-50 max-h-[calc(100vh-3.75rem)] w-64 overflow-y-auto scrollbar-thin rounded-2xl border border-edge bg-surface/95 p-3.5 shadow-2xl animate-in fade-in zoom-in-95"
+          data-glass-surface="popover" className="desktop-cal-popover absolute right-3 top-12 z-50 max-h-[calc(100vh-3.75rem)] w-64 overflow-y-auto scrollbar-thin rounded-2xl border border-edge bg-surface/95 p-3.5 shadow-2xl animate-in fade-in zoom-in-95"
         >
           <div className="flex items-center justify-between pb-2 border-b border-edge">
             <span className="text-xs font-semibold text-main">

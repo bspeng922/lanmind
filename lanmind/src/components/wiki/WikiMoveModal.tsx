@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * WikiMoveModal — 知识库页面移动弹窗。
  *
@@ -85,7 +86,7 @@ export const WikiMoveModal: React.FC<WikiMoveModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-150"
       onClick={(e) => e.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         role="dialog"
         aria-modal="true"
         aria-label={tr('wiki:wikiTree.movePageTitle')}
@@ -190,17 +191,17 @@ export const WikiMoveModal: React.FC<WikiMoveModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover hover:text-main transition-colors"
+            className="glass-action rounded-xl border border-edge px-3.5 py-1.5 text-xs text-sub hover:bg-hover hover:text-main transition-colors"
           >
             {tr('wiki:wikiDelete.cancel')}
           </button>
-          <button
+          <UiGlassButton
             type="button"
             onClick={handleConfirm}
             className="theme-btn-primary rounded-xl px-4 py-1.5 text-xs font-semibold shadow-xs transition-colors"
           >
             {tr('wiki:wikiTree.moveConfirm')}
-          </button>
+          </UiGlassButton>
         </div>
       </div>
     </div>,

@@ -304,7 +304,7 @@ export const ChatHeaderBar: React.FC<ChatHeaderBarProps> = ({
             </button>
 
             {showGroupMoreMenu && menuPos && typeof document !== 'undefined' && createPortal(
-              <div
+              <div data-glass-surface="popover"
                 ref={groupMoreMenuRef}
                 id="group-more-menu"
                 role="menu"

@@ -66,6 +66,7 @@ export const WorkspaceModal: React.FC<WorkspaceModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4"
     >
       <div
+        data-glass-surface="dialog"
         className="workspace-dialog relative flex max-h-[88vh] w-full flex-col rounded-2xl border border-edge bg-surface shadow-popover animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
       >
         {/* Header */}

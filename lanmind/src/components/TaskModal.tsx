@@ -1,3 +1,5 @@
+import { UiGlassButton } from './ui/UiGlassButton';
+import { UiGlassLens } from './ui/UiGlassLens';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import { getWorkspaceContext, sameWorkspace, scopedStorageKey } from "../utils/workspaceContext";
 /**
@@ -710,7 +712,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
   return (
     <div className="task-editor-overlay bg-overlay backdrop-blur-sm">
-      <div ref={dialogRef} className={`task-detail-panel task-detail-panel--${activeTask ? 'edit' : 'create'}`} role="dialog" aria-modal="true" aria-label={activeTask ? tr('tasks:taskModal.editTask') : tr('tasks:taskModal.createTask')}
+      <div data-glass-surface="dialog" ref={dialogRef} className={`task-detail-panel task-detail-panel--${activeTask ? 'edit' : 'create'}`} role="dialog" aria-modal="true" aria-label={activeTask ? tr('tasks:taskModal.editTask') : tr('tasks:taskModal.createTask')}
         onKeyDown={(event) => {
           if (event.key !== 'Tab' || document.querySelector('.filter-select-menu')) return;
           const host = event.currentTarget as HTMLDivElement;
@@ -722,15 +724,19 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         <TaskDetailHeader project={selectedProject} identifier={activeTask?.identifier} activeTask={activeTask} canEdit={canEditCurrent}
           hasPrevious={hasPrevious} hasNext={hasNext} onNavigatePrevious={() => prevTask && handleNavigate(prevTask)} onNavigateNext={() => nextTask && handleNavigate(nextTask)}
           onCopyLink={handleCopyLink} onDuplicate={handleDuplicate} onViewActivity={handleViewActivity} onDelete={handleDelete} onClose={onClose} />
-        {activeTask && <div className="task-mobile-tabs" role="tablist" aria-label={tr('tasks:taskEditor.sections')}>
+        {activeTask && <div data-glass-host className="task-mobile-tabs glass-tabs" role="tablist" aria-label={tr('tasks:taskEditor.sections')}>
+          <UiGlassLens value={mobileView} />
           {(['details', 'properties'] as const).map((view) => <button type="button" key={view} id={`${panelId}-${view}-tab`} role="tab" aria-selected={mobileView === view} aria-controls={`${panelId}-${view}`} tabIndex={mobileView === view ? 0 : -1}
             onClick={() => setMobileView(view)} onKeyDown={(event) => {
-              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              if (isComposingKeyboardEvent(event.nativeEvent) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
               const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'properties' : view === 'details' ? 'properties' : 'details';
               setMobileView(next);
               document.getElementById(`${panelId}-${next}-tab`)?.focus();
-            }}>{view === 'details' ? tr('tasks:taskEditor.details') : tr('tasks:taskModal.taskProperties')}</button>)}
+            }}>
+              {mobileView === view && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}
+              {view === 'details' ? tr('tasks:taskEditor.details') : tr('tasks:taskModal.taskProperties')}
+            </button>)}
         </div>}
         <form onSubmit={handleSubmit} className="task-editor-form" onInvalidCapture={(event) => {
           if ((event.target as HTMLElement).closest('.task-detail-content')) {
@@ -755,15 +761,16 @@ export const TaskModal: React.FC<TaskModalProps> = ({
               {!parentTaskId && <div className="task-content-divider"><TaskSubWorkItemsSection key={activeTask?.id || 'create'} value={childTasks} onChange={setChildTasks} users={assigneeOptions} currentUserId={currentUser.id} defaultAssignee={assigneeId || currentUser.id}
                 canEdit={(id) => !id || Boolean(tasks.find((task) => task.id === id && canEditTask(task)))} states={scopedStates} /></div>}
               {activeTask && <div ref={detailSectionRef} className="task-discussion task-content-divider">
-                <div className="task-discussion-tabs" role="tablist" aria-label={tr('tasks:taskEditor.discussion')} onKeyDown={(event) => {
+                <div data-glass-host className="task-discussion-tabs glass-tabs" role="tablist" aria-label={tr('tasks:taskEditor.discussion')} onKeyDown={(event) => {
                   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                   event.preventDefault();
                   const next = event.key === 'Home' ? 'comments' : event.key === 'End' ? 'activity' : activeDetailTab === 'comments' ? 'activity' : 'comments';
                   setActiveDetailTab(next);
                   document.getElementById(`${panelId}-${next}-tab`)?.focus();
                 }}>
-                  <button type="button" role="tab" id={`${panelId}-comments-tab`} aria-selected={activeDetailTab === 'comments'} aria-controls={`${panelId}-discussion`} onClick={() => setActiveDetailTab('comments')}><MessageSquare className="h-3.5 w-3.5" />{tr('tasks:taskComments.comment')}<span className="task-section-count">{comments.length}</span></button>
-                  <button type="button" role="tab" id={`${panelId}-activity-tab`} aria-selected={activeDetailTab === 'activity'} aria-controls={`${panelId}-discussion`} onClick={() => setActiveDetailTab('activity')}><Activity className="h-3.5 w-3.5" />{tr('tasks:taskActivityModal.taskActivity')}{typeof activityCount === 'number' && <span className="task-section-count">{activityCount}</span>}</button>
+                  <UiGlassLens value={activeDetailTab} />
+                  <button type="button" role="tab" id={`${panelId}-comments-tab`} aria-selected={activeDetailTab === 'comments'} aria-controls={`${panelId}-discussion`} onClick={() => setActiveDetailTab('comments')}>{activeDetailTab === 'comments' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}<MessageSquare className="h-3.5 w-3.5" />{tr('tasks:taskComments.comment')}<span className="task-section-count">{comments.length}</span></button>
+                  <button type="button" role="tab" id={`${panelId}-activity-tab`} aria-selected={activeDetailTab === 'activity'} aria-controls={`${panelId}-discussion`} onClick={() => setActiveDetailTab('activity')}>{activeDetailTab === 'activity' && <span className="glass-tab-highlight" data-glass-highlight aria-hidden="true" />}<Activity className="h-3.5 w-3.5" />{tr('tasks:taskActivityModal.taskActivity')}{typeof activityCount === 'number' && <span className="task-section-count">{activityCount}</span>}</button>
                 </div>
                 <div id={`${panelId}-discussion`} role="tabpanel" aria-labelledby={`${panelId}-${activeDetailTab}-tab`}>
                   <div hidden={activeDetailTab !== 'comments'}><TaskComments key={activeTask.id} embedded comments={comments} users={users} currentUserId={currentUser.id} loading={commentsLoading} error={commentsError}
@@ -778,7 +785,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
           <footer className="task-editor-footer">
             {!activeTask && <div className="task-create-project"><ThemeSelect portal searchable value={effectiveProjectId || ''} options={projectOptions} disabled={projectDisabled} onChange={changeProject} ariaLabel={tr('tasks:taskModal.chooseTaskProject')} /></div>}
             <div className="task-footer-actions"><button type="button" onClick={onClose} className="ui-cancel-button">{tr('tasks:taskModal.cancel')}</button>
-              <button type="submit" disabled={saving || Boolean(attachmentProgress) || !canEditCurrent} className="theme-btn-primary">{saving ? <><span className="task-save-spinner" />{tr('tasks:taskModal.saving')}</> : activeTask ? tr('tasks:taskEditor.saveChanges') : tr('tasks:taskModal.createTask')}</button>
+              <UiGlassButton type="submit" disabled={saving || Boolean(attachmentProgress) || !canEditCurrent} className="theme-btn-primary">{saving ? <><span className="task-save-spinner" />{tr('tasks:taskModal.saving')}</> : activeTask ? tr('tasks:taskEditor.saveChanges') : tr('tasks:taskModal.createTask')}</UiGlassButton>
             </div>
           </footer>
         </form>

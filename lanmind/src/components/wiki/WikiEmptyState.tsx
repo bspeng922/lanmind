@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 /**
  * 知识库空状态（整块画布）。
  *
@@ -20,14 +21,14 @@ export const WikiEmptyState: React.FC<{ onCreate: () => void }> = ({ onCreate })
       </span>
       <h2 className="text-sm font-semibold text-main">{tr('wiki:wikiEmpty.title')}</h2>
       <p className="max-w-sm text-xs leading-5 text-sub">{tr('wiki:wikiEmpty.description')}</p>
-      <button
+      <UiGlassButton
         type="button"
         onClick={onCreate}
         className="mt-1 flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-on-accent transition-opacity hover:opacity-90"
       >
         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         {tr('wiki:wikiEmpty.createFirstPage')}
-      </button>
+      </UiGlassButton>
     </div>
   );
 };

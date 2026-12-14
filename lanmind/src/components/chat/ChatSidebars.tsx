@@ -366,7 +366,7 @@ export const ChatWorkspaceSidebar: React.FC<ChatWorkspaceSidebarProps> = ({
                   e.stopPropagation();
                   onToggleDirectMessageViewMode();
                 }}
-                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-caption text-sub hover:bg-hover hover:text-main lowercase tracking-normal transition-colors"
+                className="glass-choice flex items-center gap-1 rounded px-1.5 py-0.5 text-caption text-sub hover:bg-hover hover:text-main lowercase tracking-normal transition-colors"
                 title={
                   directMessageViewMode === 'org'
                     ? tr('chat:lanChatModal.switchToFlat')

@@ -229,7 +229,7 @@ export const WikiPagePreview: React.FC<{ content: string; className?: string }> 
       {floatingCopy && floatingCopy.visible && (
         <div
           style={{ top: `${floatingCopy.y}px`, left: `${floatingCopy.x}px` }}
-          className="wiki-floating-copy-pill absolute z-30 -translate-x-1/2 flex items-center rounded-lg border border-edge bg-surface/95 px-2.5 py-1 shadow-popover backdrop-blur-md select-none animate-in fade-in zoom-in-95 duration-100"
+          data-glass-surface="popover" className="wiki-floating-copy-pill absolute z-30 -translate-x-1/2 flex items-center rounded-lg border border-edge bg-surface/95 px-2.5 py-1 shadow-popover backdrop-blur-md select-none animate-in fade-in zoom-in-95 duration-100"
         >
           <button
             type="button"

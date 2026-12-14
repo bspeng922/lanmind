@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 /**
  * SettingsCleanupPanel — Dedicated Local Data Cleanup Management Panel.
  *
@@ -285,10 +286,11 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
           </div>
 
           {/* Scope Selector */}
-          <div className="flex items-center bg-hover/70 border border-edge p-1 rounded-full text-xs font-medium self-stretch sm:self-auto">
-            <button
+          <div className="glass-segments flex items-center bg-hover/70 border border-edge p-1 rounded-full text-xs font-medium self-stretch sm:self-auto">
+            <UiGlassButton
               type="button"
               onClick={() => setScope('current')}
+              aria-pressed={scope === 'current'}
               className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full transition-all ${
                 scope === 'current'
                   ? 'bg-accent text-on-accent shadow-soft font-semibold'
@@ -296,10 +298,12 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
               }`}
             >
               {tr('settings:cleanup.currentWorkspace')}
-            </button>
-            <button
+            </UiGlassButton>
+            <UiGlassButton
               type="button"
               onClick={() => setScope('all')}
+              aria-pressed={scope === 'all'}
+              data-tone="danger"
               className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full transition-all ${
                 scope === 'all'
                   ? 'bg-danger-solid text-on-solid shadow-soft font-semibold'
@@ -307,7 +311,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
               }`}
             >
               {tr('settings:cleanup.allLocalData')}
-            </button>
+            </UiGlassButton>
           </div>
         </div>
 
@@ -487,7 +491,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
             </div>
           </div>
 
-          <button
+          <UiGlassButton
             type="button"
             onClick={handleOpenConfirm}
             disabled={selectedCount === 0}
@@ -495,7 +499,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
           >
             <Trash2 className="w-4 h-4" />
             <span>{tr('settings:cleanup.executeButton', { count: selectedCount })}</span>
-          </button>
+          </UiGlassButton>
         </div>
       </div>
 
@@ -506,7 +510,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
             className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm sm:p-6 animate-in fade-in duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div role="dialog" aria-modal="true" aria-labelledby={`${confirmInputId}-title`} aria-busy={isCleaning}
+            <div data-glass-surface="dialog" role="dialog" aria-modal="true" aria-labelledby={`${confirmInputId}-title`} aria-busy={isCleaning}
               className="ui-dialog-fit glass-panel flex w-full max-w-md flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-popover animate-in zoom-in-95 duration-150">
               {/* Header */}
               <header className="flex shrink-0 items-start justify-between gap-3 border-b border-edge px-5 py-4">
@@ -592,7 +596,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                 >
                   {tr('settings:cleanup.cancel')}
                 </button>
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={executeCleanup}
                   disabled={!isKeywordValid || isCleaning}
@@ -609,7 +613,7 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                       <span>{tr('settings:cleanup.confirmExecute')}</span>
                     </>
                   )}
-                </button>
+                </UiGlassButton>
               </footer>
             </div>
           </div>,

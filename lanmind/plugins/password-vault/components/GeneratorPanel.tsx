@@ -1,3 +1,4 @@
+import { UiSlider } from '../../../src/components/ui/UiSlider';
 /**
  * GeneratorPanel — Password generator modal with rule configuration and persistent history.
  *
@@ -101,13 +102,13 @@ export function PolicyFields({
     <div className="space-y-4">
       <Field label={tr('vault:length')}>
         <div className="flex items-center gap-3">
-          <input
-            type="range"
+          <UiSlider
             min={4}
             max={128}
             value={value.length}
-            onChange={(e) => patch('length', Number(e.target.value))}
-            className="flex-1 accent-accent cursor-pointer"
+            ariaLabel={tr('vault:length')}
+            onChange={(length) => patch('length', length)}
+            className="min-w-0 flex-1"
           />
           <input
             type="number"
@@ -281,9 +282,10 @@ export function GeneratorPanel({
     >
       <div className="space-y-4">
         {/* Tab 导航切换 */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-canvas border border-edge">
+        <div className="glass-segments flex items-center gap-1.5 p-1 rounded-xl bg-canvas border border-edge">
           <button
             type="button"
+            aria-pressed={activeTab === 'settings'}
             onClick={() => setActiveTab('settings')}
             className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all ${activeTab === 'settings'
                 ? 'bg-surface text-main shadow-soft border border-edge/60'
@@ -294,6 +296,7 @@ export function GeneratorPanel({
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === 'history'}
             onClick={() => setActiveTab('history')}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all ${activeTab === 'history'
                 ? 'bg-surface text-main shadow-soft border border-edge/60'
@@ -432,7 +435,7 @@ export function GeneratorPanel({
                             onUse(item.password);
                             onClose();
                           }}
-                          className="px-2 py-1 rounded-lg bg-accent/10 border border-accent/20 text-accent hover:bg-accent/20 text-xs font-semibold transition-colors"
+                          className="glass-choice px-2 py-1 rounded-lg bg-accent/10 border border-accent/20 text-accent hover:bg-accent/20 text-xs font-semibold transition-colors"
                         >
                           {tr('vault:use')}
                         </button>

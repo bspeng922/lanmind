@@ -150,7 +150,7 @@ export function CalendarHeader({
         <button
           type="button"
           onClick={onToday}
-          className="rounded-lg border border-subtle bg-card px-2.5 py-1 text-xs font-medium text-main hover:bg-hover transition-colors shadow-sm"
+          className="glass-action rounded-lg border border-subtle bg-card px-2.5 py-1 text-xs font-medium text-main hover:bg-hover transition-colors shadow-sm"
           title={tr('calendar:calendarView.today')}
         >
           {tr('calendar:calendarView.today')}

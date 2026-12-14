@@ -56,9 +56,9 @@ export function AIPublicView({ conversationId }: { conversationId: string }) {
   };
 
   return (
-    <div className="flex h-dvh flex-col bg-canvas text-main">
+    <div className="public-view flex h-dvh flex-col bg-canvas text-main">
       {/* 顶部导航栏 */}
-      <header className="flex min-h-14 shrink-0 flex-nowrap items-center justify-between gap-3 border-b border-edge bg-surface px-4 py-2 sm:px-6">
+      <header className="public-view-header relative z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-2 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <div className="shrink-0">
             <LanMindLogo size="sm" showText />
@@ -71,14 +71,14 @@ export function AIPublicView({ conversationId }: { conversationId: string }) {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 flex-nowrap">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
           {/* 复制链接按钮：强制 whitespace-nowrap 绝不换行；移动端仅显示图标，桌面端显示图文 */}
           <button
             type="button"
             onClick={handleCopyLink}
             title={tr(copied ? 'ai:share.copied' : 'ai:share.copyLink')}
             aria-label={tr(copied ? 'ai:share.copied' : 'ai:share.copyLink')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+            className={`glass-action flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               copied
                 ? 'bg-success-solid text-on-solid shadow-soft'
                 : 'border border-edge bg-canvas hover:bg-hover text-main shadow-xs'

@@ -259,7 +259,7 @@ export const WorkspaceTimezoneSelect: React.FC<WorkspaceTimezoneSelectProps> = (
       {/* 下拉面板（Portal 挂载到 body，防截断并最高层级显示） */}
       {isOpen && menuPosition &&
         createPortal(
-          <div
+          <div data-glass-surface="popover"
             ref={menuRef}
             id={listboxId}
             role="listbox"

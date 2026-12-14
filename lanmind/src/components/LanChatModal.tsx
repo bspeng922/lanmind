@@ -681,7 +681,7 @@ export const LanChatModal: React.FC<LanChatModalProps> = ({
       }`}
       onClick={(e) => e.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         data-maximized={isMaximized || undefined}
         className={`lan-chat-modal lan-chat-dialog bg-surface border border-edge flex flex-col shadow-popover overflow-hidden animate-in fade-in zoom-in-95 duration-150 relative transition-all ${
           isMaximized ? 'w-full h-full max-w-none max-h-none rounded-none sm:rounded-2xl' : 'w-full rounded-2xl'

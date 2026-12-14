@@ -164,7 +164,7 @@ export const ProjectToolbar: React.FC<ProjectToolbarProps> = ({
 
         {(panel === 'layout' || panel === 'filters') && <TaskLayoutPanel id={panelId} tasks={tasks} layout={layout} onLayoutChange={onLayoutChange} mode={panel === 'layout' ? 'layout' : 'filters'} scope="project" projects={[project]} users={users} currentUserId={currentUser.id} projectId={project.id} />}
 
-        {panel === 'more' && <div role="menu" aria-label={tr("projects:projectToolbar.projectActions")} className="project-more-menu motion-safe:animate-in fade-in zoom-in-95 duration-100 select-none">
+        {panel === 'more' && <div data-glass-surface="popover" role="menu" aria-label={tr("projects:projectToolbar.projectActions")} className="project-more-menu motion-safe:animate-in fade-in zoom-in-95 duration-100 select-none">
           <button type="button" role="menuitem" disabled={!isAdmin} title={isAdmin ? undefined : tr("projects:projectToolbar.onlyProjectAdministratorsCanManageThisProject")} onClick={() => action('manage_general')}><Settings className="h-4 w-4 text-sub" />{tr("projects:projectSettings.basicSettings")}</button>
           <button type="button" role="menuitem" disabled={!isAdmin} title={isAdmin ? undefined : tr("projects:projectToolbar.onlyProjectAdministratorsCanManageThisProject")} onClick={() => action('manage_members')}><Users className="h-4 w-4 text-sub" />{tr("projects:projectSettings.membersAndPermissions")}</button>
           <button type="button" role="menuitem" disabled={!isCreator} title={isCreator ? undefined : tr("projects:projectToolbar.onlyTheProjectCreatorCanTransferIt")} onClick={() => action('archive')}><Archive className="h-4 w-4 text-sub" />{tr("projects:projectToolbar.archiveProject") || '归档项目'}</button>

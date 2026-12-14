@@ -1,0 +1,219 @@
+﻿/* Shared material for native controls, content panes and portal surfaces. */
+.glass-tab-highlight { display: none; }
+:root[data-glass-effect] {
+  --glass-control-idle: rgba(186, 211, 255, 0.09);
+  --glass-control-over: rgba(191, 221, 255, 0.14);
+  --glass-control-selected: rgba(104, 158, 255, 0.24);
+  --glass-control-edge: rgba(204, 224, 255, 0.25);
+  --glass-overlay-tint: rgba(9, 16, 33, 0.46);
+  --glass-rebound: cubic-bezier(0.23, 1.5, 0.45, 1);
+}
+
+:root[data-glass-effect][data-theme="light"], :root[data-glass-effect] [data-theme="light"] {
+  --glass-control-idle: rgba(250, 253, 255, 0.48);
+  --glass-control-over: rgba(126, 162, 220, 0.16);
+  --glass-control-selected: rgba(91, 147, 249, 0.18);
+  --glass-control-edge: rgba(43, 87, 153, 0.23);
+  --glass-overlay-tint: rgba(44, 65, 107, 0.32);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root[data-glass-effect] :is(
+    .settings-dialog, .workspace-dialog, .task-detail-panel, .vault-workspace, .report-studio,
+    .wiki-workspace, .ai-v2, .lan-chat-workspace, .network-shell, [data-plugin-center]:not(.settings-content [data-plugin-center])
+  ) {
+    background-image: var(--glass-canvas);
+  }
+
+  :root[data-glass-effect] :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) {
+    background-color: var(--glass-overlay-tint);
+  }
+
+  :root[data-glass-effect] :is(
+    [data-glass-surface="dialog"],
+    :is(.bg-overlay, .task-editor-overlay, .recycle-overlay) > :is(.bg-surface, .bg-surface\/95, .bg-elevated, .bg-card, .ui-dialog-fit, section)
+  ):not([data-glass-surface="popover"]) {
+    background-color: var(--glass-tint-panel);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-panel);
+    backdrop-filter: var(--glass-blur-panel);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-panel);
+  }
+
+  :root[data-glass-effect] dialog[data-glass-surface="dialog"]::backdrop {
+    background-color: var(--glass-overlay-tint);
+  }
+
+  :root[data-glass-effect] :is(.settings-dialog, .task-detail-panel, .workspace-dialog)[data-glass-surface="dialog"] {
+    background-image: var(--glass-sheen), var(--glass-canvas);
+  }
+
+  :root[data-glass-effect] :is([data-glass-surface="popover"], .glass-popover, [role="menu"], [role="listbox"]:not(.filter-select-menu [role="listbox"])) {
+    background-color: var(--glass-tint-popover);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur-popover);
+    backdrop-filter: var(--glass-blur-popover);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow-popover);
+  }
+
+  @supports (backdrop-filter: url(#lanmind-liquid-refract)) {
+    :root[data-glass-effect] :is(
+      [data-glass-surface="popover"], .glass-popover, .command-palette-dialog, .desktop-cal-popover,
+      [role="menu"], [role="listbox"]:not(.filter-select-menu [role="listbox"])
+    ) {
+      backdrop-filter: url(#lanmind-liquid-refract) var(--glass-blur-popover);
+    }
+  }
+
+  :root[data-glass-effect] :where(
+    .app-sidebar, .settings-navigation, .ai-conversation-sidebar, .wiki-page-tree, .vault-folders,
+    .lan-chat-conversations, .lan-chat-sidebar, .task-properties-panel, .vault-record-list, .network-sidebar
+  ) { background-image: var(--glass-sheen); }
+}
+
+/* The containing pane supplies the glass. Only the interacted item lights up. */
+:root[data-glass-effect] :is(
+  .filter-select-trigger, .theme-date-picker-trigger, .ui-modal-close-btn,
+  .project-toolbar-icon, :where(.wiki-topbar, .lan-chat-input-bar) button:where(:not([data-glass-control], .glass-action))
+) { border-radius: 10px; }
+
+:root[data-glass-effect] :is(button, summary, [role="button"], [role^="menuitem"], [role="option"]):not(:where(
+  [data-glass-ready], :disabled, [aria-disabled="true"], .lg-switch,
+  .theme-btn-primary, .report-studio-primary, .optical-primary, .ui-segmented-option,
+  [data-glass-control="button"], .glass-action, .ui-button, .theme-btn-secondary, .ui-cancel-button, .mcp-button, .ai-v2-btn,
+  .glass-segments [aria-selected="true"], .glass-segments [aria-pressed="true"],
+  [class~="bg-accent"], [class~="bg-danger-solid"], [class~="bg-success-solid"], [class~="bg-warning"],
+  .task-card-title, .task-card-child-title, .calendar-task-bar, .timeline-task-bar, .desktop-cal-task-pill
+)):is(:hover, :focus-visible) {
+  background-color: var(--glass-control-over);
+}
+
+:root[data-glass-effect] :is(
+  button[aria-pressed="true"], button[aria-current="page"], button[aria-selected="true"],
+  [role="menuitemcheckbox"][aria-checked="true"], [role="menuitemradio"][aria-checked="true"], [role="option"][aria-selected="true"]
+):not(:where(.lg-switch, .ui-segmented-option, .glass-tabs [role="tab"], .glass-segments > button, [data-glass-ready], [class~="bg-accent"])) {
+  background-color: var(--glass-control-selected);
+}
+
+:root[data-glass-effect] :is(button, summary, [role="button"], [role^="menuitem"], [role="option"], [data-glass-control]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+:root[data-glass-effect] :is(input, select, textarea, [contenteditable="true"]):not(:where(
+  [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], .sr-only, .screenshot-text-input
+)):focus {
+  outline: none;
+}
+
+:root[data-glass-effect] :is(.glass-select-trigger, .filter-select-trigger, .theme-date-picker-trigger, button[aria-haspopup="listbox"]):focus-visible {
+  outline: none;
+}
+
+/* Inline fields and the inner input of a composite control have no ring of their own. */
+:root[data-glass-effect] :is(input, textarea, [contenteditable="true"]):is(.bg-transparent, .border-0, [contenteditable="true"]):not([aria-invalid="true"]):focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-glass-effect] .glass-segments > button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root[data-glass-effect] :is(input, select, textarea, [contenteditable="true"], .glass-select-trigger, .filter-select-trigger, .theme-date-picker-trigger, button[aria-haspopup="listbox"]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+:root[data-glass-effect] :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress, meter) {
+  accent-color: var(--accent);
+}
+
+:root[data-glass-effect] :is(
+  .task-progress-track, .file-operation-progress-bar, [role="progressbar"], progress,
+  .theme-checkbox-box
+) { border-color: var(--glass-control-edge); }
+
+:root[data-glass-effect] ::file-selector-button {
+  background-color: var(--glass-control-idle);
+  border-color: transparent;
+  border-radius: 8px;
+}
+
+/* Fade in place so the pointer target stays anchored throughout the reveal. */
+@keyframes glass-popover-enter {
+  from { opacity: 0.32; }
+  to { opacity: 1; }
+}
+
+@keyframes glass-option-press {
+  50% { background-color: var(--glass-control-selected); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-glass-effect] :is([data-glass-surface="dialog"], .quick-add-modal-card) {
+    animation: glass-dialog-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root[data-glass-effect] :is([data-glass-surface="popover"], .glass-popover, [role="menu"], [role="listbox"]:not(.filter-select-menu [role="listbox"])) {
+    animation: glass-popover-enter 255ms cubic-bezier(0.21, 0.8, 0.38, 1);
+  }
+
+  :root[data-glass-effect] :is(button, summary, [role="button"], [role^="menuitem"], [role="option"]):not(:where(
+    [data-glass-ready], .lg-switch, .ui-segmented-option, .task-card-title, .task-card-child-title, [draggable="true"]
+  )) {
+    transition: background-color 150ms ease, color 150ms ease, scale 220ms var(--glass-rebound);
+  }
+
+  :root[data-glass-effect] :is(button, summary, [role="button"], [role^="menuitem"], [role="option"]):not(:where(
+    [data-glass-ready], :disabled, [aria-disabled="true"], .lg-switch, .ui-segmented-option, .task-card-title, .task-card-child-title, [draggable="true"]
+  )):active { scale: 0.965; }
+
+  :root[data-glass-effect] :is(.theme-checkbox-wrapper:not([data-disabled="true"]):active .theme-checkbox-box, details[open] > summary) {
+    animation: glass-option-press 260ms ease-out;
+  }
+
+  :root[data-glass-effect] :is([role="tabpanel"], [data-glass-surface="section"], [data-plugin-center], .public-view, .task-recycle-view, .network-login-card) {
+    animation: glass-surface-enter 225ms ease-out;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-glass-effect], :root[data-glass-effect] [data-theme] {
+    --glass-control-idle: var(--bg-input);
+    --glass-control-over: var(--bg-hover);
+    --glass-control-selected: var(--bg-active);
+    --glass-overlay-tint: var(--overlay);
+  }
+  :root[data-glass-effect] :is([data-glass-surface], .glass-popover, [role="menu"], [role="listbox"]:not(.filter-select-menu [role="listbox"])) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Tinted glass samples a flat CSS fill and paints its own highlights. */
+:root[data-glass-effect] button[data-glass-host][data-glass-material="tinted"] {
+  background-image: none;
+}
+
+/* The optical popup owns its painted material, with scrolling inside the fixed portal. */
+:root[data-glass-effect] .filter-select-menu[data-glass-popup]:not([data-glass-off]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.filter-select-popup-content {
+  max-height: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}

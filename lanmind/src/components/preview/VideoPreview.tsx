@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import { localizeMessage } from '../../i18n/messages';
 import { tr, useLocale } from "../../i18n";
 /**
@@ -179,7 +180,7 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
       )}
 
       {error ? (
-        <div className="flex max-w-md flex-col items-center justify-center text-center p-6 rounded-2xl border border-edge bg-surface/90 shadow-popover animate-in zoom-in-95 duration-150">
+        <div data-glass-surface="dialog" className="flex max-w-md flex-col items-center justify-center text-center p-6 rounded-2xl border border-edge bg-surface/90 shadow-popover animate-in zoom-in-95 duration-150">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 text-warning border border-amber-500/20">
             <Film className="h-7 w-7" />
           </div>
@@ -193,21 +194,21 @@ export const VideoPreview: React.FC<VideoPreviewProps> = ({
 
           <div className="flex items-center gap-3">
             {onDownload && (
-              <button
+              <UiGlassButton
                 type="button"
                 onClick={onDownload}
                 className="theme-btn-primary flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{tr("common:videoPreview.downloadToPlayLocally")}</span>
-              </button>
+              </UiGlassButton>
             )}
 
             {!isNonWebContainer && (
               <button
                 type="button"
                 onClick={handleStreamingError}
-                className="flex items-center gap-1.5 rounded-xl border border-subtle bg-card/80 px-3.5 py-2 text-xs font-semibold text-sub hover:text-main hover:border-edge transition-colors"
+                className="glass-action flex items-center gap-1.5 rounded-xl border border-subtle bg-card/80 px-3.5 py-2 text-xs font-semibold text-sub hover:text-main hover:border-edge transition-colors"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>{tr("common:videoPreview.retry")}</span>

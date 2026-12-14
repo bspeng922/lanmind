@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 /**
  * GroupMemberManagementModal — 局域网聊天群组成员管理弹窗（左右分栏布局与项目维度关联）。
  *
@@ -487,7 +488,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
             <button
               type="button"
               onClick={() => handleAddMember(user.id)}
-              className="flex items-center gap-0.5 rounded-md bg-accent px-2 py-0.5 text-[10px] font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-2xs"
+              className="glass-action flex items-center gap-0.5 rounded-md bg-accent px-2 py-0.5 text-[10px] font-semibold text-on-accent hover:bg-accent/90 transition-colors shadow-2xs"
               title={tr('chat:groupMemberModal.addToGroup')}
             >
               <Plus className="w-3 h-3" />
@@ -561,7 +562,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
                         e.stopPropagation();
                         handleAddAllUnitMembers(branchUsers);
                       }}
-                      className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
+                      className="glass-choice opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
                       title={tr('chat:groupMemberModal.addAllUnitTooltip', { name: unit.name, count: unaddedBranchUsers.length })}
                     >
                       <UserPlus className="w-3 h-3" />
@@ -627,7 +628,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
                   e.stopPropagation();
                   handleAddAllUnitMembers(unassignedUsers);
                 }}
-                className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
+                className="glass-choice opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[10px] font-semibold text-accent hover:bg-accent/15 px-1.5 py-0.5 rounded transition-all"
                 title={tr('chat:groupMemberModal.addUnassignedUnitTooltip', { count: unaddedCount })}
               >
                 <UserPlus className="w-3 h-3" />
@@ -654,7 +655,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in duration-200 font-sans"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="ui-dialog-fit relative flex w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
+      <div data-glass-surface="dialog" className="ui-dialog-fit relative flex w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-edge bg-surface shadow-strong animate-in zoom-in-95 duration-200">
         {/* 顶部标题与关联项目栏 */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-canvas/40 px-5 py-3">
           <div className="flex items-center gap-3">
@@ -693,7 +694,7 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
                   <button
                     type="button"
                     onClick={handleSyncProjectMembers}
-                    className="flex h-7 items-center gap-1 rounded-lg border border-edge bg-surface px-2 text-[11px] font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
+                    className="glass-action flex h-7 items-center gap-1 rounded-lg border border-edge bg-surface px-2 text-[11px] font-semibold text-sub hover:bg-hover hover:text-main transition-colors"
                     title={tr('chat:groupMemberModal.syncProjectMembersTooltip')}
                   >
                     <RefreshCw className="w-3 h-3 text-accent" />
@@ -928,14 +929,14 @@ export const GroupMemberManagementModal: React.FC<GroupMemberManagementModalProp
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button type="button" onClick={onClose} disabled={isSaving} className="rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50">
+            <button type="button" onClick={onClose} disabled={isSaving} className="glass-action rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50">
               {tr('chat:groupMemberModal.cancel')}
             </button>
             {canManage && (
-              <button type="button" onClick={handleSave} disabled={isSaving} className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-on-accent transition-colors hover:bg-accent/90 disabled:opacity-50 shadow-soft">
+              <UiGlassButton type="button" onClick={handleSave} disabled={isSaving} className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-on-accent transition-colors hover:bg-accent/90 disabled:opacity-50 shadow-soft">
                 {isSaving && <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />}
                 <span>{tr('chat:groupMemberModal.saveChanges')}</span>
-              </button>
+              </UiGlassButton>
             )}
           </div>
         </div>

@@ -110,6 +110,7 @@ export const AppRail: React.FC<AppRailProps> = ({
           }`}
           title={tr("common:header.settings")}
           aria-label={tr("common:header.settings")}
+          aria-current={activeSection === 'settings' ? 'page' : undefined}
         >
           {activeSection === 'settings' && (
             <span

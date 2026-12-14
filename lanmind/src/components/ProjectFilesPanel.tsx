@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
@@ -353,7 +354,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
       aria-modal="true"
       aria-label={tr("projects:projectFilesPanel.projectFiles")}
     >
-      <div className="flex h-full w-full max-w-xl flex-col border-l border-edge bg-surface shadow-popover project-files-panel">
+      <div data-glass-surface="dialog" className="flex h-full w-full max-w-xl flex-col border-l border-edge bg-surface shadow-popover project-files-panel">
         {/* Header */}
         <div className="project-files-header flex items-center justify-between border-b border-edge/80 px-5 py-4 bg-surface">
           <div className="flex min-w-0 items-center gap-3">
@@ -429,7 +430,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
             </div>
 
             {/* Upload File Button (Icon Only, Native Dialog) */}
-            <button
+            <UiGlassButton
               onClick={() => void handleUpload(false)}
               className="theme-btn-primary flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors"
               title={tr("projects:projectFilesPanel.uploadFiles")}
@@ -437,7 +438,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
               disabled={isUploading}
             >
               <Upload className="h-4 w-4" />
-            </button>
+            </UiGlassButton>
 
             {/* Upload Directory Button (Icon Only, Native Dialog, no browser security prompt) */}
             <button
@@ -688,7 +689,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
                   className="ui-cancel-button rounded-xl px-4 py-2 text-xs font-semibold"
                 >
                   {tr("projects:projectFilesPanel.cancel")}</button>
-                <button
+                <UiGlassButton
                   type="button"
                   onClick={handleConfirmCreateFolder}
                   disabled={!newFolderName.trim()}
@@ -696,7 +697,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
                 >
                   <FolderPlus className="h-3.5 w-3.5" />
                   <span>{tr("projects:projectFilesPanel.createFolder")}</span>
-                </button>
+                </UiGlassButton>
               </div>
             </div>
           </div>

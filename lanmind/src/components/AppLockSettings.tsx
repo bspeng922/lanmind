@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useEffect, useId, useState } from 'react';
@@ -107,10 +108,10 @@ export const AppLockSettings: React.FC<{ available?: boolean }> = ({ available =
             </div>
           </div>}
         </div>
-        {saved.passwordConfigured && <div className="mt-4 flex items-center justify-between gap-3 border-t border-edge pt-3"><p className="text-[11px] leading-5 text-sub">{tr("settings:appLockSettings.anUnlockPasswordIsSetVerifyIt")}</p><button type="button" disabled={disabled} className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-50" onClick={() => requestChange('clear', { enabled: false, idleMinutes: saved.idleMinutes, clearPassword: true })}><Trash2 className="h-3.5 w-3.5" />{tr("settings:appLockSettings.clearUnlockPassword")}</button></div>}
+        {saved.passwordConfigured && <div className="mt-4 flex items-center justify-between gap-3 border-t border-edge pt-3"><p className="text-[11px] leading-5 text-sub">{tr("settings:appLockSettings.anUnlockPasswordIsSetVerifyIt")}</p><button type="button" disabled={disabled} className="glass-action inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-50" onClick={() => requestChange('clear', { enabled: false, idleMinutes: saved.idleMinutes, clearPassword: true })}><Trash2 className="h-3.5 w-3.5" />{tr("settings:appLockSettings.clearUnlockPassword")}</button></div>}
         <p className="mt-3 text-[11px] leading-5 text-sub">{tr("settings:appLockSettings.whenEnabledRestartingAlsoRequiresUnlockingThe")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="theme-btn-primary flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50" disabled={disabled} onClick={() => void save()}>{busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Save className="h-3.5 w-3.5" />}{tr("settings:appLockSettings.saveLockSettings")}</button>
+          <UiGlassButton type="button" className="theme-btn-primary flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs disabled:opacity-50" disabled={disabled} onClick={() => void save()}>{busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Save className="h-3.5 w-3.5" />}{tr("settings:appLockSettings.saveLockSettings")}</UiGlassButton>
           {saved.enabled && saved.passwordConfigured && <button type="button" className="ui-cancel-button flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs" disabled={disabled} onClick={() => void lock()}><LockKeyhole className="h-3.5 w-3.5" />{tr("settings:appLockSettings.lockNow")}</button>}
           {(enabled || saved.passwordConfigured) && <button type="button" disabled={disabled} className="project-toolbar-icon" aria-label={visible ? tr("settings:appLockSettings.hidePasswordInSettings") : tr("settings:appLockSettings.showPasswordInSettings")} title={visible ? tr("settings:appLockSettings.hidePassword") : tr("settings:appLockSettings.showPassword")} onClick={() => setVisible(!visible)}>{visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>}
           {success && <span role="status" className="text-xs text-success">{tr("settings:appLockSettings.lockSettingsSaved")}</span>}

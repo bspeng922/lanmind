@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Building2, Loader2 } from 'lucide-react';
@@ -61,7 +62,7 @@ export const WorkspaceCreateDialog: React.FC<Props> = ({ currentUserId, onClose,
   };
 
   return createPortal(<div data-theme={currentTheme.id} className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay backdrop-blur-sm p-4 font-sans" onClick={event => event.stopPropagation()}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} aria-busy={busy} tabIndex={-1} className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-edge bg-surface p-5 text-main shadow-popover">
+    <div data-glass-surface="dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} aria-busy={busy} tabIndex={-1} className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl border border-edge bg-surface p-5 text-main shadow-popover">
       <h2 id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold"><Building2 className="h-4 w-4 text-accent" />{tr('settings:workspaceSettings.createWorkspace')}</h2>
       <p id={`${id}-description`} className="mt-3 text-xs leading-5 text-sub">{tr('settings:workspaceSettings.createDescription')}</p>
       <form onSubmit={event => void submit(event)} className="mt-4 space-y-4">
@@ -80,7 +81,7 @@ export const WorkspaceCreateDialog: React.FC<Props> = ({ currentUserId, onClose,
         {error && <p role="alert" className="text-xs leading-5 text-danger">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" disabled={busy} onClick={onClose} className="ui-cancel-button rounded-lg px-4 py-2 text-xs font-medium disabled:opacity-50">{tr('settings:workspaceSettings.cancel')}</button>
-          <button type="submit" disabled={busy || !name.trim()} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-on-accent disabled:opacity-50">{busy && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}{tr(busy ? 'settings:workspaceSettings.creating' : created ? 'settings:workspaceSettings.retryEnter' : 'settings:workspaceSettings.createAndEnter')}</button>
+          <UiGlassButton type="submit" disabled={busy || !name.trim()} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-on-accent disabled:opacity-50">{busy && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />}{tr(busy ? 'settings:workspaceSettings.creating' : created ? 'settings:workspaceSettings.retryEnter' : 'settings:workspaceSettings.createAndEnter')}</UiGlassButton>
         </div>
       </form>
     </div>

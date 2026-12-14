@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
 import { tr, useLocale } from "../i18n";
 /**
@@ -303,7 +304,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
       className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm animate-in fade-in duration-150 select-none"
       onClick={(event) => event.stopPropagation()}
     >
-      <div
+      <div data-glass-surface="dialog"
         className="desktop-cal-task-modal ui-dialog-fit glass-panel w-full overflow-y-auto max-w-lg rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 text-main animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
@@ -472,7 +473,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
             >
               {tr("calendar:desktopCalendarTaskModal.cancel")}</button>
 
-            <button
+            <UiGlassButton
               type="button"
               onClick={() => void handleSave()}
               disabled={!inputText.trim() || isSaving}
@@ -484,7 +485,7 @@ export const DesktopCalendarTaskModal: React.FC<DesktopCalendarTaskModalProps> =
                 <Check className="w-3.5 h-3.5" />
               )}
               <span>{tr("calendar:desktopCalendarTaskModal.saveTask")}</span>
-            </button>
+            </UiGlassButton>
           </div>
         </div>
       </div>

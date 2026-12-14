@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { preferredScrollBehavior } from '../utils/motion';
 import { localizeMessage } from '../i18n/messages';
 import { currentLocale } from "../i18n/core";
@@ -81,7 +82,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({ comments = [], users
       <textarea ref={inputRef} aria-label={tr("tasks:taskComments.commentContent")} value={draft} onChange={(event) => onDraftChange(event.target.value)} placeholder={replying ? tr("tasks:taskComments.writeYourReply") : tr("tasks:taskComments.addAComment")} rows={3} disabled={saving} />
       <div className="flex items-center justify-between gap-3 border-t border-edge px-3 py-2">
         <span className="text-caption text-quiet">{tr("tasks:taskComments.markdownSupported")}</span>
-        <button type="button" disabled={!draft.trim() || saving || loading} onClick={() => void submit()} className="theme-btn-primary inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1.5 text-meta disabled:opacity-50">{saving ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Send className="h-3.5 w-3.5" />}{saving ? tr("tasks:taskComments.sending") : replying ? tr("tasks:taskComments.sendReply") : tr("tasks:taskComments.postComment")}</button>
+        <UiGlassButton type="button" disabled={!draft.trim() || saving || loading} onClick={() => void submit()} className="theme-btn-primary inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 py-1.5 text-meta disabled:opacity-50">{saving ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Send className="h-3.5 w-3.5" />}{saving ? tr("tasks:taskComments.sending") : replying ? tr("tasks:taskComments.sendReply") : tr("tasks:taskComments.postComment")}</UiGlassButton>
       </div>
     </div>}
   </section>;

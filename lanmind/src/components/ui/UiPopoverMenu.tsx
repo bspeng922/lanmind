@@ -173,7 +173,7 @@ export const UiPopoverPortal: React.FC<UiPopoverPortalProps> = ({
   const isBottomOrigin = menuPos.origin.startsWith('origin-bottom');
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       role={role}
       aria-label={ariaLabel}

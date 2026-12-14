@@ -304,7 +304,8 @@ export function McpServerToolsList(): React.ReactElement {
                     key={cat.id}
                     type="button"
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] transition-colors ${
+                    aria-pressed={active}
+                    className={`glass-action inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] transition-colors ${
                       active
                         ? 'bg-accent text-on-accent font-medium'
                         : 'bg-input/60 text-sub hover:bg-hover'

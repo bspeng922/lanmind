@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 /**
  * ProjectArchiveModal — 协作项目归档二次确认弹窗。
  *
@@ -53,7 +54,7 @@ export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = ({
       className="fixed inset-0 z-60 flex items-center justify-center bg-overlay backdrop-blur-sm p-4 animate-in fade-in"
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="w-full max-w-md rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 animate-in zoom-in-95 duration-150">
+      <div data-glass-surface="dialog" role="dialog" aria-modal="true" aria-label={tr('projects:projectArchive.title')} className="w-full max-w-md rounded-2xl border border-edge bg-surface p-5 shadow-popover space-y-4 animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-edge pb-2.5">
           <div className="flex items-center gap-2 text-sm font-bold text-main">
             <Archive className="h-4 w-4 text-warning" />
@@ -112,11 +113,11 @@ export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
+            className="glass-action rounded-xl border border-edge bg-surface px-4 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-main transition-colors disabled:opacity-50"
           >
             {tr('projects:projectSettings.cancel')}
           </button>
-          <button
+          <UiGlassButton
             type="button"
             onClick={handleConfirm}
             disabled={isSubmitting}
@@ -128,7 +129,7 @@ export const ProjectArchiveModal: React.FC<ProjectArchiveModalProps> = ({
               <Archive className="h-3.5 w-3.5" />
             )}
             <span>{tr('projects:projectArchive.confirmArchive')}</span>
-          </button>
+          </UiGlassButton>
         </div>
       </div>
     </div>,

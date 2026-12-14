@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../../../src/components/ui/UiGlassButton';
 /**
  * VaultUnlock — Master password unlock / initial vault creation view.
  *
@@ -157,9 +158,9 @@ export const VaultUnlock: React.FC<VaultUnlockProps> = ({
           </div>
         )}
         <ErrorLine error={error} />
-        <button type="submit" disabled={busy} className={`${primaryClass} w-full py-2.5`}>
+        <UiGlassButton type="submit" disabled={busy} className={`${primaryClass} w-full py-2.5`}>
           {tr(configured ? 'vault:unlock' : 'vault:createVault')}
-        </button>
+        </UiGlassButton>
         {configured && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             {hasHint && hint ? (

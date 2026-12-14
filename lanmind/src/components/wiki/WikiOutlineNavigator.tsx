@@ -182,7 +182,7 @@ export const WikiOutlineNavigator: React.FC<WikiOutlineNavigatorProps> = ({
       className={`absolute right-3.5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-end select-none ${className}`}
     >
       {isExpanded ? (
-        <div
+        <div data-glass-surface="popover"
           role="dialog"
           aria-label={tr('wiki:navigator.outline')}
           className="wiki-outline-card flex w-64 max-h-[60vh] flex-col rounded-2xl border border-edge/80 bg-surface/95 backdrop-blur-md shadow-xl p-2.5 animate-in fade-in zoom-in-95 duration-150"

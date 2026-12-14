@@ -2,11 +2,6 @@ import type { OpticalReceiverSession } from '../core/receive';
 
 const OUTPUT_DIRECTORY = 'lanmind-optical-downloads';
 
-export function supportsBrowserOutput(): boolean {
-  return typeof navigator.storage?.getDirectory === 'function'
-    && typeof globalThis.FileSystemFileHandle?.prototype.createWritable === 'function';
-}
-
 export async function prepareBrowserOutput(session: Pick<OpticalReceiverSession, 'writeFile'>) {
   const root = await navigator.storage.getDirectory();
   const directory = await root.getDirectoryHandle(OUTPUT_DIRECTORY, { create: true });

@@ -75,7 +75,7 @@ export const WikiHeadingsMenu: React.FC<WikiHeadingsMenuProps> = ({
   if (!isOpen || !menuPos) return null;
 
   return createPortal(
-    <div
+    <div data-glass-surface="popover"
       ref={menuRef}
       role="menu"
       data-theme={currentTheme.id}

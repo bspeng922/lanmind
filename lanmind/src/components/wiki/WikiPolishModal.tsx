@@ -1,3 +1,4 @@
+import { UiGlassButton } from '../ui/UiGlassButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Loader2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
@@ -21,7 +22,7 @@ interface Props {
   onApply: (selection: boolean, result: string) => boolean;
 }
 type Status = 'idle' | 'generating' | 'completed' | 'stopped' | 'error';
-const button = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-main hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40';
+const button = 'glass-action inline-flex items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-main hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40';
 
 export function WikiPolishModal({ documentId, title, target, scope, onClose, onApply }: Props) {
   useLocale();
@@ -160,7 +161,7 @@ export function WikiPolishModal({ documentId, title, target, scope, onClose, onA
   return createPortal(<>
     <div data-theme={currentTheme.id} className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-sm sm:p-6"
       onMouseDown={event => event.stopPropagation()}>
-      <div ref={rootRef} role="dialog" aria-modal="true" aria-labelledby="wiki-polish-title"
+      <div data-glass-surface="dialog" ref={rootRef} role="dialog" aria-modal="true" aria-labelledby="wiki-polish-title"
         className="ui-dialog-fit flex w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-edge bg-surface shadow-popover">
         <header className="flex shrink-0 items-center justify-between border-b border-edge px-5 py-3">
           <h2 id="wiki-polish-title" className="flex items-center gap-2 text-sm font-semibold text-main"><Sparkles className="h-4 w-4 text-accent" />{tr('wiki:polish.title')}</h2>
@@ -216,7 +217,7 @@ export function WikiPolishModal({ documentId, title, target, scope, onClose, onA
             <button type="button" className={button} onClick={copy} disabled={!result}>{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{tr(copied ? 'wiki:polish.copied' : 'wiki:polish.copy')}</button>
             {generating ? <button type="button" className={button} onClick={() => { setStatus('stopped'); void cancelActive(); }}><Square className="h-3.5 w-3.5" />{tr('wiki:polish.stop')}</button>
               : <button type="button" className={button} onClick={generate} disabled={!model || loadingModels || !source.trim()}>{status === 'idle' ? <Sparkles className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}{tr(status === 'idle' ? 'wiki:polish.generate' : 'wiki:polish.regenerate')}</button>}
-            <button type="button" className={`${button} border-accent bg-accent text-on-accent hover:bg-accent/90`} onClick={apply} disabled={status !== 'completed' || !result.trim() || result === source}>{tr('wiki:polish.apply')}</button>
+            <UiGlassButton type="button" className={`${button} border-accent bg-accent text-on-accent hover:bg-accent/90`} onClick={apply} disabled={status !== 'completed' || !result.trim() || result === source}>{tr('wiki:polish.apply')}</UiGlassButton>
           </div>
         </footer>
       </div>

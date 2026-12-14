@@ -195,7 +195,7 @@ export const ChatConversationView: React.FC<ChatConversationViewProps> = ({
             <button
               type="button"
               onClick={onLoadOlderHistory}
-              className="rounded-full border border-subtle bg-surface px-3 py-1 text-caption text-sub transition-colors hover:bg-hover hover:text-main"
+              className="glass-action rounded-full border border-subtle bg-surface px-3 py-1 text-caption text-sub transition-colors hover:bg-hover hover:text-main"
             >
               {tr('chat:workspace.loadOlder')}
             </button>

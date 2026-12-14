@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import React, { useId, useRef, useState } from 'react';
 import { Download, FileText, FolderOpen, RotateCcw, Upload } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
@@ -229,12 +230,12 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
                     : tr('settings:importSettings.fileFormats')}
               </p>
             </div>
-            <button type="button" disabled={Boolean(phase) || !desktop} onClick={() => void selectFile()}
+            <UiGlassButton type="button" disabled={Boolean(phase) || !desktop} onClick={() => void selectFile()}
               aria-describedby={fileDetailsId}
               className={`${selected ? 'theme-btn-secondary' : 'theme-btn-primary'} inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs`}>
               <FolderOpen aria-hidden="true" className="h-4 w-4" />
               {tr(selected ? 'settings:importSettings.changeFile' : 'settings:importSettings.selectFile')}
-            </button>
+            </UiGlassButton>
           </div>
         </div>
         {selected && <div className="space-y-2">
@@ -256,9 +257,9 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
         {importError && <p role="alert" className="text-xs text-danger">{importError}</p>}
         {summary && <p role="status" className="text-xs text-success">{summary}</p>}
         {selected && <div className="flex justify-end border-t border-edge pt-4">
-          <button type="submit" disabled={Boolean(phase)} className="theme-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs">
+          <UiGlassButton type="submit" disabled={Boolean(phase)} className="theme-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs">
             <Upload aria-hidden="true" className="h-4 w-4" />{tr(selected.format === 'ARCHIVE' ? 'settings:importSettings.restoreArchive' : 'settings:importSettings.importBtn')}
-          </button>
+          </UiGlassButton>
         </div>}
       </form>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">

@@ -1,3 +1,4 @@
+import { UiGlassButton } from './ui/UiGlassButton';
 import { localizeMessage } from '../i18n/messages';
 import { tr, useLocale } from "../i18n";
 import React, { useId, useState } from 'react';
@@ -107,7 +108,7 @@ export const NetworkLogin: React.FC<NetworkLoginProps> = ({
               )}
             </div>
 
-            <button
+            <UiGlassButton
               type="submit"
               disabled={busy || !password.trim()}
               className="theme-btn-primary flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-reading font-semibold transition-colors disabled:opacity-50 disabled:pointer-events-none"
@@ -123,7 +124,7 @@ export const NetworkLogin: React.FC<NetworkLoginProps> = ({
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </>
               )}
-            </button>
+            </UiGlassButton>
           </form>
         </section>
       </div>

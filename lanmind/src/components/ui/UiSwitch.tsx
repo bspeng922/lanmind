@@ -1,15 +1,3 @@
-/**
- * UiSwitch — Unified Apple macOS Liquid Glass toggle switch shared across Settings, AI, Plugins, and Feature panels.
- *
- * CALLING SPEC:
- *   <UiSwitch checked={bool} onChange={(next) => ...} label="..." />
- *
- * SIDE EFFECTS / COMPATIBILITY:
- *   - Uses a pure CSS spring-motion pill switch (`role="switch"`, `aria-checked`, `data-state`) with
- *     high-contrast Light/Dark glass rims and luminous ON track so controls never disappear inside
- *     nested `backdrop-filter` / scrolling WebView2 containers.
- */
-
 import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
 
