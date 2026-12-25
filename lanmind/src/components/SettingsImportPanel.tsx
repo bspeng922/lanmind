@@ -2,7 +2,7 @@ import { UiGlassButton } from './ui/UiGlassButton';
 import React, { useId, useRef, useState } from 'react';
 import { Download, FileText, FolderOpen, RotateCcw, Upload } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { selectNativePath } from '../utils/nativeSelection';
 import type { Project } from '../types';
 import { ApiService } from '../services/api';
 import { localizedError, tr, useLocale } from '../i18n';
@@ -85,7 +85,7 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
     setPhase('choose');
     setImportError('');
     try {
-      const path = await open({
+      const path = await selectNativePath('inspect_task_import', {
         title: tr('settings:importSettings.selectFile'),
         filters: [{ name: 'CSV / JSON', extensions: ['csv', 'json'] }],
       });
@@ -197,7 +197,7 @@ export function SettingsImportPanel({ projects, currentUserId, onTasksImported }
       const extension = format.toLowerCase();
       const filename = `lanmind_sample_tasks.${extension}`;
       if (isTauri()) {
-        const path = await save({ defaultPath: filename, filters: [{ name: format, extensions: [extension] }] });
+        const path = await selectNativePath('save_text_file', { defaultPath: filename, filters: [{ name: format, extensions: [extension] }] });
         if (!path) return;
         await ApiService.saveTextFile(path, content);
         notice(path);

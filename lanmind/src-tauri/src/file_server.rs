@@ -163,39 +163,35 @@ pub(crate) fn purge_workspace_files(root: &Path, workspace: &str) -> Result<(), 
     std::fs::remove_dir_all(target).map_err(|e| e.to_string())
 }
 
-// HMAC-SHA256: capability signatures bind workspace, user, file and expiry.
-fn signature(secret: &str, message: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let key = Sha256::digest(secret.as_bytes());
-    let mut inner = [0x36u8;64]; let mut outer = [0x5cu8;64];
-    for (i,b) in key.iter().enumerate() { inner[i]^=b; outer[i]^=b; }
-    let inner_hash=Sha256::new().chain_update(inner).chain_update(message.as_bytes()).finalize();
-    format!("{:x}",Sha256::new().chain_update(outer).chain_update(inner_hash).finalize())
+// The source verifies the requesting device and current access on each request,
+// including Range retries. A workspace credential alone cannot authorize a file.
+fn file_request(ws: &str, user: &str, project: &str, file: &str, expires: i64) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(&("lanmind-project-read-v2", ws, user, project, file, expires)).map_err(|e|e.to_string())
 }
 pub fn authorize_url(db: &Database, url: &str, project: &str, file: &str) -> Result<String,String> {
     let ctx=db.workspace_context()?;
     let expires=chrono::Utc::now().timestamp()+600;
-    let message=serde_json::to_string(&(&ctx.workspace_id,&ctx.user_id,project,file,expires)).map_err(|e| e.to_string())?;
+    let message=file_request(&ctx.workspace_id,&ctx.user_id,project,file,expires)?;
     let mut url=reqwest::Url::parse(url).map_err(|e| e.to_string())?;
     url.query_pairs_mut().append_pair("workspaceId",&ctx.workspace_id).append_pair("userId",&ctx.user_id)
-        .append_pair("expires",&expires.to_string()).append_pair("signature",&signature(&db.workspace_token()?,&message));
+        .append_pair("expires",&expires.to_string()).append_pair("signature",&db.sign_device_message(&message)?);
     Ok(url.into())
 }
-fn authorized_path(state: &FileServerState, query: &RawFileQuery, project: &str, file: &str) -> Result<PathBuf,StatusCode> {
-    use subtle::ConstantTimeEq;
+fn authorized_path(state: &FileServerState, query: &RawFileQuery, project: &str, file: &str) -> Result<(PathBuf, String),StatusCode> {
     let db=state.db.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let ctx=db.workspace_context().map_err(|_| StatusCode::UNAUTHORIZED)?;
     let ws=query.workspace_id.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
     let user=query.user_id.as_deref().ok_or(StatusCode::UNAUTHORIZED)?;
     let expires=query.expires.ok_or(StatusCode::UNAUTHORIZED)?;
     if ws!=ctx.workspace_id || expires<chrono::Utc::now().timestamp() || expires>chrono::Utc::now().timestamp()+660 { return Err(StatusCode::UNAUTHORIZED); }
-    let message=serde_json::to_string(&(ws,user,project,file,expires)).map_err(|_| StatusCode::UNAUTHORIZED)?;
-    let expected=signature(&db.workspace_token().map_err(|_| StatusCode::UNAUTHORIZED)?,&message);
-    if !bool::from(expected.as_bytes().ct_eq(query.signature.as_deref().unwrap_or_default().as_bytes())) { return Err(StatusCode::UNAUTHORIZED); }
+    let message=file_request(ws,user,project,file,expires).map_err(|_| StatusCode::UNAUTHORIZED)?;
+    db.verify_actor(user,&message,query.signature.as_deref().unwrap_or_default()).map_err(|_|StatusCode::UNAUTHORIZED)?;
+    db.require_workspace_member(user).map_err(|_|StatusCode::FORBIDDEN)?;
     if !db.projects(Some(user)).map_err(|_| StatusCode::FORBIDDEN)?.iter().any(|p| p.id==project) { return Err(StatusCode::FORBIDDEN); }
     let record=db.project_file_by_id(file).map_err(|_| StatusCode::NOT_FOUND)?.ok_or(StatusCode::NOT_FOUND)?;
     if record.project_id!=project { return Err(StatusCode::NOT_FOUND); }
-    Ok(scoped_file_path(&state.storage_root,ws,project,file))
+    let mime = crate::effective_project_file_mime(&record);
+    Ok((scoped_file_path(&state.storage_root,ws,project,file),mime))
 }
 
 pub fn sanitize_filename(input: &str) -> String {
@@ -270,7 +266,7 @@ async fn serve_raw_file(
     headers: HeaderMap,
     State(state): State<Arc<FileServerState>>,
 ) -> Result<Response, StatusCode> {
-    let file_path = authorized_path(&state,&query,&project_id,&file_id)?;
+    let (file_path, stored_mime) = authorized_path(&state,&query,&project_id,&file_id)?;
 
     if !file_path.exists() {
         return Err(StatusCode::NOT_FOUND);
@@ -285,10 +281,12 @@ async fn serve_raw_file(
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    // Files are stored under an extensionless ID, so the caller supplies the
-    // persisted MIME type. Keep the extension fallback for older callers.
-    let ext = file_path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    let mime = query.mime.as_deref().unwrap_or_else(|| guess_mime_type(ext));
+    let mime = match stored_mime.as_str() {
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp" | "application/pdf"
+        | "video/mp4" | "video/webm" | "video/quicktime" | "audio/mpeg" | "audio/ogg" | "audio/wav"
+        | "audio/mp4" | "text/plain" => stored_mime.as_str(),
+        _ => "application/octet-stream",
+    };
     let total_size = metadata.len();
     let range = headers
         .get(header::RANGE)
@@ -326,10 +324,14 @@ async fn serve_raw_file(
 #[serde(rename_all="camelCase")]
 struct RawFileQuery {
     workspace_id: Option<String>, user_id: Option<String>, expires: Option<i64>, signature: Option<String>,
-    mime: Option<String>,
 }
 
 fn set_common_file_headers(response: &mut Response, mime: &str, content_length: u64) {
+    response.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    if mime == "application/octet-stream" {
+        response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+    }
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_str(mime).unwrap_or(HeaderValue::from_static("application/octet-stream")),
@@ -428,7 +430,7 @@ async fn serve_file_preview(
     Query(query): Query<RawFileQuery>,
     State(state): State<Arc<FileServerState>>,
 ) -> Result<Response, StatusCode> {
-    let file_path = authorized_path(&state,&query,&project_id,&file_id)?;
+    let (file_path, _) = authorized_path(&state,&query,&project_id,&file_id)?;
 
     if !file_path.exists() {
         return Err(StatusCode::NOT_FOUND);
@@ -504,6 +506,9 @@ mod tests {
         let client=reqwest::Client::new();
         assert_eq!(client.get(&raw).send().await.unwrap().status(),StatusCode::UNAUTHORIZED);
         let authorized=authorize_url(&db.lock().unwrap(),&raw,&project,&file).unwrap();
+        let typed = client.get(format!("{authorized}&mime=text/html")).send().await.unwrap();
+        assert_eq!(typed.headers()[header::CONTENT_TYPE], "text/plain");
+        assert_eq!(typed.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         let range=client.get(&authorized).header(header::RANGE,"bytes=1-3").send().await.unwrap();
         assert_eq!(range.status(),StatusCode::PARTIAL_CONTENT);assert_eq!(range.text().await.unwrap(),"ecr");
         let preview=authorized.replace("/raw?","/preview?");

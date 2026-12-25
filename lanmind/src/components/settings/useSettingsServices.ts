@@ -197,13 +197,13 @@ export function useSettingsServices({
     void ApiService.setDesktopCalendarShowCompleted(next);
   };
 
-  const handleSaveMcp = async (customEnabled?: boolean, customPort?: number) => {
+  const handleSaveMcp = async (customEnabled?: boolean, customPort?: number, allowLan = mcpStatus?.allowLan) => {
     const targetEnabled = customEnabled !== undefined ? customEnabled : mcpEnabled;
     const targetPort = customPort !== undefined ? customPort : mcpPort;
     setMcpSaving(true);
     setMcpError('');
     try {
-      applyMcpStatus(await ApiService.updateMcpConfig(targetEnabled, targetPort));
+      applyMcpStatus(await ApiService.updateMcpConfig(targetEnabled, targetPort, allowLan));
       setMcpSaved(true);
       setTimeout(() => setMcpSaved(false), 1500);
     } catch (error) {
@@ -213,9 +213,8 @@ export function useSettingsServices({
     }
   };
 
-  const handleToggleMcp = async (nextEnabled: boolean) => {
-    setMcpEnabled(nextEnabled);
-    await handleSaveMcp(nextEnabled, mcpPort);
+  const handleToggleMcp = async (nextEnabled: boolean, allowLan?: boolean) => {
+    await handleSaveMcp(nextEnabled, mcpPort, allowLan);
   };
 
   const handlePortBlur = async () => {

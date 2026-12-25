@@ -259,7 +259,7 @@ pub fn create_desktop_shortcut(
 
     let exe = io(std::env::current_exe())?;
     let name = sanitize_shortcut_name(&plugin.manifest.name(locale), &plugin.manifest.id);
-    let description = format!("LanMind · {}", plugin.manifest.name(locale));
+    let description = format!("LanMind · {name}");
 
     #[cfg(windows)]
     {

@@ -7,7 +7,8 @@ export function sanitizeRichHtml(html: string): string {
     ADD_TAGS: ['semantics', 'annotation'],
     ADD_ATTR: ['encoding'],
     ADD_URI_SAFE_ATTR: ['d', 'points', 'viewbox', 'preserveaspectratio', 'encoding', 'display', 'transform'],
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'foreignObject'],
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'foreignObject', 'style', 'form', 'button', 'textarea', 'select', 'base', 'link', 'meta'],
+    FORBID_ATTR: ['nonce', 'formaction', 'srcset', 'autofocus'],
   });
 }
 

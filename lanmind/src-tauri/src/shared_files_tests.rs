@@ -293,9 +293,10 @@ fn connection(shares: Arc<SharedFiles>) -> (Client, std::thread::JoinHandle<()>)
             serve(
                 stream,
                 request,
-                shares,
+                shares.clone(),
                 key,
                 Arc::new(AtomicBool::new(false)),
+                shares.scope.user_id.clone(),
             );
         }
     });
@@ -561,4 +562,28 @@ fn standalone_file_shares_reject_siblings_and_changed_download_versions() {
             .unwrap_err(),
         failure("CHANGED")
     );
+}
+
+#[test]
+fn upload_deadline_and_journal_preserve_replacement_files() {
+    let (directory,shares,root)=setup();
+    shares.update(&root,Some(true)).unwrap();
+    let expired=begin(&shares,&root,"","expired",b"hello").unwrap();
+    shares.state.lock().unwrap().uploads.get_mut(&expired).unwrap().started-=Duration::from_secs(3601);
+    assert!(write(&shares,&expired,0,b"hello").is_err());
+    let stale=begin(&shares,&root,"","stale",b"hello").unwrap();
+    let changed=begin(&shares,&root,"","changed",b"data").unwrap();
+    let folder=directory.path().join("资料");
+    let path=|id:&str|folder.join(format!(".lanmind-upload-{id}.part"));
+    std::fs::rename(path(&changed),folder.join("moved")).unwrap();
+    std::fs::write(path(&changed),b"replacement").unwrap();
+    std::fs::write(folder.join("other.part"),b"unrelated").unwrap();
+    assert!(SharedFiles::new(shares.db.clone()).is_ok());
+    assert!(path(&stale).exists());
+    shares.db.lock().unwrap().conn.execute("UPDATE local_upload_journal SET process='old'",[]).unwrap();
+    SharedFiles::new(shares.db.clone()).unwrap();
+    assert!(!path(&stale).exists());
+    drop(shares);
+    assert_eq!(std::fs::read(path(&changed)).unwrap(),b"replacement");
+    assert_eq!(std::fs::read(folder.join("other.part")).unwrap(),b"unrelated");
 }

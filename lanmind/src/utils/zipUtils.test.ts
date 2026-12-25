@@ -25,3 +25,12 @@ test('ZipArchive correctly generates a valid ZIP binary with UTF-8 paths and fil
   assert.equal(result[2], 0x03);
   assert.equal(result[3], 0x04);
 });
+
+test('zip entry validation permits folders but rejects ambiguous and duplicate paths', () => {
+  const zip = new ZipArchive();
+  zip.addFile('assets/', '');
+  zip.addFile('assets/example.txt', 'contents');
+  for (const name of ['../item', '/item', 'a//item', 'C:/item', 'assets/EXAMPLE.txt']) {
+    assert.throws(() => zip.addFile(name, ''));
+  }
+});

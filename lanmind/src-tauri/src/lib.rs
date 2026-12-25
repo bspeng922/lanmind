@@ -29,6 +29,7 @@ mod attachment_resources;
 mod file_location;
 mod local_password;
 mod app_lock;
+mod desktop_policy;
 mod i18n;
 mod screenshot;
 mod ai_chat;
@@ -91,6 +92,7 @@ pub struct TrayUnreadUser {
 }
 
 pub struct AppState {
+    selections: desktop_policy::Selections,
     vault: vault::Runtime,
     ai: ai_runtime::AiRuntime,
     db: Arc<Mutex<Database>>,
@@ -1360,6 +1362,7 @@ fn publish_app_lock_status(app: &AppHandle, status: &app_lock::AppLockStatus) {
             vault::lock(app);
             state.ai.cancel_all();
             screenshot::cancel(app);
+            optical::deactivate();
             for (label, window) in app.webview_windows() {
                 if label == "main" { continue; }
                 if window.is_visible().unwrap_or(false) && matches!(label.as_str(), "desktop-calendar" | "optical-transfer") {
@@ -2022,6 +2025,7 @@ fn get_bootstrap(state: State<AppState>) -> Result<BootstrapData, String> {
 
 fn emit_workspace_changed(app: &AppHandle, action: &str) {
     if matches!(action, "switched" | "dissolved" | "removed") {
+        optical::deactivate();
         if let Some(state) = app.try_state::<AppState>() { state.file_server.plugins.close_all(app); }
     }
     if matches!(action, "switched" | "dissolved" | "removed") { vault::lock(app); }
@@ -2059,11 +2063,12 @@ fn get_states(
 #[tauri::command(rename_all = "camelCase")]
 fn create_state(
     app: AppHandle,
+    workspace_context: WorkspaceContext,
     state: Value,
     current_user_id: String,
 ) -> Result<models::State, String> {
     let app_state = app.state::<AppState>();
-    let created = with_db(&app_state, |db| {
+    let created = with_workspace_db(&app_state, &workspace_context, |db| {
         let current_user_id = current_session_user(db, Some(&current_user_id))?;
         db.create_state(state, &current_user_id)
     })?;
@@ -2235,7 +2240,8 @@ fn receive_workspace_dissolution(app: &AppHandle, packet: &workspace_dissolution
 fn receive_workspace_membership(app: &AppHandle, packet: &workspace_membership::MembershipPacket) -> Result<(), String> {
     let state = app.try_state::<AppState>().ok_or("应用尚未初始化")?;
     let mut runtime = state.network.lock().map_err(|e| e.to_string())?;
-    let (added, changed, before, after, token) = with_db(&state, |db| {
+    let (added, changed, before, after, token, rotated) = with_db(&state, |db| {
+        let old_token = db.workspace_token()?;
         let before = db.workspace_context()?;
         let changes = db.conn.total_changes();
         let added = db.receive_membership_packet(packet)?;
@@ -2246,10 +2252,11 @@ fn receive_workspace_membership(app: &AppHandle, packet: &workspace_membership::
         } else {
             None
         };
-        Ok((notice, changes != db.conn.total_changes(), before, db.workspace_context()?, db.workspace_token()?))
+        let token = db.workspace_token()?;
+        Ok((notice, changes != db.conn.total_changes(), before, db.workspace_context()?, token.clone(), old_token!=token))
     })?;
     if !changed { return Ok(()); }
-    if before != after {
+    if before != after || rotated {
         runtime.stop();
         match network::start(app.clone(), state.db.clone(), after.workspace_id.clone(), token, after.user_id.clone()) {
             Ok(next) => { next.set_http_file_port(state.file_server.port()); *runtime = next; }
@@ -2330,6 +2337,13 @@ fn update_workspace(
 }
 
 #[tauri::command]
+fn get_workspace_sync_summary(
+    state: State<AppState>, workspace_context: WorkspaceContext,
+) -> Result<Value, String> {
+    with_workspace_db(&state, &workspace_context, Database::lan_sync_summary)
+}
+
+#[tauri::command]
 fn get_workspace_member_deliveries(
     state: State<AppState>, workspace_context: WorkspaceContext,
 ) -> Result<std::collections::HashMap<String, bool>, String> {
@@ -2398,6 +2412,14 @@ fn review_workspace_membership(
             db.review_workspace_membership(&user_id, approve, role.as_deref(), &current_user_id)
         }
     })?;
+    if !approve {
+        let mut runtime = state.network.lock().map_err(|e|e.to_string())?;
+        let token = with_workspace_db(&state,&workspace_context,|db|db.workspace_token())?;
+        runtime.stop();
+        let next = network::start(app.clone(),state.db.clone(),workspace_context.workspace_id.clone(),token,workspace_context.user_id.clone())?;
+        next.set_http_file_port(state.file_server.port());
+        *runtime = next;
+    }
     emit_workspace_changed(&app, "membership-reviewed");
     Ok(member)
 }
@@ -2436,55 +2458,15 @@ fn set_identity(state: State<AppState>, user: Value, workspace_context: Workspac
             .ok_or_else(|| "用户 ID 不能为空".to_string())?
             .to_string();
         if id != workspace_context.user_id { return Err("个人资料不能更换用户身份".into()); }
-        let existing = db.users()?.into_iter().find(|item| item.id == id);
-        let username = user
-            .get("username")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .or_else(|| existing.as_ref().map(|item| item.username.clone()))
-            .unwrap_or_else(|| id.split('@').next().unwrap_or("user").into());
-        let device_id = user
-            .get("deviceId")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .or_else(|| existing.as_ref().map(|item| item.device_id.clone()))
-            .unwrap_or_else(|| id.split('@').nth(1).unwrap_or("desktop").into());
-        let updated = User {
-            id: id.clone(),
-            username: username.clone(),
-            device_id,
-            nickname: user
-                .get("nickname")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| existing.as_ref().map(|item| item.nickname.clone()))
-                .unwrap_or(username),
-            role: user
-                .get("role")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| existing.as_ref().map(|item| item.role.clone()))
-                .unwrap_or_else(|| "user".into()),
-            ip: user
-                .get("ip")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| existing.as_ref().map(|item| item.ip.clone()))
-                .unwrap_or_else(|| "127.0.0.1".into()),
-            is_online: user
-                .get("isOnline")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
-            last_active: Utc::now().to_rfc3339(),
-            avatar: user
-                .get("avatar")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| existing.and_then(|item| item.avatar)),
-        };
-        let updated = db.save_local_user_profile(&updated)?;
-        db.set_current_user(&updated.id)?;
-        Ok(updated)
+        let mut updated = db.users()?.into_iter().find(|item| item.id == id).ok_or("本机用户不存在")?;
+        if let Some(name) = user["nickname"].as_str() {
+            let name=name.trim();
+            if name.is_empty() || name.chars().count()>128 || name.chars().any(char::is_control) {return Err("昵称无效".into());}
+            updated.nickname = name.to_owned();
+        }
+        if let Some(avatar) = user["avatar"].as_str() { updated.avatar=Some(avatar.to_owned()); }
+        updated.last_active = Utc::now().to_rfc3339();
+        db.workspace_transaction("local_profile",|| db.save_local_user_profile(&updated))
     })
 }
 
@@ -2561,11 +2543,10 @@ fn get_tasks(
 }
 
 #[tauri::command]
-fn save_text_file(path: String, content: String) -> Result<(), String> {
-    if path.trim().is_empty() {
-        return Err("保存路径不能为空".into());
-    }
-    fs::write(&path, content).map_err(|error| format!("无法写入文件: {error}"))
+fn save_text_file(state: State<AppState>, workspace_context: WorkspaceContext, path: String, content: String) -> Result<(), String> {
+    let before = state.app_lock.status()?.revision;
+    desktop_policy::consume(&state, &workspace_context, "save_text_file", &path)?;
+    desktop_policy::publish_export(&state, &workspace_context, before, std::path::Path::new(&path), content.as_bytes())
 }
 
 #[tauri::command]
@@ -2576,6 +2557,8 @@ async fn export_tasks(
     filter: Option<task_io::ArchiveExportFilter>,
     legacy_attachments: Option<HashMap<String, Vec<models::TaskAttachment>>>,
     current_user_id: String, workspace_context: WorkspaceContext) -> Result<models::TaskExportResult, String> {
+    let before = state.app_lock.status()?.revision;
+    desktop_policy::consume(&state, &workspace_context, "export_tasks", &path)?;
     if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
     if path.trim().is_empty() {
         return Err("请选择任务数据的导出位置".into());
@@ -2609,7 +2592,7 @@ async fn export_tasks(
     }
     let exported_count = archive.tasks.len();
     let destination = path.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+    let temporary = tauri::async_runtime::spawn_blocking(move || -> Result<tempfile::NamedTempFile, String> {
         let target = std::path::Path::new(&destination);
         let parent = target.parent().ok_or("请选择任务数据的导出位置")?;
         let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
@@ -2619,9 +2602,15 @@ async fn export_tasks(
             serde_json::to_writer_pretty(&mut writer, &archive).map_err(|error| error.to_string())?;
             writer.flush().map_err(|error| error.to_string())?;
         }
-        temporary.persist(target).map_err(|error| error.to_string())?;
-        Ok(())
+        Ok(temporary)
     }).await.map_err(|error| error.to_string())??;
+    with_workspace_db(&state,&workspace_context,|_| {
+        let lock = state.app_lock.status()?;
+        if lock.locked || lock.revision != before {return Err("APP_LOCKED".into());}
+        desktop_policy::check_path(std::path::Path::new(&path))?;
+        temporary.persist(&path).map_err(|error|error.to_string())?;
+        Ok(())
+    })?;
     let history_saved = task_io::record_task_export(&state, &workspace_context, exported_by, export_scope, project_name,
         exported_count, task_io::TaskFileFormat::Archive).is_some();
     Ok(models::TaskExportResult {
@@ -2637,6 +2626,7 @@ async fn inspect_task_import(
     path: String,
     workspace_context: WorkspaceContext,
 ) -> Result<Value, String> {
+    desktop_policy::consume(&state, &workspace_context, "inspect_task_import", &path)?;
     with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
     tauri::async_runtime::spawn_blocking(move || task_io::inspect_task_import_file(std::path::Path::new(&path)))
         .await.map_err(|error| error.to_string())?
@@ -2649,6 +2639,7 @@ async fn import_tasks(
     path: String,
     expected_digest: Option<String>,
     current_user_id: String, workspace_context: WorkspaceContext) -> Result<models::TaskImportResult, String> {
+    desktop_policy::consume(&state, &workspace_context, "import_tasks", &path)?;
     if current_user_id!=workspace_context.user_id { return Err("请求用户与会话身份不一致".into()); }
     if path.trim().is_empty() {
         return Err("请选择要导入的任务数据文件".into());
@@ -2676,10 +2667,16 @@ async fn import_tasks(
 }
 
 #[tauri::command]
+fn review_local_cleanup(state: State<AppState>, workspace_context: WorkspaceContext, options: models::ClearDataOptions) -> Result<db_cleanup::CleanupReview, String> {
+    with_workspace_db(&state,&workspace_context,|db| db.cleanup_review(&options))
+}
+
+#[tauri::command]
 fn clear_local_data(
     app: AppHandle,
     state: State<AppState>,
     options: models::ClearDataOptions,
+    review: db_cleanup::CleanupReview,
     current_user_id: String,
     workspace_context: WorkspaceContext,
 ) -> Result<models::ClearDataResult, String> {
@@ -2693,7 +2690,13 @@ fn clear_local_data(
 
     let result = with_workspace_db(&state, &workspace_context, |db| {
         let current_user_id = current_session_user(db, Some(&current_user_id))?;
-        db.clear_local_data(&options, &workspace_context.workspace_id, &current_user_id)
+        if db.cleanup_review(&options)? != review {return Err("CLEANUP_REVIEW_CHANGED".into());}
+        let mut result = db.clear_local_data(&options, &workspace_context.workspace_id, &current_user_id)?;
+        if wiki_selected {
+            let root = state.file_server.storage_root().parent().unwrap_or(state.file_server.storage_root()).join("wiki_assets");
+            result.files_pending = db.retry_wiki_cleanup(&root).ok();
+        }
+        Ok(result)
     })?;
 
     if tasks_selected {
@@ -2855,12 +2858,13 @@ fn get_mcp_status(state: State<AppState>, workspace_context: WorkspaceContext) -
 async fn update_mcp_config(
     state: State<'_, AppState>,
     enabled: bool,
-    port: u16, workspace_context: WorkspaceContext) -> Result<models::McpStatus, String> {
+    port: u16, allow_lan: Option<bool>, workspace_context: WorkspaceContext) -> Result<models::McpStatus, String> {
+    let _guard=state.mcp.configuration().await;
     let (previous, authorization) = with_workspace_db(&state, &workspace_context, |db| Ok((db.mcp_config()?, db.external_authorization("mcp")?)))?;
-    let candidate = with_workspace_db(&state, &workspace_context, |db| db.save_mcp_config(enabled, port))?;
+    let candidate = with_workspace_db(&state, &workspace_context, |db| db.set_mcp_listener(enabled,port,allow_lan.unwrap_or(previous.allow_lan)))?;
     if let Err(error) = state.mcp.apply(candidate.clone()).await {
         let _ = with_workspace_db(&state, &workspace_context, |db| {
-            db.save_mcp_config(previous.enabled, previous.port)?;
+            db.set_mcp_listener(previous.enabled,previous.port,previous.allow_lan)?;
             db.restore_mcp_token(&previous.token)?;
             db.save_external_authorization("mcp", &authorization)
         });
@@ -2872,11 +2876,12 @@ async fn update_mcp_config(
 
 #[tauri::command]
 async fn rotate_mcp_token(state: State<'_, AppState>, workspace_context: WorkspaceContext) -> Result<models::McpStatus, String> {
+    let _guard=state.mcp.configuration().await;
     let (previous, authorization) = with_workspace_db(&state, &workspace_context, |db| Ok((db.mcp_config()?, db.external_authorization("mcp")?)))?;
     let rotated = with_workspace_db(&state, &workspace_context, Database::rotate_mcp_token)?;
     if let Err(error) = state.mcp.apply(rotated.clone()).await {
         let _ = with_workspace_db(&state, &workspace_context, |db| {
-            db.save_mcp_config(previous.enabled, previous.port)?;
+            db.set_mcp_listener(previous.enabled,previous.port,previous.allow_lan)?;
             db.restore_mcp_token(&previous.token)?;
             db.save_external_authorization("mcp", &authorization)
         });
@@ -3936,6 +3941,7 @@ async fn register_file_for_transfer(
     workspace_context: WorkspaceContext,
     on_progress: tauri::ipc::Channel<Value>,
 ) -> Result<models::FileOffer, String> {
+    desktop_policy::consume(&state, &workspace_context, "register_file_for_transfer", &path)?;
     let runtime = {
         let runtime = state.network.lock().map_err(|e| e.to_string())?;
         with_workspace_db(&state, &workspace_context, |_| Ok(()))?;
@@ -3957,6 +3963,7 @@ async fn download_file_from_peer(
     state: State<'_, AppState>,
     url: String,
     destination: String, workspace_context: WorkspaceContext) -> Result<String, String> {
+    desktop_policy::consume(&state, &workspace_context, "download_file_from_peer", &destination)?;
     let runtime = {
         let runtime = state.network.lock().map_err(|e| e.to_string())?;
         with_workspace_db(&state,&workspace_context,|_| Ok(()))?;
@@ -4152,25 +4159,27 @@ fn commit_project_upload(
     Ok(())
 }
 
-fn collect_files_recursive(
-    current: &std::path::Path,
-    root: &std::path::Path,
-) -> Vec<(std::path::PathBuf, String)> {
+fn collect_files_recursive(root: &std::path::Path, limit: usize) -> Result<Vec<(std::path::PathBuf, String)>, String> {
     let mut results = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(current) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                results.extend(collect_files_recursive(&p, root));
-            } else if p.is_file() {
-                if let Ok(rel) = p.strip_prefix(root) {
-                    let rel_str = rel.to_string_lossy().replace('\\', "/");
-                    results.push((p, rel_str));
-                }
+    let mut stack = vec![(root.to_owned(), 0)];
+    let mut scanned = 0usize;
+    while let Some((current, depth)) = stack.pop() {
+        if depth > 64 { return Err("Directory tree too deep".into()); }
+        desktop_policy::check_path(&current)?;
+        for entry in fs::read_dir(&current).map_err(|e|e.to_string())? {
+            scanned += 1;
+            if scanned > 20000 { return Err("Directory too large".into()); }
+            let path = entry.map_err(|e|e.to_string())?.path();
+            desktop_policy::check_path(&path)?;
+            if path.is_dir() { stack.push((path, depth+1)); }
+            else if path.is_file() {
+                if results.len() >= limit { return Err("Too many files".into()); }
+                let relative = path.strip_prefix(root).map_err(|e|e.to_string())?.to_string_lossy().replace('\\', "/");
+                results.push((path, relative));
             }
         }
     }
-    results
+    Ok(results)
 }
 
 #[tauri::command]
@@ -4197,9 +4206,12 @@ async fn upload_project_files_from_paths(
     let local_port = state.file_server.port();
     let source_node_id = state.network.lock().map_err(|e| e.to_string())?.node_id.clone();
 
+    let revision=desktop_policy::revision(&state,&workspace_context)?;
     let target_directory = target_directory.trim().trim_matches('/');
     let mut selected = Vec::new();
     for input in paths {
+        if selected.len() >= 10000 { return Err("Too many files".into()); }
+        desktop_policy::consume(&state, &workspace_context, "upload_project_files_from_paths", &input)?;
         let path = std::path::PathBuf::from(input);
         if path.is_file() {
             let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file");
@@ -4216,15 +4228,25 @@ async fn upload_project_files_from_paths(
             } else {
                 format!("{target_directory}/{name}")
             };
-            selected.extend(collect_files_recursive(&path, &path).into_iter()
+            selected.extend(collect_files_recursive(&path, 10000 - selected.len())?.into_iter()
                 .map(|(file, relative)| (file, format!("{folder}/{relative}"))));
         }
     }
 
+    const MAX_UPLOAD:u64=16*1024*1024*1024;
+    let mut remaining=MAX_UPLOAD;
+    for (path,_) in &selected {
+        let metadata=path.symlink_metadata().map_err(|e|e.to_string())?;
+        if !metadata.is_file() {return Err("Invalid upload source".into());}
+        remaining=remaining.checked_sub(metadata.len()).ok_or("Upload exceeds 16 GiB")?;
+    }
+    let mut available=MAX_UPLOAD;
     let count = selected.len();
     let mut created_files = Vec::with_capacity(count);
     let mut buffer = vec![0u8; 256 * 1024];
     for (index, (path, relative_path)) in selected.into_iter().enumerate() {
+        desktop_policy::check_path(&path)?;
+        if desktop_policy::revision(&state,&workspace_context)?!=revision { return Err("APP_LOCKED".into()); }
         let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("file").to_owned();
         let file_id = format!("pf-{}", uuid::Uuid::new_v4().simple());
         let dest = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
@@ -4261,11 +4283,13 @@ async fn upload_project_files_from_paths(
                 if length == 0 {
                     break;
                 }
+                available=available.checked_sub(length as u64).ok_or("Upload exceeds 16 GiB")?;
                 let chunk = &buffer[..length];
                 hasher.update(chunk);
                 output.write_all(chunk).await.map_err(|e| format!("写入文件失败: {e}"))?;
                 size_bytes += length as u64;
                 if last_update.elapsed() >= std::time::Duration::from_millis(100) {
+                    if desktop_policy::revision(&state,&workspace_context)?!=revision {return Err("APP_LOCKED".into());}
                     report(Some(size_bytes));
                     last_update = std::time::Instant::now();
                 }
@@ -4291,7 +4315,12 @@ async fn upload_project_files_from_paths(
                 is_local: true,
                 http_url: None,
             };
-            with_workspace_db(&state, &workspace_context, |db| commit_project_upload(db, &record, stage, &dest))?;
+            if Some(size_bytes)!=total {return Err("Upload source changed".into());}
+            with_workspace_db(&state, &workspace_context, |db| {
+                let status=state.app_lock.status()?;
+                if status.locked || status.revision!=revision {return Err("APP_LOCKED".into());}
+                commit_project_upload(db,&record,stage,&dest)
+            })?;
             Ok(record)
         }.await;
         match result {
@@ -4366,16 +4395,11 @@ async fn read_project_file_content(
     with_workspace_db(&state,&workspace_context,|db| db.project_file_by_id(&file_id)?.filter(|file| file.project_id==project_id).ok_or_else(|| "文件不存在或没有访问权限".to_string()).map(|_| ()))?;
     let local_path = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
     if local_path.exists() {
-        let bytes = tokio::fs::read(&local_path)
-            .await
-            .map_err(|e| e.to_string())?;
-        const MAX_BYTES: usize = 1024 * 1024;
-        let slice = if bytes.len() > MAX_BYTES {
-            &bytes[..MAX_BYTES]
-        } else {
-            &bytes[..]
-        };
-        return Ok(String::from_utf8_lossy(slice).to_string());
+        use tokio::io::AsyncReadExt;
+        let mut bytes = Vec::new();
+        tokio::fs::File::open(&local_path).await.map_err(|e|e.to_string())?
+            .take(1024 * 1024).read_to_end(&mut bytes).await.map_err(|e|e.to_string())?;
+        return Ok(String::from_utf8_lossy(&bytes).into_owned());
     }
 
     let files = with_workspace_db(&state, &workspace_context, |db| db.project_files(&project_id))?;
@@ -4398,34 +4422,20 @@ async fn read_project_file_content(
         "http://{}:{}/api/projects/{}/files/{}/raw",
         ip, port, project_id, file_id
     );
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let res = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("无法连接文件源节点: {e}"))?;
-    if !res.status().is_success() {
-        return Err(format!("源节点返回错误: {}", res.status()));
+    let url = with_workspace_db(&state,&workspace_context,|db| file_server::authorize_url(db,&url,&project_id,&file_id))?;
+    let mut response = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(10)).build().map_err(|e|e.to_string())?
+        .get(url).header(reqwest::header::RANGE, "bytes=0-1048575").send().await.map_err(|e|e.without_url().to_string())?;
+    if !response.status().is_success() { return Err(format!("源节点返回错误: {}", response.status())); }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e|e.without_url().to_string())? {
+        let take = chunk.len().min(1024 * 1024 - bytes.len());
+        bytes.extend_from_slice(&chunk[..take]);
+        if bytes.len() == 1024 * 1024 { break; }
     }
-    let bytes = res
-        .bytes()
-        .await
-        .map_err(|e| format!("下载文件内容失败: {e}"))?;
-    if let Some(parent) = local_path.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
-    }
-    let _ = tokio::fs::write(&local_path, &bytes).await;
-
-    const MAX_BYTES: usize = 1024 * 1024;
-    let slice = if bytes.len() > MAX_BYTES {
-        &bytes[..MAX_BYTES]
-    } else {
-        &bytes[..]
-    };
-    Ok(String::from_utf8_lossy(slice).to_string())
+    if state.app_lock.status()?.locked { return Err("APP_LOCKED".into()); }
+    with_workspace_db(&state, &workspace_context, |db| db.require_project_read(&project_id,&workspace_context.user_id))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[tauri::command]
@@ -4434,128 +4444,79 @@ async fn download_project_file_to(
     project_id: String,
     file_id: String,
     destination_path: String, workspace_context: WorkspaceContext) -> Result<String, String> {
+    let revision=desktop_policy::revision(&state,&workspace_context)?;
+    desktop_policy::consume(&state, &workspace_context, "download_project_file_to", &destination_path)?;
     with_workspace_db(&state,&workspace_context,|db| db.require_project_read(&project_id,&db.current_user_id()?))?;
     with_workspace_db(&state,&workspace_context,|db| db.project_file_by_id(&file_id)?.filter(|file| file.project_id==project_id).ok_or_else(|| "文件不存在或没有访问权限".to_string()).map(|_| ()))?;
     let local_path = state.file_server.file_path(&workspace_context.workspace_id, &project_id, &file_id);
     let dest = std::path::PathBuf::from(&destination_path);
 
-    if local_path.exists() {
-        tokio::fs::copy(&local_path, &dest)
-            .await
-            .map_err(|e| format!("复制文件到目标路径失败: {e}"))?;
-        return Ok(destination_path);
+    use sha2::{Digest, Sha256};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let file = with_workspace_db(&state,&workspace_context,|db| db.project_file_by_id(&file_id)?.filter(|f|f.project_id==project_id).ok_or_else(|| "文件不存在".to_string()))?;
+    let mut local = if local_path.exists() { Some(tokio::fs::File::open(&local_path).await.map_err(|e|e.to_string())?) } else { None };
+    let mut remote = if local.is_none() {
+        let (ip, port) = state.network.lock().map_err(|e|e.to_string())?.get_peer(&file.source_node_id)
+            .map(|p|(p.address, if p.http_file_port>0 {p.http_file_port} else {file.source_http_port}))
+            .unwrap_or((file.source_address, file.source_http_port));
+        let url = format!("http://{ip}:{port}/api/projects/{project_id}/files/{file_id}/raw");
+        let url = with_workspace_db(&state,&workspace_context,|db| file_server::authorize_url(db,&url,&project_id,&file_id))?;
+        let response = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(120)).build().map_err(|e|e.to_string())?
+            .get(url).send().await.map_err(|e|e.without_url().to_string())?;
+        if !response.status().is_success() { return Err(format!("源节点返回错误: {}", response.status())); }
+        Some(response)
+    } else { None };
+    let stage = tempfile::NamedTempFile::new_in(dest.parent().ok_or("Invalid destination")?).map_err(|e|e.to_string())?;
+    let mut output = tokio::fs::File::from_std(stage.reopen().map_err(|e|e.to_string())?);
+    let mut hasher = Sha256::new();
+    let mut received = 0u64;
+    let mut buffer = vec![0u8; 256*1024];
+    loop {
+        let chunk;
+        let bytes = if let Some(source) = &mut local {
+            let n = source.read(&mut buffer).await.map_err(|e|e.to_string())?;
+            if n == 0 { break; }
+            &buffer[..n]
+        } else if let Some(response) = &mut remote {
+            let Some(data) = response.chunk().await.map_err(|e|e.without_url().to_string())? else { break; };
+            chunk = data;
+            chunk.as_ref()
+        } else { return Err("Missing source".into()); };
+        received += bytes.len() as u64;
+        if received > file.size_bytes || !state.app_lock.status().is_ok_and(|s| !s.locked && s.revision==revision) { return Err("Download interrupted".into()); }
+        hasher.update(bytes);
+        output.write_all(bytes).await.map_err(|e|e.to_string())?;
     }
-
-    let files = with_workspace_db(&state, &workspace_context, |db| db.project_files(&project_id))?;
-    let file = files
-        .into_iter()
-        .find(|f| f.id == file_id)
-        .ok_or_else(|| "文件不存在".to_string())?;
-    let (ip, port) = if let Some(peer) = state.network.lock().map_err(|e| e.to_string())?.get_peer(&file.source_node_id) {
-        let port = if peer.http_file_port > 0 {
-            peer.http_file_port
-        } else {
-            file.source_http_port
-        };
-        (peer.address, port)
-    } else {
-        (file.source_address, file.source_http_port)
-    };
-
-    let url = format!(
-        "http://{}:{}/api/projects/{}/files/{}/raw",
-        ip, port, project_id, file_id
-    );
-    let url=with_workspace_db(&state,&workspace_context,|db| file_server::authorize_url(db,&url,&project_id,&file_id))?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let res = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("无法连接文件源节点: {e}"))?;
-    if !res.status().is_success() {
-        return Err(format!("源节点返回错误: {}", res.status()));
-    }
-    let bytes = res
-        .bytes()
-        .await
-        .map_err(|e| format!("下载文件内容失败: {e}"))?;
-
-    tokio::fs::write(&dest, &bytes)
-        .await
-        .map_err(|e| format!("写入文件失败: {e}"))?;
-    if let Some(parent) = local_path.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
-    }
-    let _ = tokio::fs::write(&local_path, &bytes).await;
-
+    output.flush().await.map_err(|e|e.to_string())?;
+    drop(output);
+    if received != file.size_bytes || !format!("{:x}",hasher.finalize()).eq_ignore_ascii_case(&file.sha256) { return Err("文件校验失败".into()); }
+    with_workspace_db(&state,&workspace_context,|db| {
+        db.require_project_read(&project_id,&workspace_context.user_id)?;
+        if !state.app_lock.status().is_ok_and(|s| !s.locked && s.revision==revision) || !db.project_file_by_id(&file_id)?.is_some_and(|f|f.project_id==project_id && f.sha256==file.sha256) { return Err("Download no longer authorized".into()); }
+        desktop_policy::check_path(&dest)?;
+        stage.persist(&dest).map_err(|e|e.to_string())?;
+        Ok(())
+    })?;
     Ok(destination_path)
 }
 
 #[tauri::command]
 async fn save_file_to_path(
-    data_url: String,
-    destination_path: String,
+    state: State<'_, AppState>, workspace_context: WorkspaceContext,
+    data_url: String, destination_path: String,
 ) -> Result<String, String> {
-    let dest = std::path::PathBuf::from(&destination_path);
-    if let Some(parent) = dest.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
-    }
-
-    if data_url.starts_with("data:") {
-        let comma_idx = data_url
-            .find(',')
-            .ok_or_else(|| "无效的 Data URL 格式".to_string())?;
-        let meta = &data_url[..comma_idx];
-        let raw = &data_url[comma_idx + 1..];
-
-        let bytes = if meta.contains(";base64") {
-            use base64::Engine;
-            base64::engine::general_purpose::STANDARD
-                .decode(raw.trim())
-                .map_err(|e| format!("Base64 解码失败: {e}"))?
-        } else {
-            raw.as_bytes().to_vec()
-        };
-
-        tokio::fs::write(&dest, &bytes)
-            .await
-            .map_err(|e| format!("写入文件失败: {e}"))?;
-        return Ok(destination_path);
-    }
-
-    if data_url.starts_with("http://") || data_url.starts_with("https://") {
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(60))
-            .build()
-            .map_err(|e| e.to_string())?;
-        let resp = client
-            .get(&data_url)
-            .send()
-            .await
-            .map_err(|e| format!("网络请求失败: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("下载失败，状态码: {}", resp.status()));
-        }
-        let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-        tokio::fs::write(&dest, &bytes)
-            .await
-            .map_err(|e| format!("写入文件失败: {e}"))?;
-        return Ok(destination_path);
-    }
-
-    let src = std::path::PathBuf::from(&data_url);
-    if src.exists() {
-        tokio::fs::copy(&src, &dest)
-            .await
-            .map_err(|e| format!("复制文件失败: {e}"))?;
-        return Ok(destination_path);
-    }
-
-    Err("无法识别的文件数据格式或路径".to_string())
+    let before = state.app_lock.status()?.revision;
+    desktop_policy::consume(&state, &workspace_context, "save_file_to_path", &destination_path)?;
+    let (meta, raw) = data_url.strip_prefix("data:").and_then(|url|url.split_once(','))
+        .ok_or("Expected inline file data")?;
+    if raw.len() > 256 * 1024 * 1024 { return Err("File too large".into()); }
+    let bytes = if meta.ends_with(";base64") {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.decode(raw.trim()).map_err(|e|e.to_string())?
+    } else { raw.as_bytes().to_vec() };
+    desktop_policy::publish_export(&state, &workspace_context, before, std::path::Path::new(&destination_path), &bytes)?;
+    Ok(destination_path)
 }
 
 #[tauri::command]
@@ -4921,12 +4882,12 @@ pub fn run() {
             )?;
             let storage_root = data_dir.join("storage").join("projects");
             let mcp = McpRuntime::new(db.clone(), app.handle().clone());
-            let mcp_config = db
-                .lock()
-                .map_err(|_| "数据库初始化失败".to_string())?
-                .mcp_config()?;
             let mcp_to_start = mcp.clone();
+            let mcp_db=db.clone();
             tauri::async_runtime::spawn(async move {
+                let _guard=mcp_to_start.configuration().await;
+                let config=mcp_db.lock().map_err(|_|"数据库初始化失败".to_string()).and_then(|db|db.mcp_config());
+                let Ok(mcp_config)=config else { eprintln!("MCP 配置读取失败"); return; };
                 if let Err(error) = mcp_to_start.apply(mcp_config).await {
                     eprintln!("MCP 服务启动失败: {error}");
                 }
@@ -4954,8 +4915,12 @@ pub fn run() {
                 file_server::FileServer::start(storage_root, data_dir.join("plugins"), 45995, db.clone()).await
             })
             .map_err(|e| format!("启动文件共享服务失败: {e}"))?;
-            db.lock().map_err(|e|e.to_string())?.migrate_legacy_wiki_assets(
-                &file_server.storage_root().parent().unwrap_or(file_server.storage_root()).join("wiki_assets"))?;
+            let wiki_root = file_server.storage_root().parent().unwrap_or(file_server.storage_root()).join("wiki_assets");
+            {
+                let db = db.lock().map_err(|e| e.to_string())?;
+                if let Err(error) = db.retry_wiki_cleanup(&wiki_root) { eprintln!("Wiki cleanup pending: {error}"); }
+                db.migrate_legacy_wiki_assets(&wiki_root)?;
+            }
             network.set_http_file_port(file_server.port());
             let file_server = Arc::new(file_server);
 
@@ -4964,6 +4929,7 @@ pub fn run() {
             let close_button_behavior = db.lock().map_err(|_| "数据库暂时不可用")?.close_button_behavior()?;
             let vault_path = vault::path(&data_dir, &db.lock().map_err(|_| "VAULT_STORAGE")?.current_user_id()?);
             app.manage(AppState {
+                selections: desktop_policy::Selections::default(),
                 vault: vault::Runtime::new(vault_path),
                 ai: ai_runtime::AiRuntime::default(),
                 db,
@@ -5232,6 +5198,10 @@ pub fn run() {
                 return true;
             }
             let app = invoke.message.webview().app_handle().clone();
+            if !desktop_policy::allowed(invoke.message.webview().label(), invoke.message.command(), app_interface_locked(&app)) {
+                invoke.resolver.reject("WINDOW_OR_LOCK_DENIED");
+                return true;
+            }
             if let Some(id) = feature_modules::command_feature(invoke.message.command()) {
                 let result = app.state::<AppState>().db.lock().map_err(|_| "STORAGE_UNAVAILABLE".to_string())
                     .and_then(|db| db.require_feature(id));
@@ -5296,6 +5266,7 @@ pub fn run() {
             switch_workspace,
             update_workspace,
             get_workspace_members,
+            get_workspace_sync_summary,
             get_workspace_member_deliveries,
             request_workspace_membership,
             review_workspace_membership,
@@ -5311,6 +5282,8 @@ pub fn run() {
             delete_project,
             get_tasks,
             export_tasks,
+            desktop_policy::select_native_path,
+            desktop_policy::save_binary_export,
             save_text_file,
             import_tasks,
             inspect_task_import,
@@ -5323,6 +5296,7 @@ pub fn run() {
             task_io::import_task_batch,
             task_io::save_task_export,
             task_io::list_task_export_history,
+            review_local_cleanup,
             clear_local_data,
             create_task,
             create_tasks,

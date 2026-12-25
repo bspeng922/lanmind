@@ -18,6 +18,7 @@ pub struct Completion {
 
 #[derive(Default)]
 struct StreamDecoder {
+    total_bytes: usize,
     pending: Vec<u8>,
     data: Vec<u8>,
     calls: BTreeMap<usize, Value>,
@@ -40,7 +41,7 @@ impl StreamDecoder {
         }
         let value: Value = serde_json::from_str(raw)
             .map_err(|_| AiError::new("INVALID_STREAM", "模型返回了无效的流数据"))?;
-        if value.get("error").is_some() {
+        if !value["error"].is_null() {
             return Err(AiError::new(
                 "PROVIDER_ERROR",
                 "模型在生成过程中返回错误，请检查服务端日志",
@@ -80,6 +81,7 @@ impl StreamDecoder {
                     if let Some(fragment) = source.and_then(Value::as_str) {
                         let mut s = target.as_str().unwrap_or("").to_string();
                         s.push_str(fragment);
+                        if s.len()>512 { return Err(AiError::new("TOOL_LIMIT","工具标识过长")); }
                         *target = json!(s);
                     }
                 }
@@ -87,7 +89,7 @@ impl StreamDecoder {
                     if let Some(fragment) = call["function"][key].as_str() {
                         let mut s = entry["function"][key].as_str().unwrap_or("").to_string();
                         s.push_str(fragment);
-                        if s.len() > 1_000_000 {
+                        if s.len() > 1_000_000 || (key=="name" && s.len()>512) {
                             return Err(AiError::new("TOOL_LIMIT", "工具参数超出限制"));
                         }
                         entry["function"][key] = json!(s);
@@ -101,6 +103,8 @@ impl StreamDecoder {
         Ok(())
     }
     fn push(&mut self, bytes: &[u8], emit: &mut impl FnMut(&str) -> AiResult<()>) -> AiResult<()> {
+        self.total_bytes=self.total_bytes.saturating_add(bytes.len());
+        if self.total_bytes>16_000_000 {return Err(AiError::new("OUTPUT_LIMIT","模型响应过大"));}
         self.pending.extend_from_slice(bytes);
         if self.pending.len() + self.data.len() > 2_000_000 {
             return Err(AiError::new("INVALID_STREAM", "流事件超出限制"));
@@ -143,13 +147,14 @@ impl StreamDecoder {
     }
 }
 fn validate_calls(calls: &[Value]) -> AiResult<()> {
+    if calls.len()>64 {return Err(AiError::new("TOOL_LIMIT","单轮工具调用过多"));}
     let mut seen = std::collections::HashSet::new();
     for call in calls {
         let id = call["id"]
             .as_str()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| AiError::new("INVALID_TOOL_CALL", "工具调用缺少 ID"))?;
-        if !seen.insert(id) || call["function"]["name"].as_str().is_none_or(str::is_empty) {
+        if id.len()>512 || !seen.insert(id) || call["function"]["name"].as_str().is_none_or(|s|s.is_empty() || s.len()>512) {
             return Err(AiError::new("INVALID_TOOL_CALL", "工具调用标识无效"));
         }
         let raw = call["function"]["arguments"]
@@ -213,12 +218,22 @@ pub async fn complete(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|s| s.contains("application/json"))
     {
-        let value: Value = tokio::select! {_ = cancel.cancelled()=>return Err(AiError::new("CANCELLED","已停止")),r=response.json()=>r.map_err(|_|AiError::new("INVALID_RESPONSE","模型响应格式无效"))?};
+        let mut response=response;
+        let mut raw=Vec::new();
+        loop {
+            let chunk=tokio::select! {biased; _=cancel.cancelled()=>return Err(AiError::new("CANCELLED","已停止")),r=response.chunk()=>r.map_err(|_|AiError::new("INVALID_RESPONSE","模型响应格式无效"))?};
+            let Some(chunk)=chunk else {break};
+            if raw.len().saturating_add(chunk.len())>16_000_000 {return Err(AiError::new("OUTPUT_LIMIT","模型响应过大"));}
+            raw.extend_from_slice(&chunk);
+        }
+        let value:Value=serde_json::from_slice(&raw).map_err(|_|AiError::new("INVALID_RESPONSE","模型响应格式无效"))?;
+        if !value["error"].is_null() {return Err(AiError::new("PROVIDER_ERROR","模型返回错误"));}
         if is_anthropic {
             return anthropic::response(&value, &mut emit);
         }
         let message = &value["choices"][0]["message"];
         let text = message["content"].as_str().unwrap_or("").to_string();
+        if text.len()>4_000_000 {return Err(AiError::new("OUTPUT_LIMIT","模型输出过长"));}
         let calls = message["tool_calls"]
             .as_array()
             .cloned()
@@ -458,4 +473,15 @@ mod tests {
             )
             .is_err());
     }
+}
+
+#[test]
+fn decoder_total_and_fragment_limits_include_previous_frames() {
+    let mut decoder=StreamDecoder::default();
+    let frame=|id:&str|format!("data: {}\n\n",json!({"error":null,"choices":[{"delta":{"tool_calls":[{"index":0,"id":id}]}}]}));
+    decoder.push(frame(&"x".repeat(512)).as_bytes(),&mut |_|Ok(())).unwrap();
+    assert_eq!(decoder.push(frame("x").as_bytes(),&mut |_|Ok(())).unwrap_err().code,"TOOL_LIMIT");
+    let mut edge=StreamDecoder{total_bytes:15_999_999,..Default::default()};
+    edge.push(b"\n",&mut |_|Ok(())).unwrap();
+    assert_eq!(edge.push(b"\n",&mut |_|Ok(())).unwrap_err().code,"OUTPUT_LIMIT");
 }

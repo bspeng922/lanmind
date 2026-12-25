@@ -119,7 +119,7 @@ test('desktop export writes binary bytes and canceling a save does not create a 
     (window as any).isTauri = true;
     (window as any).__TAURI_INTERNALS__ = { invoke: async (command: string, args: any) => {
       calls.push({ command, args });
-      if (command === 'plugin:dialog|save') return calls.filter(call => call.command === command).length === 1 ? 'C:\\exports\\note.docx' : null;
+      if (command === 'select_native_path') return calls.filter(call => call.command === command).length === 1 ? ['C:\\exports\\note.docx'] : [];
       return null;
     } };
     const path = '/src/components/wiki/wikiExport.ts';
@@ -128,11 +128,11 @@ test('desktop export writes binary bytes and canceling a save does not create a 
     const word = await exportWikiWord(doc); const pdf = await exportWikiPdf(doc);
     delete (window as any).__TAURI_INTERNALS__;
     delete (window as any).isTauri;
-    const write = calls.find(call => call.command === 'plugin:fs|write_file');
+    const write = calls.find(call => call.command === 'save_binary_export');
     return { word, pdf, commands: calls.map(call => call.command), writeBytes: write ? Array.from(new Uint8Array(write.args)) : [] };
   });
   expect(result.word).toEqual({ path: 'C:\\exports\\note.docx' }); expect(result.pdf).toBeNull();
-  expect(result.commands.filter(command => command === 'plugin:fs|write_file')).toHaveLength(1);
+  expect(result.commands.filter(command => command === 'save_binary_export')).toHaveLength(1);
   expect(result.writeBytes.slice(0, 2)).toEqual([80, 75]);
 });
 
@@ -146,8 +146,8 @@ test('desktop Wiki export notices open the saved folder and expire or clear on n
       exportCommands: trace,
       __TAURI_INTERNALS__: { invoke: async (command: string, args: unknown) => {
         trace.push({ command, args });
-        if (command === 'plugin:dialog|save') return 'D:\\Team exports\\Wiki export.zip';
-        if (command === 'plugin:fs|write_file') await (window as any).exportWriteBarrier;
+        if (command === 'select_native_path') return ['D:\\Team exports\\Wiki export.zip'];
+        if (command === 'save_binary_export') await (window as any).exportWriteBarrier;
         return null;
       } },
     });
@@ -187,7 +187,7 @@ test('desktop Wiki export notices open the saved folder and expire or clear on n
   await page.getByRole('button', { name: 'Workspace A', exact: true }).click();
   await openWikiSource(page);
   const writes = () => page.evaluate(() => (window as any).exportCommands.filter(
-    ({ command }: { command: string }) => command === 'plugin:fs|write_file',
+    ({ command }: { command: string }) => command === 'save_binary_export',
   ).length);
   const previousWrites = await writes();
   await page.evaluate(() => {

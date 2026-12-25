@@ -51,6 +51,7 @@ import {
   WorkItemState,
   ClearDataOptions,
   ClearDataResult,
+  CleanupReview,
 } from '../types';
 
 export type CloseButtonBehavior = 'tray' | 'exit';
@@ -104,6 +105,7 @@ export interface GlobalShortcutBinding {
 }
 
 export interface McpStatus {
+  allowLan?: boolean;
   enabled: boolean;
   port: number;
   token: string;
@@ -195,6 +197,7 @@ export async function invoke<T>(command: string, args: Record<string, unknown> =
       'get_locale_settings',
       'set_locale_preference',
       'get_app_lock_status',
+      'get_close_button_behavior',
       'record_app_activity',
       'unlock_app',
     ].includes(command);
@@ -525,9 +528,13 @@ export class ApiService {
     return tauriInvoke<TaskExportHistoryEntry[] | null>('save_task_export', { workspaceContext, path, content, scope, format, taskCount });
   }
 
-  static async clearLocalData(options: ClearDataOptions, currentUserId: string): Promise<ClearDataResult> {
+  static async reviewLocalCleanup(options: ClearDataOptions): Promise<CleanupReview> {
+    return desktop() ? invoke('review_local_cleanup', { options }) : { local: 0, pending: 0, lastSequence: 0, lastPending: 0 };
+  }
+
+  static async clearLocalData(options: ClearDataOptions, currentUserId: string, review: CleanupReview): Promise<ClearDataResult> {
     if (desktop()) {
-      return invoke('clear_local_data', { options, currentUserId });
+      return invoke('clear_local_data', { options, currentUserId, review });
     }
     return {
       tasksDeleted: 0,
@@ -893,9 +900,9 @@ export class ApiService {
     return invoke('get_mcp_status');
   }
 
-  static async updateMcpConfig(enabled: boolean, port: number): Promise<McpStatus> {
+  static async updateMcpConfig(enabled: boolean, port: number, allowLan?: boolean): Promise<McpStatus> {
     if (!desktop()) throw localizedError(tr("common:api.mcpIsOnlyAvailableInTheDesktop"));
-    return invoke('update_mcp_config', { enabled, port });
+    return invoke('update_mcp_config', { enabled, port, allowLan });
   }
 
   static async rotateMcpToken(): Promise<McpStatus> {

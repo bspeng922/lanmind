@@ -298,7 +298,7 @@ interface SettingsMcpServerTabProps {
   mcpSaving: boolean;
   mcpError: string;
   mcpSaved: boolean;
-  onToggleMcp: (enabled: boolean) => void;
+  onToggleMcp: (enabled: boolean, allowLan?: boolean) => void;
   onSetMcpPort: (port: number) => void;
   onPortBlur: () => void;
   onToggleTokenVisible: () => void;
@@ -355,7 +355,20 @@ export const SettingsMcpServerTab: React.FC<SettingsMcpServerTabProps> = ({
       <UiSwitch
         checked={mcpEnabled}
         label={tr('settings:settingsModal.enableMcpServer')}
+        disabled={mcpSaving || !mcpStatus}
         onChange={() => onToggleMcp(!mcpEnabled)}
+      />
+    </div>
+    <div className="settings-card mcp-panel flex items-center justify-between gap-3 rounded-xl p-3.5">
+      <div className="min-w-0">
+        <div className="text-xs font-bold text-main">{tr('settings:settingsModal.mcpAllowLan')}</div>
+        <div className="mt-0.5 text-meta text-sub">{tr('settings:settingsModal.mcpScopeHelp')}</div>
+      </div>
+      <UiSwitch
+        checked={!!mcpStatus?.allowLan}
+        label={tr('settings:settingsModal.mcpAllowLan')}
+        disabled={mcpSaving || !mcpStatus}
+        onChange={() => onToggleMcp(mcpEnabled, !mcpStatus?.allowLan)}
       />
     </div>
 

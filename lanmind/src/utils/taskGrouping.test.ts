@@ -100,3 +100,12 @@ test('resolveTaskGroup respects monday vs sunday week boundaries', () => {
   // Under Sunday-start week, 2026-12-06 starts a new week
   assert.equal(underSunday.key, 'week:2026-12-06');
 });
+
+test('local day and date bucket use the same instant across midnight', () => {
+  const task = makeTask('1', '2026-12-06T17:00:00Z');
+  const instant = new Date(task.dueDate!);
+  const todayKey = `2026-12-${String(instant.getDate()).padStart(2,'0')}`;
+  const opts = { states: [], users: [], todayKey, weekStartDay: 'monday' as const, priorityLabels };
+  assert.equal(resolveTaskGroup(task, { ...opts, groupMode:'day' }).key, `day:${todayKey}`);
+  assert.equal(resolveTaskGroup(task, { ...opts, groupMode:'date' }).key, 'date:today');
+});

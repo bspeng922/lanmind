@@ -168,3 +168,53 @@ scenario!(o16_workspace_mismatch_keeps_cursor, "工作区与记录归属不符�
     assert!(stored_message(&bob,"same-txn").is_none());
     assert_eq!(cursor(&alice,&bob).unwrap().value.after,10);
 });
+
+scenario!(o17_rejection_isolated_from_valid_items, "不可接受的单项只记录拒绝原因，后续消息正常提交", {
+    let (alice,bob)=peers();
+    message(&alice,"bad-author","alice",Some("bob"),None,json!({}));
+    message(&alice,"same-page","alice",Some("bob"),None,json!({}));
+    let mut bad=record(&alice,"bad-author","create");
+    bad.payload["senderId"]=json!("bob");
+    let id = bad.id.clone();
+    assert_eq!(apply(&bob,"alice",12,vec![bad,record(&alice,"same-page","create")]).unwrap(),1);
+    assert_eq!(cursor(&alice,&bob).unwrap().value.after,12);
+    assert!(stored_message(&bob,"same-page").is_some());
+    assert!(stored_message(&bob,"bad-author").is_none());
+    let reason:String=bob.conn.query_row("SELECT reason FROM lan_sync_rejections WHERE operation_id=?",[&id], |r|r.get(0)).unwrap();
+    assert_eq!(reason,"message_identity");
+    assert!(!bob.sync_operations(0).unwrap().0.iter().any(|op|op.id==id));
+});
+scenario!(o18_storage_error_keeps_cursor, "落库失败回滚同页操作及游标", {
+    let (alice,bob)=peers();
+    apply(&bob,"alice",1,vec![]).unwrap();
+    message(&alice,"before-error","alice",Some("bob"),None,json!({}));
+    message(&alice,"write-error","alice",Some("bob"),None,json!({}));
+    bob.conn.execute_batch("CREATE TEMP TRIGGER fail_message BEFORE INSERT ON chat_messages WHEN NEW.id='write-error' BEGIN SELECT RAISE(ABORT,'storage unavailable'); END;").unwrap();
+    assert!(apply(&bob,"alice",2,vec![record(&alice,"before-error","create"),record(&alice,"write-error","create")]).is_err());
+    assert_eq!(cursor(&alice,&bob).unwrap().value.after,1);
+    assert!(stored_message(&bob,"before-error").is_none());
+});
+
+scenario!(o19_concurrent_wiki_moves_converge_and_recover, "并发移动成环收敛，后续移出后恢复被折叠的父级", {
+    let (alice,bob)=peers();
+    for id in ["a","b","c"] { wiki(&alice,"alice",id,None,None); }
+    drain(&alice,&bob).unwrap();
+    let change=|db:&Database,user:&str,id:&str,parent:Option<&str>| {
+        let mut doc=db.wiki_page(id,user).unwrap();
+        doc["parentId"]=json!(parent);
+        db.save_wiki_changes(&json!({"changes":[{"document":doc,"expectedVersion":doc["version"]}]}),user).unwrap();
+    };
+    change(&alice,"alice","a",Some("b"));
+    change(&bob,"bob","b",Some("a"));
+    drain(&alice,&bob).unwrap(); drain(&bob,&alice).unwrap();
+    for (db,user) in [(&alice,"alice"),(&bob,"bob")] {
+        assert!(db.wiki_page("a",user).unwrap()["parentId"].is_null());
+        assert_eq!(db.wiki_page("b",user).unwrap()["parentId"],"a");
+    }
+    change(&bob,"bob","b",Some("c"));
+    drain(&bob,&alice).unwrap();
+    for (db,user) in [(&alice,"alice"),(&bob,"bob")] {
+        assert_eq!(db.wiki_page("a",user).unwrap()["parentId"],"b");
+        assert_eq!(db.wiki_page("b",user).unwrap()["parentId"],"c");
+    }
+});

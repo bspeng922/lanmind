@@ -241,11 +241,17 @@ mod tests {
         let host = test_window(false);
         let calendar = test_window(false);
         let application = test_window(false);
-        set_test_z_order(&application, HWND_TOP, 0);
+        // Place three reference windows in a known order without requesting
+        // foreground ownership from a background test process.
+        let anchor = test_window(false);
+        set_test_z_order(&application, anchor.0, 0);
+        set_test_z_order(&host, application.0, 0);
+        assert!(is_above(anchor.0, application.0));
+        assert!(is_above(application.0, host.0));
         protect_z_order(calendar.0).unwrap();
         bind_to_host(calendar.0, host.0).unwrap();
 
-        for target in [HWND_TOP, HWND_TOPMOST] {
+        for target in [anchor.0, HWND_TOP, HWND_TOPMOST] {
             set_test_z_order(&calendar, target, 0);
             assert!(is_above(application.0, calendar.0));
             assert_eq!(unsafe { GetWindow(host.0, GW_HWNDPREV) }, calendar.0);
@@ -260,6 +266,8 @@ mod tests {
         assert_eq!(unsafe { GetWindowLongPtrW(calendar.0, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST, 0);
 
         detach(calendar.0).unwrap();
+        set_test_z_order(&calendar, anchor.0, 0);
+        assert!(is_above(calendar.0, application.0));
         set_test_z_order(&calendar, HWND_TOP, 0);
         assert!(is_above(calendar.0, application.0));
         assert!(unsafe { GetWindow(calendar.0, GW_OWNER) }.is_null());

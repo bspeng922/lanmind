@@ -180,14 +180,16 @@ export function heuristicParseTask(
 
   // Time extraction: e.g. 上午9点, 下午3点, 晚上8点, 15:30, 9点半
   const timeMatch = title.match(/(?<![\d:：])(上午|中午|下午|晚上)?\s*(\d{1,2})(?:点|:|：)(\d{1,2}|半)?(?:分)?(?![\d:：])/);
-  if (!hasTime && timeMatch && (timeMatch[1] || timeMatch[0].includes('点') || timeMatch[0].includes(':'))) {
+  if (!hasTime && timeMatch && (timeMatch[1] || timeMatch[0].includes('点') || /[:：]\d{2}/.test(timeMatch[0]))) {
     const period = timeMatch[1] || '';
     let hour = parseInt(timeMatch[2], 10);
     let minute = 0;
     if (timeMatch[3] === '半') minute = 30;
     else if (timeMatch[3]) minute = parseInt(timeMatch[3], 10);
 
-    if (period === '下午' || period === '晚上') {
+    if (period === '晚上' && hour === 12) {
+      hour = 0;
+    } else if (period === '下午' || period === '晚上' || (period === '中午' && hour >= 1 && hour <= 5)) {
       if (hour < 12) hour += 12;
     } else if (period === '上午' && hour === 12) {
       hour = 0;

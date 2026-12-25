@@ -26,6 +26,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS plugin_grants(plugin_key TEXT NOT NULL,workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,capability TEXT NOT NULL,PRIMARY KEY(plugin_key,workspace_id,user_id,capability));
             CREATE TABLE IF NOT EXISTS plugin_storage(plugin_key TEXT NOT NULL,workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,key TEXT NOT NULL,value_json TEXT NOT NULL,PRIMARY KEY(plugin_key,workspace_id,user_id,key));
             CREATE TABLE IF NOT EXISTS plugin_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,plugin_key TEXT NOT NULL,workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,version TEXT NOT NULL,action TEXT NOT NULL,target TEXT,request_id TEXT NOT NULL,outcome TEXT NOT NULL,created_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS plugin_audit_request ON plugin_audit(plugin_key,workspace_id,user_id,request_id) WHERE outcome='ok';
             CREATE INDEX IF NOT EXISTS plugin_audit_scope ON plugin_audit(plugin_key,workspace_id,user_id,id);
             CREATE TRIGGER IF NOT EXISTS plugin_workspace_removed AFTER DELETE ON workspaces BEGIN
               DELETE FROM plugin_grants WHERE workspace_id=OLD.id;

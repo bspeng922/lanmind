@@ -18,6 +18,11 @@
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .bg-overlay.backdrop-blur-sm {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
   :root[data-glass-effect] :is(
     .settings-dialog, .workspace-dialog, .task-detail-panel, .vault-workspace, .report-studio,
     .wiki-workspace, .ai-v2, .lan-chat-workspace, .network-shell, [data-plugin-center]:not(.settings-content [data-plugin-center])

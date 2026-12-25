@@ -196,8 +196,7 @@ export const defaultStateFor = (
   const scoped = states.filter((state) => (state.projectId ?? null) === projectId);
   return (
     scoped.find((state) => state.group === group && state.isDefault) ??
-    scoped.find((state) => state.group === group) ??
-    scoped.find((state) => state.isDefault)
+    scoped.find((state) => state.group === group)
   );
 };
 

@@ -33,9 +33,11 @@ fn evaluate(script: &str, input: &Value) -> AiResult<Value> {
     serde_json::from_str(&output).map_err(Into::into)
 }
 pub fn try_worker() -> bool {
-    if std::env::args().nth(1).as_deref() != Some("--lanmind-ai-script-worker") {
-        return false;
-    }
+    let document = match std::env::args().nth(1).as_deref() {
+        Some("--lanmind-ai-script-worker") => false,
+        Some("--lanmind-document-worker") => true,
+        _ => return false,
+    };
     #[cfg(unix)]
     unsafe {
         let memory = libc::rlimit {
@@ -52,6 +54,17 @@ pub fn try_worker() -> bool {
     use std::io::{Read, Write};
     let mut raw = Vec::new();
     let result = (|| -> AiResult<Value> {
+        if document {
+            // Only an extension and raw bytes cross this boundary, never a local path.
+            let mut input=std::io::stdin().lock();
+            let mut header=[0u8;1];
+            input.read_exact(&mut header)?;
+            let mut extension=vec![0;header[0] as usize];
+            input.read_exact(&mut extension)?;
+            let extension=std::str::from_utf8(&extension).map_err(|_|AiError::new("DOCUMENT_ERROR","文档格式无效"))?;
+            input.take(20_000_001).read_to_end(&mut raw)?;
+            return crate::ai_documents::extract(extension,&raw).map(Value::String);
+        }
         std::io::stdin().take(1_100_001).read_to_end(&mut raw)?;
         if raw.len() > 1_100_000 {
             return Err(AiError::new("SCRIPT_LIMIT", "输入过长"));
@@ -124,9 +137,31 @@ async fn run_with_executable(
     if script.len() > 64_000 || input.to_string().len() > 1_000_000 {
         return Err(AiError::new("SCRIPT_LIMIT", "脚本或输入过长"));
     }
+    let input=serde_json::to_vec(&json!({"script":script,"input":input}))?;
+    worker(exe,false,&input,&[],cancel).await
+}
+
+pub(crate) async fn document(name:&str,bytes:&[u8],cancel:&CancellationToken)->AiResult<String>{
+    document_with_executable(&std::env::current_exe()?,name,bytes,cancel).await
+}
+async fn document_with_executable(exe:&std::path::Path,name:&str,bytes:&[u8],cancel:&CancellationToken)->AiResult<String>{
+    let ext=name.rsplit('.').next().unwrap_or("");
+    if ext.len()>32 || bytes.len()>20_000_000 { return Err(AiError::new("FILE_LIMIT","附件最多 20 MB")); }
+    let mut header=vec![ext.len() as u8];
+    header.extend_from_slice(ext.as_bytes());
+    match worker(exe,true,&header,bytes,cancel).await? {
+        Value::String(text)=>Ok(text),
+        _=>Err(AiError::new("DOCUMENT_ERROR","文档处理失败")),
+    }
+}
+async fn worker(exe:&std::path::Path,document:bool,header:&[u8],body:&[u8],cancel:&CancellationToken)->AiResult<Value>{
+    static SLOTS:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(2);
+    let _slot=tokio::select!{biased; _=cancel.cancelled()=>return Err(AiError::new("CANCELLED","已停止")), slot=SLOTS.acquire()=>slot.map_err(|_|"工作进程不可用")?};
+    let limit=if document {12_000_128} else {1_100_000};
+    let failed=|| if document { AiError::new("DOCUMENT_ERROR","文档处理超时或超出资源限制") } else { AiError::new("SCRIPT_LIMIT","脚本超时或超出资源限制") };
     let mut command = Command::new(exe);
     command
-        .arg("--lanmind-ai-script-worker")
+        .arg(if document {"--lanmind-document-worker"} else {"--lanmind-ai-script-worker"})
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -140,24 +175,19 @@ async fn run_with_executable(
     #[cfg(windows)]
     let _job = constrain(&child)?;
     let mut stdin = child.stdin.take().ok_or("脚本输入不可用")?;
-    stdin
-        .write_all(
-            json!({"script":script,"input":input})
-                .to_string()
-                .as_bytes(),
-        )
-        .await?;
-    drop(stdin);
     let stdout = child.stdout.take().ok_or("脚本输出不可用")?;
     let task = async {
+        stdin.write_all(header).await?;
+        stdin.write_all(body).await?;
+        drop(stdin);
         let mut bytes = Vec::new();
-        stdout.take(1_100_001).read_to_end(&mut bytes).await?;
-        if bytes.len() > 1_100_000 {
-            return Err(AiError::new("SCRIPT_LIMIT", "脚本输出过长"));
+        stdout.take(limit+1).read_to_end(&mut bytes).await?;
+        if bytes.len() as u64 > limit {
+            return Err(failed());
         }
         let status = child.wait().await?;
         if !status.success() {
-            return Err(AiError::new("SCRIPT_LIMIT", "脚本超出资源限制或进程退出"));
+            return Err(failed());
         }
         let result: Value = serde_json::from_slice(&bytes)?;
         if result["ok"] == true {
@@ -166,7 +196,7 @@ async fn run_with_executable(
             Err(serde_json::from_value::<AiError>(result["error"].clone())?)
         }
     };
-    tokio::select! {biased;_=cancel.cancelled()=>Err(AiError::new("CANCELLED","脚本已停止")),result=tokio::time::timeout(std::time::Duration::from_secs(10),task)=>result.map_err(|_|AiError::new("SCRIPT_LIMIT","脚本超过 10 秒，已终止"))?}
+    tokio::select! {biased;_=cancel.cancelled()=>Err(AiError::new("CANCELLED","脚本已停止")),result=tokio::time::timeout(std::time::Duration::from_secs(10),task)=>result.map_err(|_|failed())?}
 }
 #[cfg(test)]
 mod tests {
@@ -200,6 +230,11 @@ mod tests {
                 .await
                 .is_err()
         );
+        let doc=crate::ai_documents::export("docx","边界文档",None).unwrap();
+        assert!(document_with_executable(&exe,"sample.docx",&doc,&cancel).await.unwrap().contains("边界文档"));
+        assert!(document_with_executable(&exe,"incomplete.docx",&doc[..8],&cancel).await.is_err());
+        let stopped=CancellationToken::new(); stopped.cancel();
+        assert_eq!(document_with_executable(&exe,"sample.txt",b"hello",&stopped).await.unwrap_err().code,"CANCELLED");
         let pending = CancellationToken::new();
         let copy = pending.clone();
         tokio::spawn(async move {

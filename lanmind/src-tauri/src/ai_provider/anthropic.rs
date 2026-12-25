@@ -326,7 +326,7 @@ impl StreamDecoder {
                     .filter(|b| !b.closed)
                     .ok_or_else(invalid_stream)?;
                 block.closed = true;
-                if let (Some(call), Some(arguments)) = (&mut block.call, block.arguments.take()) {
+                if let (Some(call), Some(arguments)) = (&mut block.call, block.arguments.take().filter(|s|!s.trim().is_empty())) {
                     call["function"]["arguments"] = json!(arguments);
                 }
             }

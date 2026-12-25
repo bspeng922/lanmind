@@ -22,6 +22,9 @@ use uuid::Uuid;
 
 #[path = "task_recycle.rs"]
 mod task_recycle;
+#[path = "lan_policy.rs"]
+mod lan_policy;
+pub(crate) use lan_policy::LanDecision;
 
 #[derive(Debug, Clone)]
 pub struct ReportTaskRecord {
@@ -1475,6 +1478,14 @@ impl Database {
         updates: Value,
         operator: &str,
     ) -> Result<Workspace, String> {
+        self.workspace_transaction("update_workspace_record", || self.update_workspace_record_inner(updates, operator))
+    }
+
+    fn update_workspace_record_inner(
+        &self,
+        updates: Value,
+        operator: &str,
+    ) -> Result<Workspace, String> {
         let mut workspace = self.workspace_record()?;
         if workspace.owner_id != operator {
             let is_admin = self
@@ -1622,6 +1633,16 @@ impl Database {
                 operator,
                 None,
             )?;
+            // Rotating the workspace transport secret invalidates previous sessions.
+            // Reissue targeted grants so offline members can return without the old key.
+            self.conn.execute("UPDATE workspace_credentials SET token=? WHERE workspace_id=?", params![generate_mcp_token(),workspace.id]).map_err(|e|e.to_string())?;
+            for member in self.workspace_members(&workspace.id)? {
+                if member.user_id != workspace.owner_id && member.status == "member" {
+                    // Legacy offline admins must first present their device keys.
+                    if member.role == "admin" && !self.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspace_known_devices WHERE user_id=?)",[&member.user_id],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())? {continue;}
+                    self.sign_member_control(&workspace, &member.user_id, &member.role, true, operator)?;
+                }
+            }
             // The member row is gone, so the returned record reports the only
             // non-member state the contract allows: a request still awaiting
             // approval.
@@ -1650,6 +1671,9 @@ impl Database {
             reviewed_by: Some(operator.to_string()),
         };
         let control = self.sign_member_control(&workspace, user_id, &member.role, true, operator)?;
+        if operator == workspace.owner_id {
+            self.renew_delegated_members(&workspace, user_id)?;
+        }
         self.upsert_workspace_member(&member, false)?;
         let mut payload = serde_json::to_value(&member).map_err(|e| e.to_string())?;
         payload["membershipControl"] = serde_json::to_value(control).map_err(|e| e.to_string())?;
@@ -1728,6 +1752,10 @@ impl Database {
     }
 
     pub fn create_state(&self, value: Value, operator: &str) -> Result<State, String> {
+        self.workspace_transaction("create_state", || self.create_state_inner(value, operator))
+    }
+
+    fn create_state_inner(&self, value: Value, operator: &str) -> Result<State, String> {
         let project_id = value
             .get("projectId")
             .and_then(Value::as_str)
@@ -1777,11 +1805,21 @@ impl Database {
             created_at: now.clone(),
             updated_at: now,
         };
-        self.insert_state(&state, true)?;
+        self.insert_state(&state, false)?;
+        self.log_operation("state", &state.id, "create", serde_json::to_value(&state).map_err(|e|e.to_string())?, operator, state.project_id.as_deref())?;
         Ok(state)
     }
 
     pub fn update_state(
+        &self,
+        id: &str,
+        updates: Value,
+        operator: &str,
+    ) -> Result<State, String> {
+        self.workspace_transaction("update_state", || self.update_state_inner(id, updates, operator))
+    }
+
+    fn update_state_inner(
         &self,
         id: &str,
         updates: Value,
@@ -1797,6 +1835,8 @@ impl Database {
             updates.remove("id");
             updates.remove("createdAt");
             updates.remove("ownerId");
+            updates.remove("projectId");
+            updates.remove("workspaceId");
         }
         merge_json(&mut merged, updates);
         merged["updatedAt"] = json!(Utc::now().to_rfc3339());
@@ -1833,6 +1873,10 @@ impl Database {
     /// Refuses deletion while tasks still reference the state, reporting the
     /// count so the caller can explain what to move first.
     pub fn delete_state(&self, id: &str, operator: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_state", || self.delete_state_inner(id, operator))
+    }
+
+    fn delete_state_inner(&self, id: &str, operator: &str) -> Result<bool, String> {
         let state = self
             .state_by_id(id)?
             .ok_or_else(|| "状态不存在".to_string())?;
@@ -1883,6 +1927,15 @@ impl Database {
     /// than inferred from the first id so that a mixed or stale id list fails
     /// loudly instead of silently reordering the wrong scope.
     pub fn reorder_states(
+        &self,
+        project_id: Option<&str>,
+        ids: Vec<String>,
+        operator: &str,
+    ) -> Result<Vec<State>, String> {
+        self.workspace_transaction("reorder_states", || self.reorder_states_inner(project_id, ids, operator))
+    }
+
+    fn reorder_states_inner(
         &self,
         project_id: Option<&str>,
         ids: Vec<String>,
@@ -1948,6 +2001,10 @@ impl Database {
     }
 
     pub fn set_default_state(&self, id: &str, operator: &str) -> Result<State, String> {
+        self.workspace_transaction("set_default_state", || self.set_default_state_inner(id, operator))
+    }
+
+    fn set_default_state_inner(&self, id: &str, operator: &str) -> Result<State, String> {
         let target = self
             .state_by_id(id)?
             .ok_or_else(|| "状态不存在".to_string())?;
@@ -2317,7 +2374,7 @@ impl Database {
     fn next_clock(&self) -> Result<i64, String> {
         let current = self.latest_sync_version()?;
         let now = Utc::now().timestamp_millis();
-        let next = current.max(now) + 1;
+        let next = current.max(now).checked_add(1).ok_or("同步版本已超出支持的范围")?;
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO settings(key,value) VALUES('localClock',?)",
@@ -2604,13 +2661,21 @@ impl Database {
             }
         };
         Ok(McpConfig {
+            // Retain existing active LAN integrations until explicitly changed.
+            // New or previously disabled installations start on loopback.
+            allow_lan: self.setting("mcpAllowLan")?.map_or(enabled,|value|value=="1"),
             enabled,
             port,
             token,
         })
     }
 
-    pub fn save_mcp_config(&self, enabled: bool, port: u16) -> Result<McpConfig, String> {
+    #[cfg(test)]
+    pub fn save_mcp_config(&self,enabled:bool,port:u16)->Result<McpConfig,String> {
+        self.set_mcp_listener(enabled,port,self.mcp_config()?.allow_lan)
+    }
+    pub fn set_mcp_listener(&self,enabled:bool,port:u16,allow_lan:bool)->Result<McpConfig,String> {
+        self.workspace_transaction("mcp_listener",|| {
         if port < 1024 {
             return Err("MCP 端口必须在 1024 到 65535 之间".into());
         }
@@ -2619,11 +2684,12 @@ impl Database {
         self.save_external_authorization("mcp", &current)?;
         self.conn
             .execute(
-                "INSERT OR REPLACE INTO settings(key,value) VALUES('mcpEnabled',?),('mcpPort',?),('mcpToken',?)",
-                params![if enabled { "1" } else { "0" }, port.to_string(), token],
+                "INSERT OR REPLACE INTO settings(key,value) VALUES('mcpEnabled',?),('mcpPort',?),('mcpToken',?),('mcpAllowLan',?)",
+                params![if enabled { "1" } else { "0" }, port.to_string(), token,if allow_lan {"1"} else {"0"}],
             )
             .map_err(|error| error.to_string())?;
         self.mcp_config()
+        })
     }
 
     pub fn rotate_mcp_token(&self) -> Result<McpConfig, String> {
@@ -2968,6 +3034,10 @@ impl Database {
     }
 
     pub fn create_project(&self, value: Value, operator: &str) -> Result<Project, String> {
+        self.workspace_transaction("create_project", || self.create_project_inner(value, operator))
+    }
+
+    fn create_project_inner(&self, value: Value, operator: &str) -> Result<Project, String> {
         let now = Utc::now().to_rfc3339();
         let mut map = value.as_object().cloned().unwrap_or_default();
         self.stamp_workspace(&mut map)?;
@@ -3023,6 +3093,9 @@ impl Database {
             .remove("id")
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_else(|| format!("proj-{}", Uuid::new_v4().simple()));
+        if self.conn.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id=?)",[&id], |r|r.get::<_,bool>(0)).map_err(|e|e.to_string())? {
+            return Err("项目 ID 已存在".into());
+        }
         let name = map
             .remove("name")
             .and_then(|v| v.as_str().map(str::to_owned))
@@ -3072,6 +3145,15 @@ impl Database {
     }
 
     pub fn update_project(
+        &self,
+        id: &str,
+        updates: Value,
+        operator: &str,
+    ) -> Result<Project, String> {
+        self.workspace_transaction("update_project", || self.update_project_inner(id, updates, operator))
+    }
+
+    fn update_project_inner(
         &self,
         id: &str,
         mut updates: Value,
@@ -3147,6 +3229,15 @@ impl Database {
         target_user_id: &str,
         operator: &str,
     ) -> Result<Project, String> {
+        self.workspace_transaction("transfer_project", || self.transfer_project_inner(id, target_user_id, operator))
+    }
+
+    fn transfer_project_inner(
+        &self,
+        id: &str,
+        target_user_id: &str,
+        operator: &str,
+    ) -> Result<Project, String> {
         let mut project = self
             .projects(None)?
             .into_iter()
@@ -3180,6 +3271,10 @@ impl Database {
     }
 
     pub fn delete_project(&self, id: &str, operator: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_project", || self.delete_project_inner(id, operator))
+    }
+
+    fn delete_project_inner(&self, id: &str, operator: &str) -> Result<bool, String> {
         let project = match self
             .projects(None)?
             .into_iter()
@@ -3249,6 +3344,10 @@ impl Database {
     }
 
     pub fn insert_project_file(&self, record: &ProjectFileRecord, log: bool) -> Result<(), String> {
+        self.workspace_transaction("insert_project_file", || self.insert_project_file_inner(record, log))
+    }
+
+    fn insert_project_file_inner(&self, record: &ProjectFileRecord, log: bool) -> Result<(), String> {
         self.conn.execute(
             "INSERT OR REPLACE INTO project_files(id, project_id, name, relative_path, size_bytes, mime_type, sha256, source_node_id, source_address, source_http_port, uploaded_by, uploaded_at, deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
             params![
@@ -3281,6 +3380,10 @@ impl Database {
     }
 
     pub fn delete_project_file(&self, file_id: &str, user_id: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_project_file", || self.delete_project_file_inner(file_id, user_id))
+    }
+
+    fn delete_project_file_inner(&self, file_id: &str, user_id: &str) -> Result<bool, String> {
         let (project_id, uploaded_by): (String, String) = self.conn.query_row(
             "SELECT project_id, uploaded_by FROM project_files WHERE workspace_id=active_workspace_id() AND id=?",
             params![file_id],
@@ -3323,6 +3426,10 @@ impl Database {
     }
 
     pub fn insert_project_folder(&self, record: &ProjectFolderRecord, log: bool) -> Result<(), String> {
+        self.workspace_transaction("insert_project_folder", || self.insert_project_folder_inner(record, log))
+    }
+
+    fn insert_project_folder_inner(&self, record: &ProjectFolderRecord, log: bool) -> Result<(), String> {
         self.conn.execute(
             "INSERT OR REPLACE INTO project_folders(id, project_id, path, created_by, created_at, deleted) VALUES(?,?,?,?,?,0)",
             params![record.id, record.project_id, record.path, record.created_by, record.created_at]
@@ -3342,6 +3449,10 @@ impl Database {
     }
 
     pub fn delete_project_folder(&self, folder_id: &str, user_id: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_folder", || self.delete_project_folder_inner(folder_id, user_id))
+    }
+
+    fn delete_project_folder_inner(&self, folder_id: &str, user_id: &str) -> Result<bool, String> {
         let (project_id, created_by): (String, String) = self.conn.query_row(
             "SELECT project_id, created_by FROM project_folders WHERE workspace_id=active_workspace_id() AND id=?",
             params![folder_id],
@@ -3362,9 +3473,9 @@ impl Database {
             params![folder_id],
             |row| row.get::<_, String>(0),
         ).map_err(|e| e.to_string())?;
-        let descendant_prefix = format!("{}/%", folder_path.trim_end_matches('/'));
+        let descendant_prefix = format!("{}/", folder_path.trim_end_matches('/'));
         self.conn.execute(
-            "UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR relative_path LIKE ?)",
+            "UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR instr(relative_path, ?) = 1)",
             params![project_id, folder_path, descendant_prefix],
         ).map_err(|e| e.to_string())?;
         self.log_operation(
@@ -3384,8 +3495,8 @@ impl Database {
             params![folder_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         ).map_err(|e| e.to_string())?;
-        let prefix = format!("{}/%", path.trim_end_matches('/'));
-        let mut stmt = self.conn.prepare("SELECT project_id, id FROM project_files WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR relative_path LIKE ?)").map_err(|e| e.to_string())?;
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        let mut stmt = self.conn.prepare("SELECT project_id, id FROM project_files WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR instr(relative_path, ?) = 1)").map_err(|e| e.to_string())?;
         let rows = stmt.query_map(params![project_id, path, prefix], |row| Ok((row.get(0)?, row.get(1)?))).map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
@@ -3793,7 +3904,7 @@ impl Database {
             return true;
         }
         if !task.is_shared {
-            return is_direct_participant;
+            return is_direct_participant && project.members.iter().any(|id| id == user_id);
         }
         project.members.iter().any(|id| id == user_id)
             || project.admins.iter().any(|id| id == user_id)
@@ -3802,6 +3913,7 @@ impl Database {
     fn can_write_task(&self, task: &Task, user_id: &str) -> bool {
         if task.workspace_id.as_deref() != self.workspace_context().ok().as_ref().map(|c| c.workspace_id.as_str()) { return false; }
         if let Some(project_id) = task.project_id.as_deref() {
+            if !self.can_read_task(task, user_id) { return false; }
             let is_project_admin = self
                 .projects(None)
                 .unwrap_or_default()
@@ -3967,6 +4079,10 @@ impl Database {
     }
 
     pub fn create_task_comment_reply(&self, task_id: &str, content: &str, operator: &str, reply_to_comment_id: Option<&str>) -> Result<TaskComment, String> {
+        self.workspace_transaction("create_task_comment_reply", || self.create_task_comment_reply_inner(task_id, content, operator, reply_to_comment_id))
+    }
+
+    fn create_task_comment_reply_inner(&self, task_id: &str, content: &str, operator: &str, reply_to_comment_id: Option<&str>) -> Result<TaskComment, String> {
         let task = self.tasks(None)?.into_iter().find(|task| task.id == task_id)
             .ok_or_else(|| "任务不存在".to_string())?;
         if !self.can_read_task(&task, operator) {
@@ -4002,6 +4118,10 @@ impl Database {
     }
 
     pub fn update_task_comment(&self, id: &str, content: &str, operator: &str) -> Result<TaskComment, String> {
+        self.workspace_transaction("update_task_comment", || self.update_task_comment_inner(id, content, operator))
+    }
+
+    fn update_task_comment_inner(&self, id: &str, content: &str, operator: &str) -> Result<TaskComment, String> {
         let (payload, task_id): (String, String) = self.conn.query_row(
             "SELECT payload_json,task_id FROM task_comments WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0", params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -4022,6 +4142,10 @@ impl Database {
     }
 
     pub fn delete_task_comment(&self, id: &str, operator: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_task_comment", || self.delete_task_comment_inner(id, operator))
+    }
+
+    fn delete_task_comment_inner(&self, id: &str, operator: &str) -> Result<bool, String> {
         let (payload, task_id): (String, String) = self.conn.query_row(
             "SELECT payload_json,task_id FROM task_comments WHERE workspace_id=active_workspace_id() AND id=? AND deleted=0", params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
@@ -4715,6 +4839,12 @@ impl Database {
             workspace_id: Some(self.workspace_context()?.workspace_id),
         };
         self.conn.execute("INSERT OR IGNORE INTO sync_operations(id,entity_type,entity_id,action,payload_json,timestamp,node_id,version,scope_id) VALUES(?,?,?,?,?,?,?,?,?)", params![op.id,op.entity_type,op.entity_id,op.action,op.payload.to_string(),op.timestamp,op.node_id,op.version,op.scope_id]).map_err(|e| e.to_string())?;
+        // Only local business writes may be signed for a new recipient projection.
+        // Never infer authorship from a historical row's node_id alone.
+        if node_id == self.current_user_id()? {
+            self.conn.execute("INSERT INTO lan_sync_authors VALUES(active_workspace_id(),?,X'', '')", [&op.id])
+                .map_err(|error| error.to_string())?;
+        }
         self.wake_lan_sync();
         Ok(())
     }
@@ -5535,14 +5665,14 @@ impl Database {
                 let _ = self.save_chat_group_internal(op.payload.clone(), false)?;
             }
             ("chat_group", "delete") => {
-                let _ = self.conn.execute("DELETE FROM chat_groups WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]);
-                let _ = self.conn.execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND group_id=?", params![op.entity_id]);
+                self.conn.execute("DELETE FROM chat_groups WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]).map_err(|e|e.to_string())?;
+                self.conn.execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND group_id=?", params![op.entity_id]).map_err(|e|e.to_string())?;
             }
             ("group_announcement", "create") | ("group_announcement", "update") => {
                 let _ = self.save_group_announcement_internal(op.payload.clone(), false, op.scope_id.as_deref())?;
             }
             ("group_announcement", "delete") => {
-                let _ = self.conn.execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]);
+                self.conn.execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]).map_err(|e|e.to_string())?;
             }
             ("state", "create") | ("state", "update") => {
                 let state: State =
@@ -5566,10 +5696,10 @@ impl Database {
                     .unwrap_or_default();
                 for (sequence, id) in ids.iter().enumerate() {
                     if let Some(id) = id.as_str() {
-                        let _ = self.conn.execute(
+                        self.conn.execute(
                             "UPDATE states SET sequence=? WHERE workspace_id=active_workspace_id() AND id=?",
                             params![sequence as i64, id],
-                        );
+                        ).map_err(|e|e.to_string())?;
                     }
                 }
             }
@@ -5606,27 +5736,27 @@ impl Database {
                 return Err("请由工作区所有者或管理员添加成员".into());
             }
             ("project_file", "create") => {
-                if let Ok(file) = serde_json::from_value::<ProjectFileRecord>(op.payload.clone()) {
-                    let _ = self.insert_project_file(&file, false);
-                }
+                let file: ProjectFileRecord = serde_json::from_value(op.payload.clone()).map_err(|e|e.to_string())?;
+                self.insert_project_file(&file, false)?;
             }
             ("project_file", "delete") => {
-                let _ = self.conn.execute("UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]);
+                self.conn.execute("UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND id=?", params![op.scope_id, op.entity_id]).map_err(|e|e.to_string())?;
             }
             ("project_folder", "create") => {
-                if let Ok(folder) = serde_json::from_value::<ProjectFolderRecord>(op.payload.clone()) {
-                    let _ = self.insert_project_folder(&folder, false);
-                }
+                let folder: ProjectFolderRecord = serde_json::from_value(op.payload.clone()).map_err(|e|e.to_string())?;
+                self.insert_project_folder(&folder, false)?;
             }
             ("project_folder", "delete") => {
-                if let Some(path) = op.payload.get("path").and_then(|value| value.as_str()) {
-                    let prefix = format!("{}{}", path.trim_end_matches('/'), "/%");
-                    let _ = self.conn.execute(
-                        "UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR relative_path LIKE ?)",
-                        params![op.scope_id.as_deref().unwrap_or_default(), path, prefix],
-                    );
-                }
-                let _ = self.conn.execute("UPDATE project_folders SET deleted=1 WHERE workspace_id=active_workspace_id() AND id=?", params![op.entity_id]);
+                let path: String = self.conn.query_row(
+                    "SELECT path FROM project_folders WHERE workspace_id=active_workspace_id() AND project_id=? AND id=?",
+                    params![op.scope_id,op.entity_id], |r|r.get(0),
+                ).map_err(|e|e.to_string())?;
+                let prefix = format!("{}/", path.trim_end_matches('/'));
+                self.conn.execute(
+                    "UPDATE project_files SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND deleted=0 AND (relative_path=? OR instr(relative_path, ?) = 1)",
+                    params![op.scope_id, path, prefix],
+                ).map_err(|e|e.to_string())?;
+                self.conn.execute("UPDATE project_folders SET deleted=1 WHERE workspace_id=active_workspace_id() AND project_id=? AND id=?", params![op.scope_id,op.entity_id]).map_err(|e|e.to_string())?;
             }
             _ => {}
         }
@@ -6168,10 +6298,28 @@ impl Database {
         Ok(output)
     }
 
+    pub(crate) fn chat_file_identity(&self, url:&str, user:&str) -> Result<(u64,String),String> {
+        self.require_workspace_member(user)?;
+        let mut stmt=self.conn.prepare("SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND json_extract(payload_json,'$.fileUrl')=? ORDER BY rowid").map_err(|e|e.to_string())?;
+        let rows=stmt.query_map([url],|row|row.get::<_,String>(0)).map_err(|e|e.to_string())?;
+        for raw in rows {
+            let msg:ChatMessage=serde_json::from_str(&raw.map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+            let visible=if let Some(group)=msg.group_id.as_deref() {
+                self.chat_groups_for_user(user)?.iter().any(|g|g.id==group)
+            } else {msg.receiver_id.is_none() || msg.sender_id==user || msg.receiver_id.as_deref()==Some(user)};
+            if visible {
+                if let (Some(size),Some(hash)) = (msg.file_size_bytes,msg.file_sha256) {
+                    if hash.len()==64 && hash.bytes().all(|v|v.is_ascii_hexdigit()) {return Ok((size,hash.to_ascii_lowercase()));}
+                }
+            }
+        }
+        Err("文件缺少已验证的消息记录，请重新发送".into())
+    }
+
     pub fn can_read_chat_file(&self, transfer_id: &str, user: &str) -> Result<bool, String> {
         self.require_workspace_member(user)?;
-        let mut stmt = self.conn.prepare("SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND json_extract(payload_json,'$.fileUrl') LIKE ?").map_err(|e| e.to_string())?;
-        let rows = stmt.query_map(params![format!("%/{transfer_id}")], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        let mut stmt = self.conn.prepare("SELECT payload_json FROM chat_messages WHERE workspace_id=active_workspace_id() AND substr(json_extract(payload_json,'$.fileUrl'), -length(?1)) = ?1").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map(params![format!("/{transfer_id}")], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         for row in rows {
             let msg: ChatMessage = serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             if let Some(group) = msg.group_id.as_deref() {
@@ -6580,6 +6728,10 @@ impl Database {
     }
 
     pub fn save_chat_message(&self, value: Value) -> Result<ChatMessage, String> {
+        self.workspace_transaction("save_chat_message", || self.save_chat_message_inner(value))
+    }
+
+    fn save_chat_message_inner(&self, value: Value) -> Result<ChatMessage, String> {
         self.save_chat_message_internal(value, true)
     }
     fn save_chat_message_internal(&self, value: Value, log: bool) -> Result<ChatMessage, String> {
@@ -6669,7 +6821,14 @@ impl Database {
     }
 
     pub fn save_chat_group(&self, value: Value, operator: &str) -> Result<ChatGroup, String> {
+        self.workspace_transaction("save_chat_group", || self.save_chat_group_inner(value, operator))
+    }
+
+    fn save_chat_group_inner(&self, value: Value, operator: &str) -> Result<ChatGroup, String> {
         let group = self.chat_group_from_value(value)?;
+        if self.conn.query_row("SELECT EXISTS(SELECT 1 FROM chat_groups WHERE id=?)",[&group.id],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())? {
+            return Err("群组 ID 已存在".into());
+        }
         if group.created_by != operator {
             return Err("群组创建者与当前会话身份不一致".into());
         }
@@ -6721,6 +6880,16 @@ impl Database {
     }
 
     pub fn update_chat_group_members(
+        &self,
+        group_id: &str,
+        member_ids: Vec<String>,
+        admin_ids: Option<Vec<String>>,
+        operator: &str,
+    ) -> Result<ChatGroup, String> {
+        self.workspace_transaction("update_chat_group_members", || self.update_chat_group_members_inner(group_id, member_ids, admin_ids, operator))
+    }
+
+    fn update_chat_group_members_inner(
         &self,
         group_id: &str,
         member_ids: Vec<String>,
@@ -6802,6 +6971,18 @@ impl Database {
         project_id: Option<&str>,
         operator: &str,
     ) -> Result<ChatGroup, String> {
+        self.workspace_transaction("update_chat_group_profile", || self.update_chat_group_profile_inner(group_id, name, description, avatar, project_id, operator))
+    }
+
+    fn update_chat_group_profile_inner(
+        &self,
+        group_id: &str,
+        name: &str,
+        description: Option<&str>,
+        avatar: Option<&str>,
+        project_id: Option<&str>,
+        operator: &str,
+    ) -> Result<ChatGroup, String> {
         let mut group = self
             .chat_groups()?
             .into_iter()
@@ -6856,6 +7037,15 @@ impl Database {
     }
 
     pub fn transfer_chat_group(
+        &self,
+        group_id: &str,
+        target_user_id: &str,
+        operator: &str,
+    ) -> Result<ChatGroup, String> {
+        self.workspace_transaction("transfer_chat_group", || self.transfer_chat_group_inner(group_id, target_user_id, operator))
+    }
+
+    fn transfer_chat_group_inner(
         &self,
         group_id: &str,
         target_user_id: &str,
@@ -6921,6 +7111,10 @@ impl Database {
     }
 
     pub fn delete_chat_group(&self, group_id: &str, operator: &str) -> Result<bool, String> {
+        self.workspace_transaction("delete_chat_group", || self.delete_chat_group_inner(group_id, operator))
+    }
+
+    fn delete_chat_group_inner(&self, group_id: &str, operator: &str) -> Result<bool, String> {
         let group = match self
             .chat_groups()?
             .into_iter()
@@ -6942,9 +7136,8 @@ impl Database {
             return Ok(false);
         }
 
-        let _ = self
-            .conn
-            .execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND group_id=?", params![group_id]);
+        self.conn.execute("DELETE FROM group_announcements WHERE workspace_id=active_workspace_id() AND group_id=?", params![group_id])
+            .map_err(|error|error.to_string())?;
 
         self.log_operation(
             "chat_group",
@@ -6983,6 +7176,14 @@ impl Database {
         value: Value,
         operator: &str,
     ) -> Result<models::GroupAnnouncement, String> {
+        self.workspace_transaction("save_group_announcement", || self.save_group_announcement_inner(value, operator))
+    }
+
+    fn save_group_announcement_inner(
+        &self,
+        value: Value,
+        operator: &str,
+    ) -> Result<models::GroupAnnouncement, String> {
         // The create form intentionally omits the server-owned announcement ID.
         // Generate it here so both UI-created and synced payloads deserialize
         // into the persisted model consistently.
@@ -7014,6 +7215,12 @@ impl Database {
             return Err("只有群管理员或群创建者可以发布或修改群公告".into());
         }
 
+        let original: Option<(String,String,String)> = self.conn.query_row("SELECT workspace_id, group_id, author_id FROM group_announcements WHERE id=?",[&announcement.id], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional().map_err(|e|e.to_string())?;
+        let action = if original.is_some() { "update" } else { "create" };
+        if let Some((ws, group_id, author)) = original {
+            if ws!=self.workspace_context()?.workspace_id || group_id!=announcement.group_id { return Err("公告所属群组不匹配".into()); }
+            announcement.author_id = author;
+        } else { announcement.author_id = operator.to_owned(); }
         if announcement.title.trim().is_empty() {
             return Err("公告标题不能为空".into());
         }
@@ -7025,7 +7232,9 @@ impl Database {
         }
 
         let payload = serde_json::to_value(&announcement).map_err(|e| e.to_string())?;
-        self.save_group_announcement_internal(payload, true, group.project_id.as_deref())
+        self.save_group_announcement_internal(payload.clone(), false, group.project_id.as_deref())?;
+        self.log_operation("group_announcement", &announcement.id, action, payload, operator, group.project_id.as_deref())?;
+        Ok(announcement)
     }
 
     pub fn save_group_announcement_internal(
@@ -7065,6 +7274,10 @@ impl Database {
     }
 
     pub fn delete_group_announcement(&self, announcement_id: &str, operator: &str) -> Result<(), String> {
+        self.workspace_transaction("delete_group_announcement", || self.delete_group_announcement_inner(announcement_id, operator))
+    }
+
+    fn delete_group_announcement_inner(&self, announcement_id: &str, operator: &str) -> Result<(), String> {
         let announcement_str = self
             .conn
             .query_row(
@@ -7103,6 +7316,15 @@ impl Database {
     }
 
     pub fn pin_group_announcement(
+        &self,
+        announcement_id: &str,
+        pinned: bool,
+        operator: &str,
+    ) -> Result<models::GroupAnnouncement, String> {
+        self.workspace_transaction("pin_group_announcement", || self.pin_group_announcement_inner(announcement_id, pinned, operator))
+    }
+
+    fn pin_group_announcement_inner(
         &self,
         announcement_id: &str,
         pinned: bool,
@@ -8165,6 +8387,18 @@ mod tests {
             .expect("tasks should load")
             .iter()
             .all(|task| task.id != valid.id));
+    }
+
+    #[test]
+    fn mcp_listener_scope_is_explicit_and_survives_rejected_changes() {
+        let db=database();
+        assert!(!db.mcp_config().unwrap().allow_lan);
+        assert!(!db.save_mcp_config(true,1024).unwrap().allow_lan);
+        assert!(db.set_mcp_listener(true,65535,true).unwrap().allow_lan);
+        assert!(db.set_mcp_listener(true,1023,false).is_err());
+        let config=db.mcp_config().unwrap();
+        assert!(config.allow_lan); assert_eq!(config.port,65535);
+        assert!(!db.set_mcp_listener(true,65535,false).unwrap().allow_lan);
     }
 
     #[test]
@@ -9366,6 +9600,10 @@ mod tests {
             );
         }
 
+        assert!(db.review_workspace_membership(&joiner.id, true, Some("admin"), &workspace.owner_id).is_err());
+        let joiner_db = database();
+        let (signing, encryption) = joiner_db.device_public_keys().unwrap();
+        db.remember_device_keys(&joiner.id,&signing,&encryption).unwrap();
         // Approval promotes to admin, and a later removal reports `pending`
         // rather than a status outside the union.
         let approved = db
@@ -9745,6 +9983,8 @@ mod tests {
         assert!(task.state_id.is_some());
         assert_eq!(db.states_for_scope(None, Some("legacy@test-device")).unwrap().len(), 6);
 
+        // No upgrade may infer a local signature from a legacy node ID.
+        assert_eq!(db.lan_sync_summary().unwrap()["localOnly"], 1);
         // The historical operation payload keeps its original literal.
         let stored: String = db
             .conn
@@ -9761,7 +10001,12 @@ mod tests {
         drop(db);
         let reopened = Database::open(&path).expect("reopening must stay clean");
         assert_eq!(reopened.tasks(None).unwrap().len(), 1);
+        assert_eq!(reopened.lan_sync_summary().unwrap()["localOnly"], 1);
         assert_eq!(reopened.states_for_scope(None, Some("legacy@test-device")).unwrap().len(), 6);
+        let other = reopened.create_workspace("Independent", None, None, "legacy@test-device").unwrap();
+        reopened.switch_workspace(&other.id, "legacy@test-device").unwrap();
+        assert_eq!(reopened.lan_sync_summary().unwrap()["localOnly"], 0);
+        reopened.switch_workspace(&workspace_id, "legacy@test-device").unwrap();
         let reloaded = reopened
             .tasks(None)
             .unwrap()

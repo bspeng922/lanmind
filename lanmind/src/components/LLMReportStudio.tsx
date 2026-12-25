@@ -15,7 +15,7 @@ import { tr, useLocale } from "../i18n";
 
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
+import { selectNativePath } from '../utils/nativeSelection';
 import { defaultPptPrompt } from '../utils/reportDateRange';
 import { serializePeriodTasks, type PeriodTaskExportFormat } from '../utils/reportTaskExport';
 import { saveExportFile } from '../utils/saveExportFile';
@@ -274,7 +274,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
       });
       const filename = `lanmind-tasks-${startDate}_${endDate}.${exportFormat}`;
       if (isTauri()) {
-        const path = await save({ defaultPath: filename, filters: [{ name: exportFormat.toUpperCase(), extensions: [exportFormat] }] });
+        const path = await selectNativePath('save_text_file', { defaultPath: filename, filters: [{ name: exportFormat.toUpperCase(), extensions: [exportFormat] }] });
         if (!path || !sameWorkspace(scope)) return;
         await ApiService.saveTextFile(path, content);
         notify(path);
@@ -297,6 +297,7 @@ export const LLMReportStudio: React.FC<LLMReportStudioProps> = ({
     const notifyExport = beginExportNotice();
     try {
       const result = await exportPresentationToPPTX(presentationPlan, selectedTemplate);
+      if (!result) return;
       notifyExport(result.savedPath, result.savedPath
         ? tr("reports:lLMReportStudio.pptxSavedTo", { value0: result.savedPath })
         : tr("reports:lLMReportStudio.pptxGeneratedDownloadStarted"));

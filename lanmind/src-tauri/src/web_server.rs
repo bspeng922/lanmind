@@ -233,6 +233,7 @@ impl WebRuntime {
 }
 
 fn app_router(state: WebAppState) -> Router {
+    let hosts=Arc::new(crate::network::lan_http_hosts());
     let protected = Router::new()
         .route("/api/session/logout", post(logout))
         .route("/api/bootstrap", get(bootstrap))
@@ -250,13 +251,23 @@ fn app_router(state: WebAppState) -> Router {
         .route("/api/public/wiki/assets/{*name}", post(upload_wiki_asset).put(upload_wiki_asset))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_session));
     Router::new().route("/", get(index)).route("/network.html", get(index))
-        .route("/assets/{*path}", get(asset)).route("/api/session", post(login))
+        .route("/assets/{*path}", get(asset)).route("/api/session", post(login).layer(axum::extract::DefaultBodyLimit::max(4096)))
         .route("/api/public/wiki", get(public_wiki_list))
         .route("/api/public/wiki/{doc_id}", get(public_wiki_doc))
         .route("/api/public/ai/{share_id}", get(public_ai_conversation))
         .merge(protected)
         .layer(middleware::from_fn_with_state(state.clone(), require_feature_route))
-        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)).with_state(state)
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(middleware::from_fn(move |req: Request, next: Next| {
+            let hosts = hosts.clone();
+            async move {
+                let allowed = req.headers().get(header::HOST).and_then(|v|v.to_str().ok())
+                    .and_then(|v|v.parse::<axum::http::uri::Authority>().ok())
+                    .is_some_and(|authority|hosts.iter().any(|h|authority.host().eq_ignore_ascii_case(h)));
+                if !allowed {return StatusCode::FORBIDDEN.into_response();}
+                next.run(req).await
+            }
+        })).with_state(state)
 }
 
 async fn require_feature_route(State(state): State<WebAppState>, request: Request, next: Next) -> Response {
@@ -419,10 +430,13 @@ async fn login(
     if payload.password.chars().count() > 128 {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "访问密码不正确".into()));
     }
+    static LOGINS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
     check_login_limit(&state, remote.ip())?;
+    let permit = LOGINS.try_acquire().map_err(|_|ApiError(StatusCode::TOO_MANY_REQUESTS,"请稍后再试".into()))?;
     let password_hash = state.password_hash.to_string();
-    let password = payload.password;
+    let password = payload.password.trim().to_owned();
     let valid = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         PasswordHash::new(&password_hash)
             .ok()
             .is_some_and(|hash| Argon2::default().verify_password(password.as_bytes(), &hash).is_ok())
@@ -438,11 +452,13 @@ async fn login(
     }
 
     let token = random_token();
-    state
-        .sessions
-        .lock()
-        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "会话服务暂不可用".into()))?
-        .insert(token.clone(), Instant::now() + SESSION_TTL);
+    read(&state,|_,_| Ok(()))?;
+    let mut sessions=state.sessions.lock().map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "会话服务暂不可用".into()))?;
+    let now=Instant::now();
+    sessions.retain(|_,expires|*expires>now);
+    if sessions.len() >= 1024 {return Err(ApiError(StatusCode::TOO_MANY_REQUESTS,"会话数量已达上限".into()));}
+    sessions.insert(token.clone(), now + SESSION_TTL);
+    drop(sessions);
     let mut response = Json(json!({ "authenticated": true })).into_response();
     response.headers_mut().insert(
         header::SET_COOKIE,
@@ -640,15 +656,14 @@ async fn project_file(
             .ok_or_else(|| "文件不存在".into())
     })?;
     let path = crate::file_server::scoped_file_path(&state.storage_root,&state.authorization.workspace_id,&project_id,&file_id);
-    let bytes = tokio::fs::read(path)
-        .await
+    let stream = tokio::fs::File::open(path).await
         .map_err(|_| ApiError(StatusCode::NOT_FOUND, "文件尚未下载到本机".into()))?;
-    let mut response = Response::new(Body::from(bytes));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_str(&file.mime_type)
-            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
-    );
+    if stream.metadata().await.map_err(|_|ApiError(StatusCode::NOT_FOUND,"文件不存在".into()))?.len() != file.size_bytes {
+        return Err(ApiError(StatusCode::CONFLICT,"文件尚未完整下载".into()));
+    }
+    let mut response = Response::new(Body::from_stream(tokio_util::io::ReaderStream::new(stream)));
+    response.headers_mut().insert(header::CONTENT_TYPE,HeaderValue::from_static("application/octet-stream"));
+    response.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS,HeaderValue::from_static("nosniff"));
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_static("attachment; filename=lanmind-file"),
@@ -780,7 +795,7 @@ fn check_login_limit(state: &WebAppState, ip: IpAddr) -> Result<(), ApiError> {
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "登录服务暂不可用".into()))?;
     let now = Instant::now();
     failures.retain(|_, item| now.duration_since(item.started_at) < LOGIN_WINDOW);
-    if failures.get(&ip).is_some_and(|item| item.count >= MAX_LOGIN_FAILURES) {
+    if (failures.len() >= 4096 && !failures.contains_key(&ip)) || failures.get(&ip).is_some_and(|item| item.count >= MAX_LOGIN_FAILURES) {
         return Err(ApiError(
             StatusCode::TOO_MANY_REQUESTS,
             "尝试次数过多，请稍后再试".into(),
@@ -791,6 +806,7 @@ fn check_login_limit(state: &WebAppState, ip: IpAddr) -> Result<(), ApiError> {
 
 fn record_login_failure(state: &WebAppState, ip: IpAddr) {
     if let Ok(mut failures) = state.login_failures.lock() {
+        if failures.len() >= 4096 && !failures.contains_key(&ip) { return; }
         let item = failures.entry(ip).or_insert(LoginFailures {
             count: 0,
             started_at: Instant::now(),

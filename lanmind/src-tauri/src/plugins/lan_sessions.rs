@@ -149,6 +149,7 @@ struct Room {
     peer: PeerInfo,
     host: bool,
     expires_at: i64,
+    opened: std::time::Instant,
     bytes: usize,
 }
 
@@ -159,6 +160,7 @@ impl Room {
             peer,
             host,
             expires_at,
+            opened: std::time::Instant::now(),
             bytes: 0,
             position: Position {
                 id,
@@ -273,6 +275,11 @@ impl Rooms {
     }
 
     fn add(&mut self, room: Room) -> Result<()> {
+        if self.rooms.iter().any(|previous| previous.channel == room.channel
+            && previous.matches_peer(&room.peer) && previous.host == room.host
+            && previous.opened.elapsed().as_secs() < 3) {
+            return Err(fail("LAN_BUSY"));
+        }
         if let Some(id) = self.current.get(&room.channel.plugin_key).copied() {
             if self
                 .rooms
@@ -418,6 +425,12 @@ fn peer_name(peer: &PeerInfo) -> String {
         .collect()
 }
 
+fn plugin_key(db: &Database, user: &str) -> Result<[u8;32]> {
+    // Cross-workspace sessions keep their explicit invitation flow and use the
+    // two pinned device keys independently of the workspace transport key.
+    db.peer_transport_key(user, &[0;32], b"lanmind-plugin-session-v6").map_err(|_| fail("LAN_INVALID"))
+}
+
 fn send(
     runtime: &NetworkRuntime,
     destination: &PeerInfo,
@@ -436,22 +449,23 @@ fn send(
     let id = body.action.id();
     let nonce = body.nonce;
     let state = runtime.app.state::<AppState>();
-    let signature = state
-        .db
-        .lock()
-        .map_err(|_| fail("STORAGE"))?
-        .sign_device_message(&signed_bytes("request", &body)?)?;
+    let (signature,key) = {
+        let db = state.db.lock().map_err(|_| fail("STORAGE"))?;
+        (db.sign_device_message(&signed_bytes("request", &body)?)?, plugin_key(&db,&destination.user_id)?)
+    };
     let bytes = serde_json::to_vec(&Signed { body, signature }).map_err(|_| invalid())?;
     let ip = destination.address.parse().map_err(|_| offline())?;
     let address = SocketAddr::new(ip, destination.port);
     let mut stream =
         TcpStream::connect_timeout(&address, Duration::from_secs(2)).map_err(|_| offline())?;
-    frame::write(&mut stream, frame::PLUGIN_SESSION, &bytes).map_err(|_| offline())?;
+    frame::write(&mut stream, frame::PLUGIN_SESSION, runtime.node_id.as_bytes()).map_err(|_| offline())?;
+    frame::send_bytes(&mut stream, frame::PLUGIN_SESSION, &bytes, &key).map_err(|_| offline())?;
     let (kind, bytes) =
         frame::read_with_timeout(&mut stream, Duration::from_secs(4)).map_err(|_| offline())?;
     if kind != frame::PLUGIN_SESSION {
         return Err(invalid());
     }
+    let bytes = frame::decrypt(kind, &bytes, &key).map_err(|_|invalid())?;
     let reply: Signed<Reply> = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     state
         .db
@@ -479,7 +493,12 @@ pub(super) fn receive(
     mut stream: TcpStream,
     bytes: &[u8],
 ) {
-    let Ok(request) = serde_json::from_slice::<Signed<Request>>(bytes) else {
+    if bytes.len() > 1024 {return;}
+    let Ok(node) = std::str::from_utf8(bytes) else {return;};
+    let Some(peer) = peer(runtime,node) else {return;};
+    let Some(key) = db.lock().ok().and_then(|db|plugin_key(&db,&peer.user_id).ok()) else {return;};
+    let Ok(bytes) = frame::receive_bytes(&mut stream,frame::PLUGIN_SESSION,&key) else {return;};
+    let Ok(request) = serde_json::from_slice::<Signed<Request>>(&bytes) else {
         return;
     };
     let Signed { body, signature } = request;
@@ -493,12 +512,9 @@ pub(super) fn receive(
         channel,
         action,
     } = body;
-    if to != runtime.node_id {
+    if to != runtime.node_id || from != node {
         return;
     }
-    let Some(peer) = peer(runtime, &from) else {
-        return;
-    };
     if stream
         .peer_addr()
         .ok()
@@ -541,7 +557,7 @@ pub(super) fn receive(
     };
     drop(database);
     if let Ok(bytes) = serde_json::to_vec(&Signed { body, signature }) {
-        let _ = frame::write(&mut stream, frame::PLUGIN_SESSION, &bytes);
+        let _ = frame::send_bytes(&mut stream, frame::PLUGIN_SESSION, &bytes, &key);
     }
 }
 
@@ -706,7 +722,17 @@ fn update_from_host(
     let mut rooms = runtime.plugin_sessions.lock().map_err(|_| fail("STATE"))?;
     let room = rooms.room(channel, id)?;
     if let Some(position) = result? {
-        if position.revision >= room.position.revision && room.position.phase.ongoing() {
+        if position.revision > room.position.revision && room.position.phase.ongoing() {
+            if position.id != id || !position.entries.starts_with(&room.position.entries) || position.revision == u32::MAX {
+                return Err(fail("LAN_STALE"));
+            }
+            let mut bytes = 0;
+            for entry in &position.entries {
+                let len = entry.to_string().len()+1;
+                bytes += len;
+                if len > MAX_ENTRY_BYTES || bytes > MAX_LOG_BYTES {return Err(fail("LAN_LIMIT"));}
+            }
+            room.bytes = bytes;
             room.position = position;
         }
     }
@@ -981,6 +1007,7 @@ mod tests {
         let id = declined.position.id;
         let mut rooms = Rooms::default();
         rooms.add(declined).unwrap();
+        assert_eq!(rooms.add(room(1)).unwrap_err(), fail("LAN_BUSY"));
         assert!(rooms.room(&room(2).channel, id).is_err());
         assert!(rooms.room(&room(1).channel, id).is_ok());
     }
@@ -1017,10 +1044,13 @@ mod tests {
         let request = serde_json::to_vec(&Signed { body, signature }).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
+        let key = plugin_key(&sender,&receiver_id).unwrap();
         let server = std::thread::spawn(move || {
+            let key = plugin_key(&receiver,&sender_id).unwrap();
             let (mut socket, _) = listener.accept().unwrap();
             let (kind, bytes) = frame::read(&mut socket).unwrap();
             assert_eq!(kind, frame::PLUGIN_SESSION);
+            let bytes = frame::decrypt(kind,&bytes,&key).unwrap();
             let request: Signed<Request> = serde_json::from_slice(&bytes).unwrap();
             receiver
                 .verify_device_message(
@@ -1041,16 +1071,17 @@ mod tests {
             let signature = receiver
                 .sign_device_message(&signed_bytes("reply", &body).unwrap())
                 .unwrap();
-            frame::write(
+            frame::send_bytes(
                 &mut socket,
                 frame::PLUGIN_SESSION,
                 &serde_json::to_vec(&Signed { body, signature }).unwrap(),
+                &key,
             )
             .unwrap();
         });
         let mut socket = TcpStream::connect(address).unwrap();
-        frame::write(&mut socket, frame::PLUGIN_SESSION, &request).unwrap();
-        let (_, reply) = frame::read(&mut socket).unwrap();
+        frame::send_bytes(&mut socket, frame::PLUGIN_SESSION, &request, &key).unwrap();
+        let reply = frame::receive_bytes(&mut socket,frame::PLUGIN_SESSION,&key).unwrap();
         let reply: Signed<Reply> = serde_json::from_slice(&reply).unwrap();
         sender
             .verify_device_message(

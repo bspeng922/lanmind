@@ -185,12 +185,7 @@ pub async fn ai_api(
         "message.patch" => scoped(&state.db, scope, |db| {
             let conversation_id = string(&payload, "conversationId")?;
             let id = string(&payload, "id")?;
-            let mut message = db.ai_message(conversation_id, id)?;
-            if let Some(content) = payload["content"].as_str() {
-                message.content = content.to_string();
-            }
-            db.ai_put_message_in(scope, conversation_id, &message)?;
-            Ok(json!(message))
+            Ok(json!(db.ai_edit_user_message(conversation_id,id,string(&payload,"content")?)?))
         }),
         "run.start" => Ok(json!(state.ai.start(
             app.clone(),
@@ -226,19 +221,20 @@ pub async fn ai_api(
             if data.len() > 27_000_000 {
                 return Err(AiError::new("FILE_LIMIT", "附件最多 20 MB"));
             }
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(data)
-                .map_err(|_| AiError::new("INVALID_DATA", "附件编码无效"))?;
-            let name = string(&payload, "name")?.to_string();
-            let text =
-                tokio::task::spawn_blocking(move || crate::ai_documents::extract(&name, &bytes))
-                    .await
-                    .map_err(|_| AiError::new("DOCUMENT_ERROR", "文档处理失败"))??;
-            scoped(&state.db, scope, |_| Ok(json!(text)))
+            let before=state.app_lock.status()?.revision;
+            let cancel=state.ai.legacy_cancellation()?;
+            let name=string(&payload,"name")?.to_string();
+            let data=data.to_owned();
+            let bytes=crate::ai_files::blocking(move || base64::engine::general_purpose::STANDARD.decode(data)
+                .map_err(|_|AiError::new("INVALID_DATA","附件编码无效"))).await?;
+            let text=crate::ai_script::document(&name,&bytes,&cancel).await?;
+            let after=state.app_lock.status()?;
+            if after.locked || after.revision!=before { return Err(AiError::new("APP_LOCKED","请先解锁应用")); }
+            scoped(&state.db, scope, |db| {db.require_feature("ai")?; Ok(json!(text))})
         }
         "root.revoke" => {
             state.ai.roots.revoke(scope, string(&payload, "id")?)?;
-            state.ai.cancel_runs();
+            state.ai.cancel_root(scope,string(&payload,"id")?);
             Ok(Value::Null)
         }
         "file.open" => {
@@ -329,10 +325,10 @@ pub async fn ai_api(
         "schedule.runs" => scoped(&state.db, scope, |db| {
             let id = string(&payload, "id")?;
             let ctx = db.workspace_context()?;
-            let pattern = format!("schedule:{}%", id);
-            let last_run_id = payload["lastRunId"].as_str().unwrap_or("");
+            let pattern = format!("schedule:{id}:");
+            let last_run_id = read_schedule(db,id)?.ok_or("定时任务不存在")?.schedule.last_run_id;
             let mut stmt = db.conn.prepare(
-                "SELECT payload_json FROM ai_runs WHERE workspace_id=? AND user_id=? AND (client_request_id LIKE ? OR id=?) ORDER BY rowid DESC LIMIT 100",
+                "SELECT payload_json FROM ai_runs WHERE workspace_id=? AND user_id=? AND (instr(client_request_id, ?)=1 OR id=?) ORDER BY rowid DESC LIMIT 100",
             )?;
             let rows: Vec<Value> = stmt
                 .query_map(params![ctx.workspace_id, ctx.user_id, pattern, last_run_id], |r| {
@@ -396,7 +392,7 @@ pub async fn ai_api(
                 mcp_ids: vec![],
                 parameters: None,
             };
-            let run = state.ai.start(app.clone(), scope.clone(), request, false)?;
+            let run = state.ai.start(app.clone(), scope.clone(), request, true)?;
             let _ = scoped(&state.db, scope, |db| {
                 if let Ok(Some(mut latest)) = schedules(db).map(|list| list.into_iter().find(|s| s.id == schedule.id)) {
                     latest.last_run_id = Some(run.id.clone());
@@ -417,9 +413,16 @@ impl crate::db::Database {
     pub(crate) fn ai_connection_preview_config(&self, draft: ConnectionDraft) -> AiResult<crate::models::LlmConfig> {
         crate::ai_models::validate_provider_type(&draft.provider_type)?;
         let base_url = crate::ai_models::normalize_base_url(&draft.base_url, &draft.provider_type)?;
-        let previous = draft.id.as_deref().map(|id| self.ai_connection_config(id)).transpose()?;
         let api_key = match draft.credential_change {
-            CredentialChange::Keep => previous.map(|config| config.api_key).unwrap_or_default(),
+            CredentialChange::Keep => match draft.id.as_deref() {
+                None => String::new(),
+                Some(id) => {
+                    let old = self.ai_catalog()?.connections.into_iter().find(|c| c.id == id)
+                        .ok_or_else(|| AiError::new("MODEL_UNAVAILABLE", "连接不存在"))?;
+                    crate::ai_models::check_credential_destination(&old, &draft.provider_type, &base_url)?;
+                    self.ai_connection_config(id)?.api_key
+                }
+            },
             CredentialChange::Clear => String::new(),
             CredentialChange::Replace { value } => {
                 if value.len() > 16_384 {
@@ -528,6 +531,9 @@ fn save_schedule(db: &crate::db::Database, payload: Value) -> AiResult<AiSchedul
         schedule.id = id("schedule");
         schedule.last_run_id = None;
         schedule.last_error = None;
+    } else if let Some(saved) = &old {
+        schedule.last_run_id = saved.schedule.last_run_id.clone();
+        schedule.last_error = saved.schedule.last_error.clone();
     }
     schedule.revision = old.as_ref().map_or(1, |s| s.schedule.revision + 1);
     let keep_timing = old.filter(|s| s.schedule.next_run_at == schedule.next_run_at
@@ -648,7 +654,7 @@ fn finish_scheduled_run(
             let latest = db.ai_run_in(scope, &run.id)?;
             schedule.last_error = latest.error.map(|error| error.message).or_else(|| {
                 matches!(latest.status.as_str(), "cancelled" | "interrupted")
-                    .then(|| "??????????".to_string())
+                    .then(|| "定时运行已中断或取消".to_string())
             });
         }
         Err(error) => {
@@ -671,12 +677,12 @@ pub fn spawn_scheduler(app: AppHandle) {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(15)).await;
             let state = app.state::<AppState>();
-            if state.app_lock.status().is_ok_and(|s| s.locked) {
+            if !state.app_lock.status().is_ok_and(|s| !s.locked) {
                 continue;
             }
             let cutoff = now();
             let prepared = (|| -> AiResult<_> {
-                let db = state.db.lock().map_err(|_| "????????")?;
+                let db = state.db.lock().map_err(|_| "数据库不可用")?;
                 let scope = db.workspace_context()?;
                 db.require_feature("ai")?;
                 let due = schedules(&db)?
@@ -688,7 +694,7 @@ pub fn spawn_scheduler(app: AppHandle) {
             })();
             let Ok((scope, due)) = prepared else { continue; };
             for schedule in due {
-                if state.app_lock.status().is_ok_and(|s| s.locked) {
+                if !state.app_lock.status().is_ok_and(|s| !s.locked) {
                     break;
                 }
                 let request = scoped(&state.db, &scope, |db| prepare_scheduled_run(db, &schedule, &cutoff));

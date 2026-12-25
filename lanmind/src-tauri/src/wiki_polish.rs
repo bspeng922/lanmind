@@ -122,7 +122,12 @@ pub fn start(
     request: Request,
 ) -> AiResult<Value> {
     let messages = messages(&request)?;
+    let readable = |db:&crate::db::Database| {
+        db.require_feature("wiki").and_then(|_|db.require_wiki_read(&request.document_id,&scope.user_id))
+            .map_err(|_|AiError::new("WIKI_READ_ONLY","文档不存在或没有访问权限"))
+    };
     let (config, cancel) = scoped(&state.db, &scope, |db| {
+        readable(db)?;
         let (_, _, config) = db.ai_resolve_model("chat", Some(&request.model_ref))?;
         let cancel = state.ai.wiki_polish.register(
             &request.request_id,
@@ -135,9 +140,13 @@ pub fn start(
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
+        let recheck=||scoped(&state.db,&scope,|db|{
+            db.require_feature("wiki").and_then(|_|db.require_wiki_read(&request.document_id,&scope.user_id))
+                .map_err(|_|AiError::new("WIKI_READ_ONLY","文档不存在或没有访问权限"))
+        });
         let send = |kind: &str, text: &str, error: Option<&AiError>| -> AiResult<()> {
             if kind == "delta" {
-                scoped(&state.db, &scope, |_| Ok(()))?;
+                recheck()?;
             }
             window
                 .emit_to(
@@ -155,7 +164,7 @@ pub fn start(
             })
             .await
             .and_then(|result| {
-                scoped(&state.db, &scope, |_| Ok(()))?;
+                recheck()?;
                 if cancel.is_cancelled() {
                     return Err(AiError::new("CANCELLED", "已停止润色"));
                 }

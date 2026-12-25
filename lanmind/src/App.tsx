@@ -778,7 +778,7 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void } 
   return (
     <ThemeProvider>
       <AppStartupReady lockView={lockView} sessionReady={sessionReady} onReady={onStartupReady} />
-      <AppLockGate onReady={setLockView}>
+      <AppLockGate deferUntilUnlock onReady={setLockView}>
         <PluginPermissionRequests />
         <SessionGate onReady={setSessionReady}>
           {(initialUser) => <MainApp initialUser={initialUser} />}

@@ -18,12 +18,16 @@ import type { Annotation, ScreenshotRegion } from '../types';
 import { renderAllAnnotations } from './drawAnnotations';
 import { createMosaicCanvas } from './mosaicGenerator';
 
-export function exportCroppedScreenshot(
+// The preview and encoder must rasterize at the same pixel origin and resolution.
+// Translating an already rasterized stroke changes edge coverage at fractional DPI.
+export function renderScreenshotCrop(
+  canvas: HTMLCanvasElement,
   image: HTMLImageElement,
   selection: ScreenshotRegion,
   bounds: { width: number; height: number },
   annotations: Annotation[],
-): string {
+  cachedMosaic: HTMLCanvasElement | null = null,
+) {
   const scaleX = image.naturalWidth / bounds.width;
   const scaleY = image.naturalHeight / bounds.height;
 
@@ -40,33 +44,37 @@ export function exportCroppedScreenshot(
   const cropW = Math.max(1, cropRight - cropX);
   const cropH = Math.max(1, cropBottom - cropY);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = cropW;
-  canvas.height = cropH;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
+  if (canvas.width !== cropW) canvas.width = cropW;
+  if (canvas.height !== cropH) canvas.height = cropH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Screenshot canvas unavailable');
 
-  // 1. Draw base cropped image
+  const width = Math.ceil(bounds.width), height = Math.ceil(bounds.height);
+  const mosaic = annotations.some(item => item.type === 'mosaic')
+    ? cachedMosaic?.width === width && cachedMosaic.height === height
+      ? cachedMosaic : createMosaicCanvas(image, width, height)
+    : null;
+  ctx.clearRect(0, 0, cropW, cropH);
   ctx.drawImage(image, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-  // If there are annotations, render them transformed to native pixels
-  if (annotations.length > 0) {
-    // Generate mosaic source from the base crop
-    const mosaicCanvas = createMosaicCanvas(canvas, cropW, cropH, Math.round(12 * scaleX));
-
-    // Transform coordinate system from screen surface to crop canvas
-    ctx.save();
-    // Clip drawing strictly to the crop boundaries
-    ctx.beginPath();
-    ctx.rect(0, 0, cropW, cropH);
-    ctx.clip();
-
-    ctx.scale(scaleX, scaleY);
-    ctx.translate(-selection.x, -selection.y);
-
-    renderAllAnnotations(ctx, annotations, mosaicCanvas);
+  ctx.save();
+  try {
+    ctx.setTransform(scaleX, 0, 0, scaleY, -cropX, -cropY);
+    renderAllAnnotations(ctx, annotations, mosaic);
+  } finally {
     ctx.restore();
   }
+  return { mosaic, x: cropX / scaleX, y: cropY / scaleY, width: cropW / scaleX, height: cropH / scaleY };
+}
 
-  return canvas.toDataURL('image/png');
+export function exportCroppedScreenshot(
+  image: HTMLImageElement,
+  selection: ScreenshotRegion,
+  bounds: { width: number; height: number },
+  annotations: Annotation[],
+): string {
+  const canvas = document.createElement('canvas');
+  renderScreenshotCrop(canvas, image, selection, bounds, annotations);
+  const png = canvas.toDataURL('image/png');
+  if (!png.startsWith('data:image/png;base64,')) throw new Error('PNG export failed');
+  return png;
 }

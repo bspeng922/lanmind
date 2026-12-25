@@ -1,13 +1,17 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import { invoke } from '@tauri-apps/api/core';
+import { selectNativePath } from './nativeSelection';
 
 export async function saveExportFile(data: Uint8Array | Blob, filename: string, mime: string): Promise<{ path: string | null } | null> {
   if (isTauri()) {
     const extension = filename.split('.').pop()!;
-    const path = await save({ defaultPath: filename, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
+    const { ensureWorkspaceContext } = await import('../services/api');
+    const context = await ensureWorkspaceContext();
+    const path = await selectNativePath('save_binary_export', { defaultPath: filename, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
     if (!path) return null;
-    await writeFile(path, data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data);
+    await invoke('save_binary_export', data instanceof Blob ? await data.arrayBuffer() : data, {
+      headers: { 'x-lanmind-path': encodeURIComponent(path), 'x-lanmind-workspace': encodeURIComponent(JSON.stringify(context)) },
+    });
     return { path };
   }
   const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: mime }));

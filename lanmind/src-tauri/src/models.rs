@@ -436,6 +436,8 @@ pub struct TaskImportResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpConfig {
+    #[serde(default)]
+    pub allow_lan: bool,
     pub enabled: bool,
     pub port: u16,
     pub token: String,
@@ -444,6 +446,7 @@ pub struct McpConfig {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpStatus {
+    pub allow_lan: bool,
     pub enabled: bool,
     pub port: u16,
     pub token: String,
@@ -771,6 +774,10 @@ pub struct ChatMessage {
     pub file_url: Option<String>,
     pub file_name: Option<String>,
     pub file_size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_sha256: Option<String>,
     pub timestamp: String,
     #[serde(default)]
     pub read_by: Vec<String>,
@@ -950,6 +957,7 @@ pub struct ClearDataOptions {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ClearDataResult {
+    pub files_pending: Option<usize>,
     pub tasks_deleted: u64,
     pub task_comments_deleted: u64,
     pub wiki_documents_deleted: u64,

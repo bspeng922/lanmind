@@ -9,15 +9,17 @@ impl Database {
     pub(crate) fn wiki_pages(&self, user: &str) -> Result<Vec<Value>, String> {
         self.require_feature("wiki")?;
         let ws = self.workspace_context()?.workspace_id;
-        let mut stmt = self.conn.prepare("SELECT id,payload_json,version FROM wiki_documents WHERE workspace_id=? AND deleted=0 ORDER BY rowid").map_err(|e|e.to_string())?;
+        let mut stmt = self.conn.prepare("SELECT id,payload_json,version,deferred_parent IS NOT NULL FROM wiki_documents WHERE workspace_id=? AND deleted=0 ORDER BY rowid").map_err(|e|e.to_string())?;
         let rows = stmt
             .query_map(params![ws], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?,r.get::<_, bool>(3)?))
             })
             .map_err(|e| e.to_string())?;
         let mut pages = Vec::new();
+        let mut restricted = HashSet::new();
         for row in rows {
-            let (id, raw, version) = row.map_err(|e| e.to_string())?;
+            let (id, raw, version, deferred) = row.map_err(|e| e.to_string())?;
+            if deferred && self.require_wiki_read(&id,user).is_err() { restricted.insert(id.clone()); }
             let document: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
             pages.push((id, document, version));
         }
@@ -36,6 +38,7 @@ impl Database {
                     if let Some(&allowed) = visibility.get(cursor) {
                         break allowed;
                     }
+                    if restricted.contains(cursor) { break false; }
                     let Some(page) = by_id.get(cursor) else { break false };
                     // A second visit before the chain resolves means it contains a cycle.
                     visibility.insert(cursor, false);
@@ -69,6 +72,23 @@ impl Database {
         page["version"] = json!(version);
         Ok(page)
     }
+    pub(crate) fn check_wiki_change(&self, old: Option<&Value>, new: Option<&Value>, user: &str) -> Result<(), String> {
+        let writable: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=active_workspace_id() AND user_id=? AND status='member' AND role IN ('owner','admin','member'))",[user], |row|row.get(0)).map_err(|e|e.to_string())?;
+        if !writable { return Err("WIKI_READ_ONLY".into()); }
+        for page in [old, new].into_iter().flatten() {
+            if let Some(project) = page["projectId"].as_str() {
+                if !self.projects(Some(user))?.iter().any(|p|p.id==project && p.is_archived != Some(true)) {
+                    return Err("WIKI_READ_ONLY".into());
+                }
+            }
+        }
+        if let Some(previous) = old.filter(|page|page["isLocked"]==true) {
+            let unchanged = new.is_some_and(|next| ["title","content","parentId","projectId","sortOrder","icon","tags"].iter().all(|&field|previous[field]==next[field]));
+            if !unchanged { return Err("文档已锁定，请先解锁".into()); }
+        }
+        Ok(())
+    }
+
     pub(crate) fn write_wiki_page(
         &self,
         document: &Value,
@@ -145,11 +165,7 @@ impl Database {
             .as_ref()
             .map(|(raw, _, _)| serde_json::from_str::<Value>(raw).map_err(|e| e.to_string()))
             .transpose()?;
-        if old.as_ref().is_some_and(|o| {
-            o["isLocked"] == true && (o["title"] != p["title"] || o["content"] != p["content"])
-        }) {
-            return Err("文档已锁定，请先解锁".into());
-        }
+        self.check_wiki_change(old.as_ref(), Some(&p), user)?;
         let now = Utc::now().to_rfc3339();
         p["workspaceId"] = json!(ws);
         p["createdAt"] = old
@@ -159,6 +175,12 @@ impl Database {
             .unwrap_or(json!(now));
         p["updatedAt"] = json!(now);
         p["favorite"] = json!(false);
+        // An edit to a promoted child must preserve inherited visibility. A
+        // move to an explicit parent supersedes the retained edge.
+        if previous.is_some() && p["parentId"].is_null() {
+            let retained:Option<String>=self.conn.query_row("SELECT deferred_parent FROM wiki_documents WHERE workspace_id=? AND id=?",params![ws,id],|r|r.get(0)).map_err(|e|e.to_string())?;
+            if let Some(parent)=retained {p["parentId"]=json!(parent);}
+        }
         self.log_operation(
             "wiki_document",
             id,
@@ -172,9 +194,9 @@ impl Database {
             .unwrap_or_default()
             .parse::<i64>()
             .map_err(|e| e.to_string())?;
-        self.conn.execute("INSERT INTO wiki_documents(workspace_id,id,project_id,payload_json,deleted,version) VALUES(?,?,?,?,0,?) ON CONFLICT(workspace_id,id) DO UPDATE SET project_id=excluded.project_id,payload_json=excluded.payload_json,deleted=0,version=excluded.version",params![ws,id,p["projectId"].as_str(),p.to_string(),version]).map_err(|e|e.to_string())?;
-        p["version"] = json!(version);
-        Ok(p)
+        self.conn.execute("INSERT INTO wiki_documents(workspace_id,id,project_id,payload_json,deleted,version) VALUES(?,?,?,?,0,?) ON CONFLICT(workspace_id,id) DO UPDATE SET project_id=excluded.project_id,payload_json=excluded.payload_json,deleted=0,deferred_parent=NULL,version=excluded.version",params![ws,id,p["projectId"].as_str(),p.to_string(),version]).map_err(|e|e.to_string())?;
+        self.reconcile_wiki_tree(id)?;
+        self.wiki_page(id,user)
     }
     pub(crate) fn save_wiki_changes(&self, payload: &Value, user: &str) -> Result<Value, String> {
         self.workspace_transaction("wiki_changes",||{
@@ -208,15 +230,69 @@ impl Database {
             }
             for deletion in &deletions {
                 let id=deletion["id"].as_str().ok_or("文档 ID 无效")?;let p=self.wiki_page(id,user)?;
+                self.check_wiki_change(Some(&p), None, user)?;
                 if p["version"].as_i64()!=deletion["expectedVersion"].as_i64(){return Err("VERSION_CONFLICT: 文档已更新，不能删除".into());}
                 let children: i64=self.conn.query_row("SELECT COUNT(*) FROM wiki_documents WHERE workspace_id=active_workspace_id() AND deleted=0 AND json_extract(payload_json,'$.parentId')=?",[id],|r|r.get(0)).map_err(|e|e.to_string())?;
                 if children>0 {return Err("请同时删除或移动子页面".into());}
                 self.log_operation("wiki_document",id,"delete",json!({"id":id,"workspaceId":self.workspace_context()?.workspace_id,"parentId":p["parentId"]}),user,p["projectId"].as_str())?;
                 let version=self.setting("localClock")?.unwrap_or_default().parse::<i64>().map_err(|e|e.to_string())?;
                 self.conn.execute("UPDATE wiki_documents SET deleted=1,version=? WHERE workspace_id=active_workspace_id() AND id=?",params![version,id]).map_err(|e|e.to_string())?;
+                self.reconcile_wiki_tree(id)?;
             }
             if let Some(view)=payload.get("view"){self.save_private_data("wikiView",view)?;}
             Ok(json!({"documents":pages}))
         })
+    }
+}
+
+impl Database {
+    // A move can merge chains or split a previous cycle. Retain the intended
+    // edge separately, so a later move can restore it regardless of arrival order.
+    pub(crate) fn reconcile_wiki_tree(&self, changed: &str) -> Result<(), String> {
+        // A concurrent child may have arrived before its parent's deletion.
+        // Promote it for display on either delivery order and retain the
+        // tombstone for the inherited project checks.
+        self.conn.execute("UPDATE wiki_documents SET deferred_parent=?1,payload_json=json_set(payload_json,'$.parentId',NULL)
+            WHERE workspace_id=active_workspace_id() AND deleted=0 AND json_extract(payload_json,'$.parentId')=?1
+            AND EXISTS(SELECT 1 FROM wiki_documents WHERE workspace_id=active_workspace_id() AND id=?1 AND deleted=1)", [changed]).map_err(|e|e.to_string())?;
+        let mut starts = vec![changed.to_owned()];
+        let mut query=self.conn.prepare_cached("SELECT id FROM wiki_documents WHERE workspace_id=active_workspace_id() AND deleted=0 AND deferred_parent IS NOT NULL").map_err(|e|e.to_string())?;
+        let rows=query.query_map([], |r|r.get::<_,String>(0)).map_err(|e|e.to_string())?;
+        for row in rows { starts.push(row.map_err(|e|e.to_string())?); }
+        let mut read=self.conn.prepare_cached("SELECT json_extract(payload_json,'$.parentId'),deferred_parent FROM wiki_documents WHERE workspace_id=active_workspace_id() AND deleted=0 AND id=?").map_err(|e|e.to_string())?;
+        let mut done=HashSet::new();
+        for start in starts {
+            let mut chain:Vec<(String,bool)>=Vec::new();
+            let mut positions:HashMap<String,usize>=HashMap::new();
+            let mut cursor=Some(start);
+            let mut cut=None;
+            while let Some(id)=cursor {
+                if let Some(&index)=positions.get(&id) {
+                    cut=(index..chain.len()).min_by_key(|&n| &chain[n].0);
+                    break;
+                }
+                if !done.insert(id.clone()) { break; }
+                let edge:Option<(Option<String>,Option<String>)>=read.query_row([&id],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(|e|e.to_string())?;
+                let Some((visible,deferred))=edge else {
+                    cut=chain.len().checked_sub(1);
+                    // A missing parent can be shared by multiple chains.
+                    done.remove(&id);
+                    break;
+                };
+                cursor=deferred.clone().or(visible);
+                positions.insert(id.clone(),chain.len());
+                chain.push((id,deferred.is_some()));
+            }
+            for (index,(id,hidden)) in chain.iter().enumerate() {
+                if hidden == &(cut == Some(index)) { continue; }
+                let sql=if *hidden {
+                    "UPDATE wiki_documents SET payload_json=json_set(payload_json,'$.parentId',deferred_parent),deferred_parent=NULL WHERE workspace_id=active_workspace_id() AND id=?"
+                } else {
+                    "UPDATE wiki_documents SET deferred_parent=json_extract(payload_json,'$.parentId'),payload_json=json_set(payload_json,'$.parentId',NULL) WHERE workspace_id=active_workspace_id() AND id=?"
+                };
+                self.conn.execute(sql,[id]).map_err(|e|e.to_string())?;
+            }
+        }
+        Ok(())
     }
 }

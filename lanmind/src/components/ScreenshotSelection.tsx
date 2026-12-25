@@ -23,10 +23,8 @@ import {
   type ScreenshotTool,
   type StrokeWidth,
 } from './screenshot/types';
-import { renderAllAnnotations } from './screenshot/tools/drawAnnotations';
-import { createMosaicCanvas } from './screenshot/tools/mosaicGenerator';
 import { isPointNearAnnotation } from './screenshot/tools/hitTest';
-import { exportCroppedScreenshot } from './screenshot/tools/exportScreenshot';
+import { exportCroppedScreenshot, renderScreenshotCrop } from './screenshot/tools/exportScreenshot';
 import { ScreenshotToolbar } from './screenshot/ScreenshotToolbar';
 import { SelectionBox, type ResizeHandle } from './screenshot/SelectionBox';
 
@@ -99,14 +97,10 @@ export const ScreenshotSelection: React.FC<Props> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Prepare mosaic offscreen canvas when image loads
   const handleImageLoaded = useCallback(() => {
+    mosaicCanvasRef.current = null;
     setReady(true);
     onReady?.();
-    if (imageRef.current) {
-      const img = imageRef.current;
-      mosaicCanvasRef.current = createMosaicCanvas(img, img.naturalWidth, img.naturalHeight, 14);
-    }
   }, [onReady]);
 
   // Redraw annotations on canvas whenever annotations or current in-progress change
@@ -115,28 +109,20 @@ export const ScreenshotSelection: React.FC<Props> = ({
     const surface = surfaceRef.current;
     if (!canvas || !surface) return;
 
-    if (canvas.width !== surface.clientWidth) {
-      canvas.width = surface.clientWidth;
+    canvas.style.display = 'none';
+    const image = imageRef.current;
+    if (!ready || !image || !selection || (!annotations.length && !currentAnnotation)) return;
+    const items = currentAnnotation ? [...annotations, currentAnnotation] : annotations;
+    try {
+      const crop = renderScreenshotCrop(canvas, image, selection, surface.getBoundingClientRect(), items, mosaicCanvasRef.current);
+      mosaicCanvasRef.current = crop.mosaic;
+      Object.assign(canvas.style, {
+        left: `${crop.x}px`, top: `${crop.y}px`, width: `${crop.width}px`, height: `${crop.height}px`, display: 'block',
+      });
+    } catch {
+      setError(tr('chat:screenshot.saveFailed'));
     }
-    if (canvas.height !== surface.clientHeight) {
-      canvas.height = surface.clientHeight;
-    }
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    if (selection && (annotations.length > 0 || currentAnnotation)) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(selection.x, selection.y, selection.width, selection.height);
-      ctx.clip();
-
-      const all = currentAnnotation ? [...annotations, currentAnnotation] : annotations;
-      renderAllAnnotations(ctx, all, mosaicCanvasRef.current);
-      ctx.restore();
-    }
-  }, [annotations, currentAnnotation, selection, bounds]);
+  }, [annotations, currentAnnotation, selection, bounds, ready]);
 
   // Helper to commit an annotation into history
   const pushAnnotation = useCallback((newAnnotation: Annotation) => {
@@ -588,7 +574,7 @@ export const ScreenshotSelection: React.FC<Props> = ({
       )}
 
       {/* Annotations overlay canvas */}
-      <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
+      <canvas ref={canvasRef} className="absolute pointer-events-none" />
 
       {/* Active text input popover */}
       {activeTextInput && (

@@ -1,6 +1,6 @@
 import { tr } from '../i18n/core';
-import { isTauri, invoke } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
+import { isTauri } from '@tauri-apps/api/core';
+import { selectNativePath } from './nativeSelection';
 
 /**
  * Automatically format file size with appropriate dynamic units (B, KB, MB, GB).
@@ -52,18 +52,21 @@ export async function downloadFile(dataUrl: string | undefined, name: string): P
   if (isTauri()) {
     try {
       let resolvedUrl = dataUrl;
-      if (dataUrl.startsWith('blob:')) {
-        const resp = await fetch(dataUrl);
+      if (!dataUrl.startsWith('data:')) {
+        const url = new URL(dataUrl, location.href);
+        if (!['blob:', 'https:', 'http:'].includes(url.protocol)) throw new Error('Unsupported file source');
+        const resp = await fetch(url, { credentials: 'omit', redirect: 'error' });
         if (!resp.ok) throw new Error('download failed');
         resolvedUrl = await blobToDataUrl(await resp.blob());
       }
 
-      const destination = await save({
+      const destination = await selectNativePath('save_file_to_path', {
         defaultPath: name,
         title: tr("common:fileTransfer.saveFile", { value0: name }),
       });
       if (!destination) return null; // User cancelled
 
+      const { invoke } = await import('../services/api');
       await invoke('save_file_to_path', {
         dataUrl: resolvedUrl,
         destinationPath: destination,
@@ -117,7 +120,7 @@ export async function downloadFile(dataUrl: string | undefined, name: string): P
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     return name;
   } catch {
-    window.open(dataUrl, '_blank', 'noopener,noreferrer');
-    return name;
+    alert(tr('common:fileTransfer.couldNotSaveFile'));
+    return null;
   }
 }

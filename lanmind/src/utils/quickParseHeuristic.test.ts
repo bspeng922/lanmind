@@ -44,3 +44,9 @@ test('invalid times do not silently roll over to another day', () => {
   }
   assert.equal(parse('This is a document').dueDate, null);
 });
+
+test('Chinese noon and numeric ratios remain distinct', () => {
+  assert.equal(parse('今天中午1点 开会').dueDate, '2026-10-09T13:00');
+  assert.equal(parse('比例1:2 打印').title, '比例1:2 打印');
+  assert.equal(parse('今天15：30 开会').dueDate, '2026-10-09T15:30');
+});

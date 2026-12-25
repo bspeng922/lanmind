@@ -459,6 +459,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS ai_conversations(workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,id TEXT NOT NULL,payload_json TEXT NOT NULL,PRIMARY KEY(workspace_id,user_id,id));
             CREATE TABLE IF NOT EXISTS ai_messages(workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,conversation_id TEXT NOT NULL,id TEXT NOT NULL,payload_json TEXT NOT NULL,PRIMARY KEY(workspace_id,user_id,conversation_id,id));").map_err(|e| e.to_string())?;
         self.ensure_column("wiki_documents", "version", "INTEGER NOT NULL DEFAULT 0")?;
+        self.ensure_column("wiki_documents", "deferred_parent", "TEXT")?;
         self.conn.execute_batch("CREATE TABLE IF NOT EXISTS llm_connections(user_id TEXT NOT NULL,id TEXT NOT NULL,payload_json TEXT NOT NULL,PRIMARY KEY(user_id,id));").map_err(|e| e.to_string())?;
         for (table, parent, column) in [
             ("tasks", "projects", "project_id"),
@@ -505,16 +506,18 @@ impl Database {
         let ws = self.workspace_context()?.workspace_id;
         let mut cursor = Some(id.to_string());
         let mut visited = std::collections::HashSet::new();
+        let mut deferred = false;
         while let Some(id) = cursor {
             if !visited.insert(id.clone()) {
+                if deferred { break; }
                 return Err("文档父级关系存在循环".into());
             }
-            let raw: String = self
+            let (raw, hidden_parent): (String, Option<String>) = self
                 .conn
                 .query_row(
-                    "SELECT payload_json FROM wiki_documents WHERE workspace_id=? AND id=? AND (? OR deleted=0)",
-                    params![ws, id, tombstone],
-                    |r| r.get(0),
+                    "SELECT payload_json,deferred_parent FROM wiki_documents WHERE workspace_id=? AND id=? AND (? OR deleted=0)",
+                    params![ws, id, tombstone || deferred],
+                    |r| Ok((r.get(0)?,r.get(1)?)),
                 )
                 .map_err(|_| "文档不存在或没有访问权限".to_string())?;
             let document: serde_json::Value =
@@ -522,7 +525,9 @@ impl Database {
             if let Some(project) = document["projectId"].as_str() {
                 self.require_project_read(project, user)?;
             }
-            cursor = document["parentId"].as_str().map(str::to_owned);
+            // A cycle break changes display order only. Check every inherited project.
+            deferred |= hidden_parent.is_some();
+            cursor = hidden_parent.or_else(|| document["parentId"].as_str().map(str::to_owned));
         }
         Ok(())
     }
@@ -532,24 +537,22 @@ impl Database {
         op: &crate::models::SyncOperation,
     ) -> Result<(), String> {
         let ctx = self.workspace_context()?;
-        let existing: Option<(Option<String>, i64)> = self
-            .conn
-            .query_row(
-                "SELECT project_id,version FROM wiki_documents WHERE workspace_id=? AND id=?",
-                params![ctx.workspace_id, op.entity_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-        if existing
-            .as_ref()
-            .is_some_and(|(_, version)| *version >= op.version)
-        {
-            return Ok(());
+        let existing: Option<(bool, i64)> = self.conn.query_row(
+            "SELECT deleted,version FROM wiki_documents WHERE workspace_id=? AND id=?",
+            params![ctx.workspace_id, op.entity_id], |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional().map_err(|e|e.to_string())?;
+        if let Some((deleted, version)) = existing {
+            if deleted || version > op.version { return Ok(()); }
+            if version == op.version && op.action != "delete" {
+                let winner: Option<String> = self.conn.query_row(
+                    "SELECT max(id) FROM sync_operations WHERE workspace_id=? AND entity_type='wiki_document' AND entity_id=? AND version=?",
+                    params![ctx.workspace_id,op.entity_id,version], |row|row.get(0),
+                ).map_err(|e|e.to_string())?;
+                if winner.as_ref().is_none_or(|id| id >= &op.id) { return Ok(()); }
+            }
         }
-        if existing.is_some() {
-            self.require_wiki_read(&op.entity_id, &op.node_id)?;
-        }
+        let previous = if existing.is_some() { Some(self.wiki_page(&op.entity_id, &op.node_id)?) } else { None };
+        self.check_wiki_change(previous.as_ref(), (op.action != "delete").then_some(&op.payload), &op.node_id)?;
         if op.action == "delete" {
             let tombstone = serde_json::json!({"id":op.entity_id,"workspaceId":ctx.workspace_id,
                 "projectId":op.scope_id,"parentId":op.payload["parentId"].as_str()});
@@ -558,9 +561,9 @@ impl Database {
                  VALUES(?,?,?,?,1,?) ON CONFLICT(workspace_id,id) DO UPDATE SET deleted=1,version=excluded.version",
                 params![ctx.workspace_id, op.entity_id, op.scope_id, tombstone.to_string(), op.version],
             ).map_err(|error| error.to_string())?;
-            return Ok(());
+            return self.reconcile_wiki_tree(&op.entity_id);
         }
-        let mut document = op.payload.clone();
+        let document = op.payload.clone();
         if document["id"].as_str() != Some(&op.entity_id)
             || document["workspaceId"].as_str() != Some(&ctx.workspace_id)
         {
@@ -575,37 +578,14 @@ impl Database {
                 params![ctx.workspace_id, parent],
                 |row| row.get::<_, bool>(0),
             ).optional().map_err(|error| error.to_string())?;
-            let mut cursor = match deleted {
-                Some(false) => {
-                    self.require_wiki_read(&parent, &op.node_id)?;
-                    Some(parent)
-                }
-                Some(true) => {
-                    document["parentId"] = serde_json::Value::Null;
-                    None
-                }
+            match deleted {
+                Some(false) => self.require_wiki_read(&parent, &op.node_id)?,
+                Some(true) => self.require_wiki_sync_read(&parent, &op.node_id, true)?,
                 None => return Err("文档父级尚未同步或不属于当前工作区".into()),
-            };
-            let mut visited = std::collections::HashSet::from([op.entity_id.clone()]);
-            while let Some(id) = cursor {
-                if !visited.insert(id.clone()) {
-                    return Err("文档父级关系存在循环".into());
-                }
-                let raw: String = self
-                    .conn
-                    .query_row(
-                        "SELECT payload_json FROM wiki_documents WHERE workspace_id=? AND id=?",
-                        params![ctx.workspace_id, id],
-                        |r| r.get(0),
-                    )
-                    .map_err(|e| e.to_string())?;
-                let value: serde_json::Value =
-                    serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-                cursor = value["parentId"].as_str().map(str::to_owned);
             }
         }
         self.conn.execute("INSERT OR REPLACE INTO wiki_documents(workspace_id,id,project_id,payload_json,deleted,version) VALUES(?,?,?,?,0,?)",params![ctx.workspace_id,op.entity_id,document["projectId"].as_str(),document.to_string(),op.version]).map_err(|e| e.to_string())?;
-        Ok(())
+        self.reconcile_wiki_tree(&op.entity_id)
     }
     pub fn workspace_users(&self) -> Result<Vec<crate::models::User>, String> {
         let members = self.workspace_members(&self.workspace_context()?.workspace_id)?;
@@ -836,6 +816,8 @@ impl Database {
             shared["workspaceId"] = ctx.workspace_id.clone().into();
             let previous:Option<String>=self.conn.query_row("SELECT payload_json FROM wiki_documents WHERE workspace_id=? AND id=? AND deleted=0",params![ctx.workspace_id,id],|r| r.get(0)).optional().map_err(|e| e.to_string())?;
             if previous.as_deref() != Some(&shared.to_string()) {
+                let old = previous.as_deref().map(serde_json::from_str).transpose().map_err(|e|e.to_string())?;
+                self.check_wiki_change(old.as_ref(), Some(&shared), &ctx.user_id)?;
                 self.log_operation(
                     "wiki_document",
                     id,
@@ -854,6 +836,7 @@ impl Database {
                     .parse::<i64>()
                     .unwrap_or(0);
                 self.conn.execute("INSERT OR REPLACE INTO wiki_documents(workspace_id,id,project_id,payload_json,deleted,version) VALUES(?,?,?,?,0,?)",params![ctx.workspace_id,id,document["projectId"].as_str(),shared.to_string(),version]).map_err(|e| e.to_string())?;
+                self.reconcile_wiki_tree(id)?;
             }
         }
         for id in payload["deletedIds"]
@@ -875,6 +858,8 @@ impl Database {
             if let Some(project) = project.as_ref() {
                 self.require_project_read(project, &ctx.user_id)?;
             }
+            let previous = self.wiki_page(id, &ctx.user_id)?;
+            self.check_wiki_change(Some(&previous), None, &ctx.user_id)?;
             self.log_operation(
                 "wiki_document",
                 id,

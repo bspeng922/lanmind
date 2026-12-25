@@ -512,8 +512,8 @@ function ReceiverPanel({ active, receiverOnly }: { active: boolean; receiverOnly
     try {
       const suggestedName = session.getFileName() || progress.fileName || 'received-file';
       if (nativeOutput) {
-        const { save: saveNative } = await import('@tauri-apps/plugin-dialog');
-        const target = await saveNative({ defaultPath: suggestedName });
+        const { selectNativePath } = await import('../utils/nativeSelection');
+        const target = await selectNativePath('optical_output_begin', { defaultPath: suggestedName });
         if (!target) return;
         const outputId = await opticalApi.beginOutput(target);
         try {

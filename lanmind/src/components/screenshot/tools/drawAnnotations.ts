@@ -126,23 +126,26 @@ export function drawMosaic(
   item: MosaicAnnotation,
   mosaicCanvas: HTMLCanvasElement | null,
 ): void {
-  if (!mosaicCanvas || item.points.length === 0) return;
-
+  if (!item.points.length) return;
+  // A clip closes an open path and loses straight strokes. Paint the sampled
+  // surface directly through a round stroke in the same logical coordinates.
+  const pattern = mosaicCanvas && ctx.createPattern(mosaicCanvas, 'no-repeat');
+  if (!pattern) throw new Error('Mosaic source unavailable');
   ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = ctx.strokeStyle = pattern;
+  ctx.lineWidth = item.radius * 2;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const [first] = item.points;
   ctx.beginPath();
-  if (item.points.length === 1) {
-    ctx.arc(item.points[0].x, item.points[0].y, item.radius, 0, Math.PI * 2);
-  } else {
-    ctx.lineWidth = item.radius * 2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.moveTo(item.points[0].x, item.points[0].y);
-    for (let i = 1; i < item.points.length; i++) {
-      ctx.lineTo(item.points[i].x, item.points[i].y);
-    }
+  ctx.arc(first.x, first.y, item.radius, 0, Math.PI * 2);
+  ctx.fill();
+  if (item.points.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(first.x, first.y);
+    for (let i = 1; i < item.points.length; i++) ctx.lineTo(item.points[i].x, item.points[i].y);
+    ctx.stroke();
   }
-  ctx.clip();
-  ctx.drawImage(mosaicCanvas, 0, 0);
   ctx.restore();
 }
 

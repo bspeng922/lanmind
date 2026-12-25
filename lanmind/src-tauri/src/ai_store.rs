@@ -384,6 +384,21 @@ impl Database {
             .collect();
         rows
     }
+    pub(crate) fn ai_edit_user_message(&self, conversation:&str, id:&str, text:&str) -> AiResult<AiMessage> {
+        if text.trim().is_empty() || text.len()>2_000_000 {return Err(AiError::new("INVALID_DATA", "消息不能为空或超出长度限制"));}
+        if self.ai_runs_for_conversation(conversation)?.iter().any(AiRun::active) {
+            return Err(AiError::new("RUN_BUSY", "请等待运行结束后再编辑"));
+        }
+        let conv = self.ai_conversation(conversation)?;
+        let mut msg = self.ai_message_chain(conversation,conv.head_message_id.as_deref())?.into_iter()
+            .find(|m| m.id == id && m.role=="user" && m.status=="completed" && m.protocol.is_none())
+            .ok_or_else(|| AiError::new("INVALID_DATA", "只能编辑当前分支中已完成的用户消息"))?;
+        msg.content = text.trim().to_owned();
+        msg.model_content = None;
+        self.ai_put_message_in(&self.workspace_context()?,conversation,&msg)?;
+        Ok(msg)
+    }
+
     pub(crate) fn ai_message_chain(
         &self,
         conversation_id: &str,

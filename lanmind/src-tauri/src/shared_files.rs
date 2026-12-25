@@ -233,6 +233,10 @@ impl Root {
     }
 }
 
+#[path="shared_upload_journal.rs"]
+mod upload_journal;
+use upload_journal::{free_space,identity,remove_owned,ensure_space};
+
 struct Upload {
     share_id: String,
     path: String,
@@ -245,10 +249,15 @@ struct Upload {
     sha256: String,
     hasher: Sha256,
     touched: Instant,
+    started: Instant,
+    identity: String,
+    completed: Arc<Mutex<Vec<String>>>,
 }
 impl Drop for Upload {
     fn drop(&mut self) {
-        let _ = self.parent.remove_file(&self.temp);
+        if remove_owned(&self.parent,&self.temp,&self.identity).is_ok() {
+            if let Ok(mut completed)=self.completed.lock() {completed.push(self.temp.clone());}
+        }
     }
 }
 
@@ -263,6 +272,7 @@ pub struct SharedFiles {
     scope: crate::workspace_scope::WorkspaceContext,
     state: Mutex<ShareState>,
     jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    completed: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -329,9 +339,11 @@ impl SharedFiles {
             .iter()
             .filter_map(|s| Root::open(s.clone()).ok().map(|r| (s.id.clone(), r)))
             .collect();
+        upload_journal::recover(&db,&scope,&roots)?;
         Ok(Self {
             db,
             scope,
+            completed:Default::default(),
             state: Mutex::new(ShareState {
                 saved,
                 roots,
@@ -463,17 +475,33 @@ impl SharedFiles {
             state.uploads.clear();
         }
     }
+    #[cfg(test)]
     pub fn request(&self, request: ShareRequest) -> ShareResult<Value> {
+        self.request_for(&self.scope.user_id, request)
+    }
+    fn request_for(&self, actor: &str, request: ShareRequest) -> ShareResult<Value> {
         let mut state = self.state.lock().map_err(|_| failure("IO"))?;
         // Serialize the filesystem operation with workspace changes. Lock order
         // matches add/update (share state, then database).
         let database = self.db.lock().map_err(|_| failure("IO"))?;
+        if let Ok(mut done)=self.completed.lock() {
+            if !done.is_empty() {
+                database.workspace_transaction("upload_cleanup", || {
+                    for name in done.iter() { upload_journal::forget(&database,name)?; }
+                    Ok(())
+                })?;
+                done.clear();
+            }
+        }
         database
             .validate_workspace_context(&self.scope)
             .map_err(|_| failure("WORKSPACE"))?;
-        state
-            .uploads
-            .retain(|_, upload| upload.touched.elapsed() < Duration::from_secs(900));
+        database.require_workspace_member(actor).map_err(|_|failure("WORKSPACE"))?;
+        // Hashing and directory enumeration must not occupy the database mutex.
+        let database = if matches!(&request, ShareRequest::List { .. } | ShareRequest::Stat { .. } | ShareRequest::Read { .. }) {
+            None
+        } else { Some(database) };
+        state.uploads.retain(|_, upload| upload.touched.elapsed() < Duration::from_secs(900) && upload.started.elapsed() < Duration::from_secs(3600));
         match request {
             ShareRequest::Roots => {
                 Ok(json!({"roots":state.roots.values().map(|r| r.view(false)).collect::<Vec<_>>()}))
@@ -583,6 +611,7 @@ impl SharedFiles {
                 valid_name(&name)?;
                 if size > MAX_FILE_SIZE
                     || state.uploads.len() >= 8
+                    || state.uploads.values().map(|u|u.size).sum::<u64>() + size > 2 * MAX_FILE_SIZE
                     || sha256.len() != 64
                     || !sha256.bytes().all(|b| b.is_ascii_hexdigit())
                 {
@@ -593,13 +622,14 @@ impl SharedFiles {
                 if parent.symlink_metadata(&name).is_ok() {
                     return Err(failure("EXISTS"));
                 }
+                let reserved=state.uploads.values().map(|item|item.size.saturating_sub(item.received)).sum::<u64>();
+                ensure_space(free_space(&parent,&root.saved.path.join(&path))?,reserved,size)?;
                 let id = Uuid::new_v4().to_string();
                 let temp = format!(".lanmind-upload-{id}.part");
                 let file =
                     io(parent.open_with(&temp, CapOptions::new().write(true).create_new(true)))?;
-                state.uploads.insert(
-                    id.clone(),
-                    Upload {
+                let identity=identity(&file)?;
+                let upload=Upload {
                         share_id,
                         path,
                         parent,
@@ -608,11 +638,15 @@ impl SharedFiles {
                         file,
                         received: 0,
                         size,
-                        sha256,
+                        sha256: sha256.to_ascii_lowercase(),
                         hasher: Sha256::new(),
                         touched: Instant::now(),
-                    },
-                );
+                        started: Instant::now(),
+                        identity,
+                        completed:self.completed.clone(),
+                    };
+                upload_journal::register(database.as_deref().ok_or_else(||failure("IO"))?,&self.scope,&upload)?;
+                state.uploads.insert(id.clone(),upload);
                 Ok(json!({"uploadId":id}))
             }
             ShareRequest::Write {
@@ -655,6 +689,9 @@ impl SharedFiles {
                     return Err(failure("CHECKSUM"));
                 }
                 io(upload.file.sync_all())?;
+                if identity(&io(upload.parent.open_with(&upload.temp,CapOptions::new().read(true).follow(FollowSymlinks::No)))?)?!=upload.identity {
+                    return Err(failure("CHANGED"));
+                }
                 publish_file(&upload.parent, &upload.temp, upload.name.as_ref())?;
                 Ok(json!({}))
             }
@@ -770,6 +807,7 @@ pub(super) fn serve(
     shares: Arc<SharedFiles>,
     key: [u8; 32],
     stopped: Arc<AtomicBool>,
+    actor: String,
 ) {
     struct Cleanup {
         shares: Arc<SharedFiles>,
@@ -793,7 +831,16 @@ pub(super) fn serve(
         if stopped.load(Ordering::Acquire) {
             return;
         }
-        let result = shares.request(request);
+        if let ShareRequest::Write { upload_id, .. } | ShareRequest::Abort { upload_id } | ShareRequest::Finish { upload_id } = &request {
+            if !cleanup.ids.contains(upload_id) { return; }
+        }
+        let finished = match &request {
+            ShareRequest::Abort{upload_id}|ShareRequest::Finish{upload_id}=>Some(upload_id.clone()),
+            _=>None,
+        };
+        let result = shares.request_for(&actor, request);
+        cleanup.ids.retain(|id| finished.as_ref()!=Some(id) || result.is_err());
+        if let Ok(state)=shares.state.lock() { cleanup.ids.retain(|id|state.uploads.contains_key(id)); }
         let (value, error) = match result {
             Ok(value) => (value, None),
             Err(error) => (Value::Null, Some(error)),
@@ -868,11 +915,12 @@ impl NetworkRuntime {
         let address = format!("{}:{}", peer.address, peer.port)
             .parse()
             .map_err(|_| failure("OFFLINE"))?;
-        let stream = TcpStream::connect_timeout(&address, Duration::from_secs(5))
+        let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(5))
             .map_err(|_| failure("OFFLINE"))?;
+        let key = super::sync::open_transfer(self, &mut stream, user_id).map_err(|_|failure("UNAVAILABLE"))?;
         Ok(Client {
             stream,
-            key: self.workspace_key,
+            key,
             workspace_id: self.workspace_id.clone(),
             stopped: self.stopped.clone(),
             cancel,

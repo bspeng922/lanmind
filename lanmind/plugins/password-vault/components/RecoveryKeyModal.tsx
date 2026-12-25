@@ -18,13 +18,12 @@ export function RecoveryKeyModal({ client, recoveryKey, onClose }: RecoveryKeyMo
 
   const handleCopy = async () => {
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(recoveryKey);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }
-    } catch {
-      // Ignore clipboard failures outside secure context
+      setError('');
+      await client.call('copyGenerated', { value: recoveryKey });
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (cause) {
+      setError(vaultError(cause));
     }
   };
 

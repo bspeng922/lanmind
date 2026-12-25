@@ -155,8 +155,11 @@ fn delegated_admin_can_add_a_third_device_without_owner_online() {
     admin.receive_membership_packet(&packet).unwrap();
     let workspace = owner.workspace_record().unwrap();
     admin.switch_workspace(&workspace.id, "admin").unwrap();
+    assert!(admin.conn.query_row("SELECT protected_secret FROM workspace_management_keys WHERE workspace_id=?", [&workspace.id],|r|r.get::<_,Option<String>>(0)).unwrap().is_none());
     let third_packet = grant(&admin, &third, "guest");
     let before = third.workspace_context().unwrap();
+    assert!(third.receive_membership_packet(&third_packet).is_err());
+    discover(&third, &owner);
     third.receive_membership_packet(&third_packet).unwrap();
     assert_eq!(third.workspace_context().unwrap(), before);
     third.switch_workspace(&workspace.id, "third").unwrap();
@@ -290,4 +293,62 @@ fn failed_import_rolls_back_credentials_roster_and_authorization() {
     }
     member.conn.execute_batch("DROP TRIGGER fail_membership").unwrap();
     assert!(member.receive_membership_packet(&packet).is_ok());
+}
+
+#[test]
+fn removing_a_member_rotates_credentials_for_offline_survivors() {
+    let owner=database("owner"); let member=database("member"); let other=database("other");
+    let old = grant(&owner,&member,"member");
+    let ws=member.receive_membership_packet(&old).unwrap().unwrap();
+    member.switch_workspace(&ws.id,"member").unwrap();
+    grant(&owner,&other,"member");
+    owner.review_workspace_membership("other",false,None,"owner").unwrap();
+    assert_ne!(owner.workspace_token().unwrap(),member.workspace_token().unwrap());
+    member.receive_membership_packet(&owner.membership_packets_for("member").unwrap().remove(0)).unwrap();
+    member.receive_membership_packet(&old).unwrap();
+    assert_eq!(owner.workspace_token().unwrap(),member.workspace_token().unwrap());
+    assert!(member.require_workspace_member("other").is_err());
+}
+
+#[test]
+fn demotion_preserves_admitted_members_and_replaces_their_delegation() {
+    let owner = database("owner");
+    let admin = database("admin");
+    let guest = database("guest");
+    let workspace = owner.workspace_record().unwrap();
+    admin.receive_membership_packet(&grant(&owner, &admin, "admin")).unwrap();
+    admin.switch_workspace(&workspace.id, "admin").unwrap();
+    pair(&owner, &guest);
+    let invitation = grant(&admin, &guest, "guest");
+    guest.receive_membership_packet(&invitation).unwrap();
+    guest.switch_workspace(&workspace.id, "guest").unwrap();
+    let admitted = delivery(&invitation, &guest).control;
+    owner.apply_member_control(&admitted).unwrap();
+    owner.review_workspace_membership("admin", true, Some("member"), "owner").unwrap();
+    let updated = owner.member_control(&workspace.id, "guest").unwrap().unwrap();
+    assert_eq!(updated.issuer_id, "owner");
+    assert!(updated.delegation.is_none());
+    guest.receive_membership_packet(&owner.membership_packets_for("guest").unwrap().remove(0)).unwrap();
+    assert_eq!(guest.request_workspace_membership("guest", None).unwrap().role, "guest");
+    assert!(guest.receive_membership_packet(&invitation).is_err());
+    assert_eq!(guest.request_workspace_membership("admin", None).unwrap().role, "member");
+}
+
+#[test]
+fn an_owner_decision_resolves_concurrent_initial_grants() {
+    let owner = database("owner");
+    let admin = database("admin");
+    let guest = database("guest");
+    let workspace = owner.workspace_record().unwrap();
+    admin.receive_membership_packet(&grant(&owner, &admin, "admin")).unwrap();
+    admin.switch_workspace(&workspace.id, "admin").unwrap();
+    pair(&owner, &guest);
+    let invite = grant(&admin, &guest, "member");
+    let decision = grant(&owner, &guest, "guest");
+    assert_eq!(delivery(&invite,&guest).control.version, delivery(&decision,&guest).control.version);
+    guest.receive_membership_packet(&invite).unwrap();
+    guest.receive_membership_packet(&decision).unwrap();
+    guest.switch_workspace(&workspace.id, "guest").unwrap();
+    assert!(guest.receive_membership_packet(&invite).is_err());
+    assert_eq!(guest.request_workspace_membership("guest", None).unwrap().role, "guest");
 }

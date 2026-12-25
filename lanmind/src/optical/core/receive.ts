@@ -12,8 +12,10 @@ import { OpticalSessionStore, type OpticalSessionMetadata } from '../storage/ses
 
 const MAX_ACTIVE_OBJECTS = 64;
 const MAX_CANDIDATE_TRANSFERS = 4;
+const STALE_AFTER_PACKETS = 256;
 
 interface ObjectState {
+  lastProgress: number;
   identity: string;
   headerKey: string;
   header: PacketHeader;
@@ -74,6 +76,7 @@ export class OpticalReceiverSession {
   private readonly candidateTransfers = new Set<string>();
   private readonly blocks = new Map<number, ManifestRecord>();
   private readonly blockWire = new Map<number, Uint8Array>();
+  private packetNumber = 0;
   private queue = Promise.resolve();
   private status: ReceiverStatus = 'waiting-control';
   private lastError?: string;
@@ -205,7 +208,7 @@ export class OpticalReceiverSession {
     if (this.descriptor && !equalBytes(parsed.header.transferId, this.descriptor.transferId)) throw new OpticalTransferError('INCOMPATIBLE_SESSION');
     if (!this.descriptor && !this.candidateTransfers.has(transferId)) {
       if (this.candidateTransfers.size >= MAX_CANDIDATE_TRANSFERS) throw new OpticalTransferError('RECEIVER_RESOURCE_LIMIT');
-      this.candidateTransfers.add(transferId);
+
     }
     this.validateHeaderAgainstControl(parsed.header);
     const identity = objectIdentity(parsed.header);
@@ -213,12 +216,14 @@ export class OpticalReceiverSession {
     const knownHeader = this.objectHeaders.get(identity);
     if (knownHeader && knownHeader !== headerKey && knownHeader !== 'restored') throw new OpticalTransferError('OBJECT_CONFLICT');
     if (this.completedObjects.has(identity)) return;
-    this.objectHeaders.set(identity, headerKey);
-
+    this.packetNumber += 1;
     let state = this.objects.get(identity);
     if (!state) {
       this.ensureObjectBudget(parsed.header.kind);
+      this.candidateTransfers.add(transferId);
+      this.objectHeaders.set(identity, headerKey);
       state = {
+        lastProgress: this.packetNumber,
         identity,
         headerKey,
         header: parsed.header,
@@ -230,10 +235,17 @@ export class OpticalReceiverSession {
       await this.processCompletedObject(state);
       return;
     }
-    const result = await state.decoder.push(parsed.header.encodingSymbolId, parsed.symbol);
-    if (!result) return;
-    if (!equalBytes(hash(result).slice(0, 16), parsed.header.objectTag)) throw new OpticalTransferError('OBJECT_HASH_FAILED');
-    state.bytes = result;
+    const prior = state.decoder.receivedSymbols;
+    try {
+      const result = await state.decoder.push(parsed.header.encodingSymbolId, parsed.symbol);
+      if (prior !== state.decoder.receivedSymbols) state.lastProgress = this.packetNumber;
+      if (!result) return;
+      if (!equalBytes(hash(result).slice(0, 16), parsed.header.objectTag)) throw new OpticalTransferError('OBJECT_HASH_FAILED');
+      state.bytes = result;
+    } catch (error) {
+      this.discardObject(state);
+      throw error;
+    }
     await this.processCompletedObject(state);
   }
 
@@ -410,18 +422,27 @@ export class OpticalReceiverSession {
     }
   }
 
+  private discardObject(state: ObjectState): void {
+    state.decoder.dispose();
+    this.objects.delete(state.identity);
+    this.objectHeaders.delete(state.identity);
+    const transferId = hex(state.header.transferId);
+    if (!this.descriptor && !Array.from(this.objects.values()).some(s => hex(s.header.transferId) === transferId)) {
+      this.candidateTransfers.delete(transferId);
+    }
+  }
+
   private ensureObjectBudget(kind: number): void {
     if (this.objects.size < MAX_ACTIVE_OBJECTS) return;
-    if (kind < 2) {
-      const entry = Array.from(this.objects.entries()).find(([, state]) => state.header.kind === 2);
-      if (entry) {
-        entry[1].decoder.dispose();
-        this.objects.delete(entry[0]);
-        this.objectHeaders.delete(entry[0]);
-        return;
-      }
+    // Repeated observations never refresh the age of a partial object.
+    // Preserve data already decoded and waiting on the manifest or password.
+    let oldest: ObjectState | undefined;
+    for (const state of this.objects.values()) {
+      if (state.header.kind !== 2 || (kind === 2 && (state.bytes || this.packetNumber - state.lastProgress < STALE_AFTER_PACKETS))) continue;
+      if (!oldest || (!state.bytes && oldest.bytes) || (!!state.bytes === !!oldest.bytes && state.lastProgress < oldest.lastProgress)) oldest = state;
     }
-    throw new OpticalTransferError('RECEIVER_RESOURCE_LIMIT');
+    if (!oldest) throw new OpticalTransferError('RECEIVER_RESOURCE_LIMIT');
+    this.discardObject(oldest);
   }
 
   private dropOtherTransfers(): void {
@@ -470,6 +491,7 @@ export class OpticalReceiverSession {
     this.objectHeaders.clear();
     this.completedObjects.clear();
     this.candidateTransfers.clear();
+    this.packetNumber = 0;
     this.blocks.clear();
     this.blockWire.clear();
     this.status = 'waiting-control';

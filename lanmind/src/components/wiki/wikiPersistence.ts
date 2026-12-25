@@ -1,5 +1,5 @@
 import { ApiService } from '../../services/api';
-import { sameWorkspace, type WorkspaceContext } from '../../utils/workspaceContext';
+import { cleanupFeature, sameWorkspace, type WorkspaceContext } from '../../utils/workspaceContext';
 import type { WikiDocument, WikiState } from './wikiTypes';
 
 export const WIKI_SAVE_EVENT = 'wiki:save-result';
@@ -23,6 +23,16 @@ export function readWikiConflictDraft(key: string): WikiState | null {
 export function wikiSaveBlocked(key: string) {
   const q = queues.get(key);
   return !!q?.pending || !!wikiSaveError(key);
+}
+export function wikiCleanupBlocked(scope: WorkspaceContext, all: boolean, storage: Storage = localStorage) {
+  for (const [key, queue] of queues) {
+    if ((queue.pending || queue.error) && cleanupFeature(key, scope, all) === 'lanmind_wiki_documents_v2') return true;
+  }
+  for (let i = 0; i < storage.length; i++) {
+    const feature = cleanupFeature(storage.key(i) ?? '', scope, all);
+    if (feature && /^lanmind_wiki_documents_v2:(?:save-error|conflict-draft)$/.test(feature)) return true;
+  }
+  return false;
 }
 export function rememberWikiBaseline(key: string, documents: WikiDocument[]) {
   if (!wikiSaveBlocked(key)) queues.set(key, newQueue(documents, ''));
@@ -58,6 +68,7 @@ export function enqueueWikiSave(
   queue.pending++;
   window.dispatchEvent(new CustomEvent(WIKI_SAVE_EVENT, { detail: { key, pending: true } }));
   queue.tail = queue.tail.then(async () => {
+    if (queues.get(key) !== queue) return;
     if (!sameWorkspace(scope)) throw new Error('WORKSPACE_CHANGED');
     if (queue.error || wikiSaveError(key)) throw new Error(queue.error || wikiSaveError(key));
     const desiredIds = new Set<string>();
@@ -79,6 +90,7 @@ export function enqueueWikiSave(
       initialized: true, selectedId: desired.selectedId, expandedIds: desired.expandedIds,
       favorites,
     } }, scope);
+    if (queues.get(key) !== queue) return;
     for (const { id } of deletions) queue.base.delete(id);
     for (const saved of result.documents) queue.base.set(saved.id, saved);
     for (const { document } of changes) {
@@ -87,6 +99,7 @@ export function enqueueWikiSave(
     if (!sameWorkspace(scope)) return;
     window.dispatchEvent(new CustomEvent(WIKI_SAVE_EVENT, { detail: { key, documents: result.documents, pending: queue.pending > 1 } }));
   }).catch(error => {
+    if (queues.get(key) !== queue) return;
     queue.error = error instanceof Error ? error.message : String(error);
     // Keep a recoverable copy even after a later refresh/restart.
     try { localStorage.setItem(`${key}:conflict-draft`, JSON.stringify(desired)); localStorage.setItem(`${key}:save-error`, queue.error); } catch { /* The live editor still has the draft. */ }

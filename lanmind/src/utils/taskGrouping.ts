@@ -87,11 +87,12 @@ export function resolveTaskGroup(
     };
   }
 
+  const due = parseTaskDateTime(task.dueDate);
   if (groupMode === 'date') {
-    if (!task.dueDate) {
+    if (!due) {
       return { key: 'date:unscheduled', label: tr('tasks:listView.unscheduled'), sortRank: '9:' };
     }
-    const date = task.dueDate.slice(0, 10);
+    const date = formatYMD(due);
     const tomorrowKey = addDaysToYmd(todayKey, 1);
     if (date < todayKey && !isCompleted(task, states) && !isCancelled(task, states)) {
       return { key: 'date:overdue', label: tr('tasks:listView.overdue'), sortRank: '0:' };
@@ -106,11 +107,11 @@ export function resolveTaskGroup(
   }
 
   if (groupMode === 'day') {
-    if (!task.dueDate) {
+    if (!due) {
       return { key: 'day:unscheduled', label: tr('tasks:listView.unscheduled'), sortRank: '9:' };
     }
-    const dateKey = task.dueDate.slice(0, 10);
-    const dateObj = parseTaskDateTime(dateKey) || new Date();
+    const dateKey = formatYMD(due);
+    const dateObj = due;
     const tomorrowKey = addDaysToYmd(todayKey, 1);
     const weekday = formatWeekdayShort(dateObj);
     const relative =
@@ -127,10 +128,10 @@ export function resolveTaskGroup(
   }
 
   // groupMode === 'week'
-  if (!task.dueDate) {
+  if (!due) {
     return { key: 'week:unscheduled', label: tr('tasks:listView.unscheduled'), sortRank: '9:' };
   }
-  const dateObj = parseTaskDateTime(task.dueDate) || new Date();
+  const dateObj = due;
   const weekDays = getWeekDays(dateObj, weekStartDay);
   const weekStartKey = formatYMD(weekDays[0]);
   const weekEnd = weekDays[6];

@@ -20,7 +20,7 @@ import {
   Wifi,
   CheckCircle2,
 } from 'lucide-react';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { selectNativePath } from '../utils/nativeSelection';
 import { isTauri } from '@tauri-apps/api/core';
 import { Project, ProjectFile, ProjectFolder, User } from '../types';
 import { ApiService } from '../services/api';
@@ -145,7 +145,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
         ? 'projects:projectFilesPanel.couldNotUploadFolder' : 'projects:projectFilesPanel.couldNotUploadFiles'));
     };
     try {
-      const selected = await open({
+      const selected = await selectNativePath('upload_project_files_from_paths', {
         title: tr(directory ? 'projects:projectFilesPanel.chooseAFolderToUpload' : 'projects:projectFilesPanel.chooseFilesToUpload'),
         multiple: !directory,
         directory,
@@ -209,7 +209,7 @@ export const ProjectFilesPanel: React.FC<Props> = ({ project, users, currentUser
   const handleDownload = async (file: ProjectFile) => {
     try {
       if (isTauri()) {
-        const destination = await save({
+        const destination = await selectNativePath('download_project_file_to', {
           defaultPath: file.name,
           title: tr("projects:projectFilesPanel.saveFile", { value0: file.name }),
         });

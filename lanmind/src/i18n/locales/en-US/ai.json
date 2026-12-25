@@ -386,6 +386,7 @@
   "v2.providerType": "Provider Type",
   "v2.connectionNamePlaceholder": "e.g., Local Ollama, DeepSeek Official API",
   "v2.baseUrlPlaceholder": "e.g., http://127.0.0.1:11434/v1",
+  "v2.credentialDestination": "Clear or re-enter the credential when changing the service address or provider type.",
   "v2.credentialSavedBadge": "Encrypted credential saved",
   "v2.customModelPlaceholder": "Enter model ID (e.g., gpt-4o, qwen2.5:14b) and press Enter...",
   "v2.saveConnection": "Save Provider",

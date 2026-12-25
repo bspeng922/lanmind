@@ -1,7 +1,7 @@
 //! SQLite feed and receiver state for the LAN transport. Business versions remain
 //! independent of delivery order: a relay can learn an older operation later.
 
-use crate::db::Database;
+use crate::db::{Database, LanDecision};
 use crate::models::SyncOperation;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,24 @@ pub(crate) struct FeedPage {
 }
 
 impl Database {
+    // Count only this workspace and only when the settings view is opened.
+    // A transport cursor at the end of a feed says nothing about legacy history.
+    pub(crate) fn lan_sync_summary(&self) -> Result<Value, String> {
+        self.conn.query_row(
+            "SELECT
+               (SELECT count(*) FROM lan_sync_sequence s WHERE s.workspace_id=active_workspace_id()
+                AND NOT EXISTS (SELECT 1 FROM lan_sync_authors a WHERE a.workspace_id=s.workspace_id AND a.operation_id=s.operation_id))
+               + (SELECT count(*) FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND dependency_type='legacy'),
+               (SELECT count(*) FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND dependency_type<>'legacy'),
+               (SELECT count(*) FROM lan_sync_rejections WHERE workspace_id=active_workspace_id())",
+            [], |row| Ok(serde_json::json!({
+                "localOnly": row.get::<_, i64>(0)?,
+                "pending": row.get::<_, i64>(1)?,
+                "rejected": row.get::<_, i64>(2)?,
+            })),
+        ).map_err(|e| e.to_string())
+    }
+
     pub(crate) fn wake_lan_sync(&self) {
         if let Some(wake) = &self.lan_wake {
             let _ = wake.try_send(());
@@ -61,6 +79,19 @@ impl Database {
                     workspace_id TEXT NOT NULL, local_user_id TEXT NOT NULL, peer_id TEXT NOT NULL,
                     cursor_json TEXT NOT NULL, PRIMARY KEY(workspace_id,local_user_id,peer_id)
                  );
+                 CREATE TABLE IF NOT EXISTS lan_sync_rejections (
+                    workspace_id TEXT NOT NULL, operation_id TEXT NOT NULL, reason TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,operation_id)
+                 );
+                 CREATE TABLE IF NOT EXISTS lan_sync_authors (
+                    workspace_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+                    digest BLOB NOT NULL, proof TEXT NOT NULL,
+                    PRIMARY KEY(workspace_id,operation_id,digest)
+                 );
+                 CREATE TRIGGER IF NOT EXISTS lan_sync_forget_author AFTER DELETE ON sync_operations
+                 BEGIN
+                    DELETE FROM lan_sync_authors WHERE workspace_id=OLD.workspace_id AND operation_id=OLD.id;
+                 END;
                  CREATE TABLE IF NOT EXISTS lan_sync_pending (
                     workspace_id TEXT NOT NULL, operation_id TEXT NOT NULL,
                     dependency_type TEXT NOT NULL, dependency_id TEXT NOT NULL,
@@ -89,9 +120,12 @@ impl Database {
             // Reissue cursors once after upgrading the recipient projections.
             // Pages already acknowledged under the old rules can contain omissions.
             let new_projection = self.conn.execute(
-                "INSERT OR IGNORE INTO lan_sync_projection VALUES(1)", [],
+                "INSERT OR IGNORE INTO lan_sync_projection VALUES(2)", [],
             ).map_err(|error| error.to_string())?;
             if initialized && new_projection != 0 {
+                // Retain old unverified operations for recovery. Only a signed
+                // delivery may replace them and make them eligible for retry.
+                self.conn.execute("UPDATE lan_sync_pending SET dependency_type='legacy'", []).map_err(|e|e.to_string())?;
                 self.conn.execute("UPDATE lan_sync_identity SET id=?", [Uuid::new_v4().to_string()])
                     .map_err(|error| error.to_string())?;
             }
@@ -177,7 +211,7 @@ impl Database {
     }
 
     pub(crate) fn purge_lan_sync(&self, workspace: &str) -> Result<(), String> {
-        for table in ["lan_sync_cursors", "lan_sync_pending", "lan_sync_access"] {
+        for table in ["lan_sync_cursors", "lan_sync_pending", "lan_sync_access", "lan_sync_authors", "lan_sync_rejections"] {
             self.conn
                 .execute(
                     &format!("DELETE FROM {table} WHERE workspace_id=?"),
@@ -394,20 +428,52 @@ impl Database {
         Ok(applied)
     }
 
+    pub(crate) fn check_pending_capacity(&self,id:&str,size:usize)->Result<(),String> {
+            let (count, bytes): (usize,usize) = self.conn.query_row(
+                "SELECT count(*),COALESCE(sum(length(CAST(operation_json AS BLOB))),0) FROM lan_sync_pending
+                 WHERE workspace_id=active_workspace_id() AND dependency_type<>'legacy' AND operation_id<>?", [id], |row|Ok((row.get(0)?,row.get(1)?)),
+            ).map_err(|error|error.to_string())?;
+            if count >= 10_000 || bytes.saturating_add(size) > 128 * 1024 * 1024 {
+                return Err("LAN_PENDING_LIMIT".into());
+            }
+        Ok(())
+    }
+
     fn apply_or_stage_lan_operation(
+        &self,
+        op: SyncOperation,
+        applied: &mut Vec<SyncOperation>,
+    ) -> Result<(), String> {
+        // Only explicit policy outcomes are acknowledged. I/O, decoding and
+        // integrity failures escape this savepoint and roll back the entire page.
+        self.workspace_transaction("lan_item", || self.apply_lan_item(op, applied))
+    }
+
+    pub(crate) fn validate_lan_identity(&self, op: &SyncOperation) -> Result<(), String> {
+        if op.workspace_id.as_deref() != Some(self.workspace_context()?.workspace_id.as_str()) {
+            return Err("LAN operation belongs to another workspace".into());
+        }
+        if op.payload["workspaceId"].as_str().is_some_and(|ws| Some(ws) != op.workspace_id.as_deref()) {
+            return Err("LAN payload belongs to another workspace".into());
+        }
+        if op.node_id.is_empty() || op.node_id.len() > 512 || op.id.is_empty() || op.id.len() > 512 || op.version <= 0 || op.version > 9_007_199_254_740_991 {
+            return Err("invalid LAN operation identity or version".into());
+        }
+        if is_recycle(op) && op.payload["items"].as_array().is_none() {
+            return Err("invalid LAN recycle payload".into());
+        }
+        Ok(())
+    }
+
+    fn apply_lan_item(
         &self,
         mut op: SyncOperation,
         applied: &mut Vec<SyncOperation>,
     ) -> Result<(), String> {
-        if op.workspace_id.as_deref() != Some(self.workspace_context()?.workspace_id.as_str()) {
-            return Err("LAN operation belongs to another workspace".into());
-        }
+        self.validate_lan_identity(&op)?;
         if is_recycle(&op) {
-            if op.payload["items"].as_array().is_none() {
-                return Err("invalid LAN recycle payload".into());
-            }
             let pending: Option<String> = self.conn.query_row(
-                "SELECT operation_json FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=?",
+                "SELECT operation_json FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=? AND dependency_type NOT IN ('legacy','author')",
                 [&op.id], |row| row.get(0),
             ).optional().map_err(|error| error.to_string())?;
             if let Some(raw) = pending {
@@ -426,11 +492,21 @@ impl Database {
                 return Ok(());
             }
         }
-        if let Some((table, id)) = self.lan_dependency(&op)? {
+        let mut dependency = self.lan_dependency(&op)?;
+        let mut rejection = None;
+        if dependency.is_none() {
+            match self.lan_policy(&op)? {
+                LanDecision::Apply => {},
+                LanDecision::WaitForAccess => dependency = Some(("access",self.lan_access_revision()?.to_string())),
+                LanDecision::Reject(reason) => rejection = Some(reason),
+            }
+        }
+        if let Some((table, id)) = dependency {
             if op.entity_type == "task" && op.action == "update" && op.payload["_accessRetraction"].as_bool() == Some(true) {
                 return Ok(());
             }
             let payload = serde_json::to_string(&op).map_err(|error| error.to_string())?;
+            self.check_pending_capacity(&op.id,payload.len())?;
             self.conn
                 .execute(
                     "INSERT INTO lan_sync_pending VALUES(active_workspace_id(),?,?,?,?)
@@ -442,7 +518,13 @@ impl Database {
                 .map_err(|error| error.to_string())?;
             return Ok(());
         }
-        let changed = if is_recycle(&op) {
+        let changed = if let Some(reason) = rejection {
+            self.conn.execute(
+                "INSERT OR REPLACE INTO lan_sync_rejections VALUES(active_workspace_id(),?,?)",
+                params![op.id, reason],
+            ).map_err(|e| e.to_string())?;
+            false
+        } else if is_recycle(&op) {
             self.apply_recycle_projection(&mut op)?
         } else {
             self.apply_lan_operation(&op)?
@@ -558,6 +640,12 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())?;
         for op_id in affected {
+            // A relay proof binds the entire original projection. Once any
+            // item must be erased, never retry a rewritten unsigned subset.
+            if self.conn.execute(
+                "DELETE FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=? AND dependency_type='author'",
+                [&op_id],
+            ).map_err(|e| e.to_string())? != 0 { continue; }
             let raw: String = self.conn.query_row(
                 "SELECT operation_json FROM lan_sync_pending WHERE workspace_id=active_workspace_id() AND operation_id=?",
                 [&op_id], |row| row.get(0),
@@ -593,6 +681,7 @@ impl Database {
                AND (?1 OR json_extract(operation_json,'$.entityType') NOT IN ('chat_group','chat_message','group_announcement'))
                AND (?2 OR json_extract(operation_json,'$.entityType')<>'wiki_document')
                AND CASE p.dependency_type
+                 WHEN 'access' THEN CAST(p.dependency_id AS INTEGER)<>COALESCE((SELECT revision FROM lan_sync_access WHERE workspace_id=p.workspace_id),0)
                  WHEN 'projects' THEN EXISTS(SELECT 1 FROM projects q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'tasks' THEN EXISTS(SELECT 1 FROM tasks q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'task_deletions' THEN EXISTS(
@@ -603,6 +692,8 @@ impl Database {
                           (COALESCE(json_extract(item.value,'$.deletionVersion'),0),COALESCE(json_extract(item.value,'$.deletionId'),''))
                  )
                  WHEN 'task_comments' THEN EXISTS(SELECT 1 FROM task_comments q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
+                 WHEN 'project_files' THEN EXISTS(SELECT 1 FROM project_files q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
+                 WHEN 'project_folders' THEN EXISTS(SELECT 1 FROM project_folders q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'chat_groups' THEN EXISTS(SELECT 1 FROM chat_groups q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'chat_messages' THEN EXISTS(SELECT 1 FROM chat_messages q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
                  WHEN 'wiki_documents' THEN EXISTS(SELECT 1 FROM wiki_documents q WHERE q.workspace_id=p.workspace_id AND q.id=p.dependency_id)
@@ -647,6 +738,9 @@ impl Database {
             ("task", "create") => payload["parentTaskId"].as_str().map(|id| ("tasks", id)),
             ("task_comment", "create") => payload["taskId"].as_str().map(|id| ("tasks", id)),
             ("task_comment", "update" | "delete") => Some(("task_comments", op.entity_id.as_str())),
+            ("project_file", "delete") => Some(("project_files", op.entity_id.as_str())),
+            ("project_folder", "delete") => Some(("project_folders", op.entity_id.as_str())),
+            ("chat_group", "update" | "delete" | "transfer") => Some(("chat_groups", op.entity_id.as_str())),
             ("chat_message", "read") => Some(("chat_messages", op.entity_id.as_str())),
             ("chat_message" | "group_announcement", "create" | "update") => payload
                 .get("groupId")
@@ -785,7 +879,7 @@ fn extend_recycle_projection(stored: &mut Value, delta: &mut Value) -> Result<bo
     Ok(changed)
 }
 
-fn allows(features: u8, entity: &str) -> bool {
+pub(crate) fn allows(features: u8, entity: &str) -> bool {
     match crate::feature_modules::entity_feature(entity) {
         Some("chat") => features & CHAT != 0,
         Some("wiki") => features & WIKI != 0,

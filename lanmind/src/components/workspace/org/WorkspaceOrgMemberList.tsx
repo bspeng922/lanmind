@@ -52,6 +52,7 @@ interface WorkspaceOrgMemberListProps {
   units: LocalOrgUnit[];
   orgMembers: LocalOrgMember[];
   canManage: boolean;
+  canChangeRoles: boolean;
   onRoleChange: (userId: string, newRole: string) => void;
   onOrgChange: (userId: string, newUnitId: string) => void;
   onRemoveMember: (userId: string, name: string) => void;
@@ -74,6 +75,7 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
   units,
   orgMembers,
   canManage,
+  canChangeRoles,
   onRoleChange,
   onOrgChange,
   onRemoveMember,
@@ -296,7 +298,7 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
                         onChange={() => {}}
                         ariaLabel={`${displayName} 角色`}
                       />
-                    ) : canManage ? (
+                    ) : canChangeRoles ? (
                       <ThemeSelect
                         portal
                         value={member.role}
@@ -317,7 +319,7 @@ export const WorkspaceOrgMemberList: React.FC<WorkspaceOrgMemberListProps> = ({
                   </div>
 
                   {/* 移除成员操作 */}
-                  {canManage && (
+                  {canChangeRoles && (
                     <div className="w-7 flex items-center justify-center shrink-0">
                       {isOwner || isSelf ? (
                         <button

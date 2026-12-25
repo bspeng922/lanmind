@@ -61,6 +61,7 @@ export class FecObjectDecoder {
 
   async push(encodingSymbolId: number, symbol: Uint8Array): Promise<Uint8Array | undefined> {
     if (this.completed || this.seen.has(encodingSymbolId)) return this.completed;
+    if (this.seen.size >= fecPacketCount(this.encodedLength, this.symbolSize, 100)) throw new Error('RECEIVER_RESOURCE_LIMIT');
     if (symbol.length !== this.symbolSize) throw new Error('symbol size mismatch');
     await ensureRaptor();
     this.decoder ??= new RaptorQDecoder(this.encodedLength, this.symbolSize + 4);

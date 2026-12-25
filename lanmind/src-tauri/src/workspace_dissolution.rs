@@ -25,6 +25,12 @@ struct DissolutionNotice {
     workspace_id: String,
     owner_id: String,
     dissolved_at: String,
+    owner_signature: String,
+}
+impl DissolutionNotice {
+    fn body(&self) -> Result<Vec<u8>, String> {
+        serde_json::to_vec(&("lanmind-dissolve-v2", &self.workspace_id, &self.owner_id, &self.dissolved_at)).map_err(|e|e.to_string())
+    }
 }
 
 impl DissolutionPacket {
@@ -40,13 +46,13 @@ impl DissolutionPacket {
         let payload = Self::cipher(token).encrypt(Nonce::from_slice(&nonce), Payload {
             msg: &body, aad: notice.workspace_id.as_bytes(),
         }).map_err(|_| "无法加密工作区解散记录".to_string())?;
-        Ok(Self { kind: "workspaceDissolution".into(), version: 1,
+        Ok(Self { kind: "workspaceDissolution".into(), version: 2,
             workspace_id: notice.workspace_id.clone(), nonce: STANDARD.encode(nonce),
             payload: STANDARD.encode(payload) })
     }
 
     fn open(&self, token: &str) -> Result<DissolutionNotice, String> {
-        if self.kind != "workspaceDissolution" || self.version != 1 || self.payload.len() > 4096 {
+        if self.kind != "workspaceDissolution" || self.version != 2 || self.payload.len() > 4096 {
             return Err("无效的工作区解散记录".into());
         }
         let nonce = STANDARD.decode(&self.nonce).map_err(|_| "无效的解散记录随机数")?;
@@ -76,7 +82,7 @@ impl Database {
     }
 
     pub(crate) fn dissolution_packets(&self) -> Result<Vec<DissolutionPacket>, String> {
-        let mut statement = self.conn.prepare("SELECT packet_json FROM workspace_dissolutions ORDER BY workspace_id").map_err(|e| e.to_string())?;
+        let mut statement = self.conn.prepare("SELECT packet_json FROM workspace_dissolutions WHERE json_extract(packet_json,'$.version')=2 ORDER BY workspace_id").map_err(|e| e.to_string())?;
         let rows = statement.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
         rows.map(|row| serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())).collect()
     }
@@ -91,9 +97,12 @@ impl Database {
             if name != confirmation_name { return Err("工作区名称不匹配，请输入完整名称确认解散".into()); }
             let token: String = self.conn.query_row("SELECT token FROM workspace_credentials WHERE workspace_id=?",
                 params![workspace_id], |r| r.get(0)).map_err(|e| e.to_string())?;
-            let packet = DissolutionPacket::seal(&DissolutionNotice {
+            let mut notice = DissolutionNotice {
                 workspace_id: workspace_id.into(), owner_id: owner, dissolved_at: chrono::Utc::now().to_rfc3339(),
-            }, &token)?;
+                owner_signature: String::new(),
+            };
+            notice.owner_signature = self.sign_device_message(&notice.body()?)?;
+            let packet = DissolutionPacket::seal(&notice, &token)?;
             self.apply_workspace_dissolution(&packet)
         })
     }
@@ -107,6 +116,8 @@ impl Database {
             let Some((owner, token)) = credentials else { return Ok(false); };
             let notice = packet.open(&token)?;
             if notice.owner_id != owner { return Err("只有工作区所有者可以解散工作区".into()); }
+
+            self.verify_actor(&owner, &notice.body()?, &notice.owner_signature)?;
 
             // Persist the tombstone in the same transaction as the purge. It is
             // independent of sync_operations, which is removed with the workspace.

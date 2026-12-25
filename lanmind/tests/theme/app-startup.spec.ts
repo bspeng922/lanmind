@@ -56,9 +56,10 @@ test('locked startup switches from the splash directly to the final password for
   await expectCompletion(page, { lockView: 'locked', sessionReady: false, splashRemoved: true, initializing: false });
   const dialog = page.getByRole('dialog', { name: '程序锁定' });
   await expect(dialog.getByLabel('解锁密码', { exact: true })).toBeFocused();
-  expect(await page.getByLabel('任务草稿').evaluate((node) => Boolean(node.closest('[inert]')))).toBe(true);
+  await expect(page.getByLabel('任务草稿')).toHaveCount(0);
   await dialog.getByLabel('解锁密码', { exact: true }).fill('correct password');
   await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.getByLabel('任务草稿')).toHaveValue('私有任务内容');
   await page.clock.runFor(21000);
   expect((await reveals(page)).length).toBe(1);
   expect((await completions(page)).length).toBe(1);
@@ -86,6 +87,7 @@ test('persistent failure exits the splash into a protected retry page', async ({
   await page.evaluate(() => { (window as any).__appLockFixture.failReads = false; });
   await dialog.getByRole('button', { name: '重新读取' }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('任务草稿')).toHaveValue('私有任务内容');
   await page.clock.runFor(21000);
   expect((await reveals(page)).length).toBe(1);
   expect((await completions(page)).length).toBe(1);

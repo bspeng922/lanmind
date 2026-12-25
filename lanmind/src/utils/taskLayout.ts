@@ -111,11 +111,11 @@ export function normalizeTaskLayout(value: unknown): ProjectLayout {
 }
 const TASK_LAYOUT_CHANGE_EVENT = 'lanmind-task-layout-change';
 function loadProjectLayout(key: string): ProjectLayout {
-  try { return normalizeTaskLayout(JSON.parse(localStorage.getItem(scopedStorageKey(key)) || '{}')); }
+  try { return normalizeTaskLayout(JSON.parse(localStorage.getItem(key) || '{}')); }
   catch { return normalizeTaskLayout(null); }
 }
 export function useTaskLayout(userId: string, projectId: string | null) {
-  const key = `lanmind_task_layout:${userId}:${projectId || 'all'}`;
+  const key = scopedStorageKey(`lanmind_task_layout:${userId}:${projectId || 'all'}`);
   const [stored, setStored] = useState(() => ({ key, layout: loadProjectLayout(key) }));
   useEffect(() => {
     const handleChange = (event: Event) => {
@@ -136,7 +136,7 @@ export function useTaskLayout(userId: string, projectId: string | null) {
   const updateLayout = (patch: Partial<ProjectLayout>) => {
     // Avoid stale patches from separate consumers of the same preferences.
     const next = normalizeTaskLayout({ ...loadProjectLayout(key), ...patch });
-    localStorage.setItem(scopedStorageKey(key), JSON.stringify(next));
+    localStorage.setItem(key, JSON.stringify(next));
     setStored({ key, layout: next });
     window.dispatchEvent(new CustomEvent(TASK_LAYOUT_CHANGE_EVENT, { detail: { key, layout: next } }));
   };

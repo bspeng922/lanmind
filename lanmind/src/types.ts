@@ -617,6 +617,8 @@ export interface LanChatMessage {
   fileUrl?: string;
   fileName?: string;
   fileSize?: string;
+  fileSizeBytes?: number;
+  fileSha256?: string;
   timestamp: string;
   readBy?: string[];
   mentions?: string[];
@@ -670,7 +672,10 @@ export interface ClearDataOptions {
   scope?: 'current' | 'all';
 }
 
+export interface CleanupReview { local: number; pending: number; lastSequence: number; lastPending: number; }
+
 export interface ClearDataResult {
+  filesPending?: number | null;
   tasksDeleted: number;
   taskCommentsDeleted: number;
   wikiDocumentsDeleted: number;

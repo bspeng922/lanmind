@@ -75,3 +75,25 @@ export function migrateWorkspaceStorage(scope: WorkspaceContext, storage: Storag
   }
   storage.setItem(marker, '1');
 }
+
+/** Match a complete v3 namespace. Unscoped legacy snapshots have ambiguous ownership. */
+export function cleanupFeature(key: string, scope: WorkspaceContext, all: boolean): string | undefined {
+  const parts = /^lanmind:v3:ws:([^:]+):user:([^:]+):(.+)$/.exec(key);
+  if (!parts || parts[2] !== encodeURIComponent(scope.userId) ||
+      (!all && parts[1] !== encodeURIComponent(scope.workspaceId))) return;
+  return parts[3];
+}
+
+export function clearSelectedCaches(options: import('../types').ClearDataOptions, scope: WorkspaceContext, storage: Storage = localStorage) {
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (!key) continue;
+    const feature = cleanupFeature(key, scope, options.scope === 'all');
+    if (!feature) continue;
+    const match = (options.tasks && /^(?:lanmind_task_(?:layout|pins|attachments):.+|lanmind_sent_task_reminders_v2|lanmind_import_history)$/.test(feature))
+      || (options.wiki && /^(?:lanmind_wiki_documents_v[12]|wikiView)$/.test(feature))
+      || (options.chat && feature === 'lan_chat_messages_v2')
+      || (options.ai && /^(?:lanmind_ai_conversations_v1|lanmind_ai_messages_v1:.+)$/.test(feature));
+    if (match) storage.removeItem(key);
+  }
+}

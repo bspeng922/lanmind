@@ -201,15 +201,16 @@ fn wiki_meta(mut v: Value) -> Value {
 }
 
 pub(super) fn execute(db: &Database, user: &str, name: &str, args: Value) -> Result<Value, String> {
-    let definition = registry()
-        .into_iter()
-        .find(|t| t.name == name)
-        .ok_or("未授权的工作区工具")?;
-    let validator = jsonschema::validator_for(&definition.schema).map_err(|e| e.to_string())?;
+    static VALIDATORS:std::sync::LazyLock<std::collections::HashMap<&'static str,(bool,jsonschema::Validator)>>=std::sync::LazyLock::new(|| {
+        registry().into_iter().map(|definition| {
+            (definition.name,(definition.write,jsonschema::validator_for(&definition.schema).expect("static tool schema")))
+        }).collect()
+    });
+    let (write,validator)=VALIDATORS.get(name).ok_or("未授权的工作区工具")?;
     if !validator.is_valid(&args) {
         return Err(format!("INVALID_ARGUMENTS: {name} 参数不符合工具定义"));
     }
-    let mut value = if definition.write {
+    let mut value = if *write {
         db.workspace_transaction("business_tool", || execute_validated(db, user, name, args))
     } else {
         execute_validated(db, user, name, args)
@@ -542,6 +543,7 @@ pub(super) fn prepare(
         .execute_batch("ROLLBACK TO business_preview; RELEASE business_preview")
         .map_err(|e| e.to_string())?;
     let result = result?;
+    let mut next=result.get("nextTask").filter(|v|v.is_object()).cloned();
     let mut after = result
         .get("task")
         .or_else(|| result.get("comment"))
@@ -576,6 +578,10 @@ pub(super) fn prepare(
         ] {
             o.remove(key);
         }
+    }
+    if let Some(next)=next.as_mut() {
+        for key in ["createdAt","updatedAt","version","sequenceNumber","identifier"] { next.as_object_mut().unwrap().remove(key); }
+        after["nextTask"]=next.take();
     }
     let labels = json!({"projects":db.projects(Some(user))?.into_iter().map(|p|json!({"id":p.id,"name":p.name})).collect::<Vec<_>>(),"users":db.workspace_users()?.into_iter().map(|u|json!({"id":u.id,"name":u.nickname})).collect::<Vec<_>>()});
     Ok((args, json!({"before":before,"after":after,"labels":labels})))

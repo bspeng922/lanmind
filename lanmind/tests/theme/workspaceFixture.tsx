@@ -92,6 +92,9 @@ export function WorkspaceManagementFixture() {
   const [failSwitch, setFailSwitch] = useState(params.has('failSwitch'));
   nativeHandler = (command, args) => {
     if (command === 'get_workspace_context') return nativeContext.current;
+    if (command === 'get_workspace_sync_summary' && params.has('legacy')) {
+      return { localOnly: 7, pending: 3, rejected: 2 };
+    }
     if (command === 'switch_workspace') {
       const payload = args as { workspaceContext: typeof nativeContext.current; workspaceId: string };
       setSwitchCalls(value => value + 1);

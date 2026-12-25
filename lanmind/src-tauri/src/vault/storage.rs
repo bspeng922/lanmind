@@ -466,7 +466,11 @@ impl Runtime {
                     if folder.name.is_empty() || folder.name.len()>256 { return Err("VAULT_INVALID".into()); }
                     require_folder(folder.parent_id.as_deref(), &c.folders)?;
                     let mut ancestor = folder.parent_id.clone();
-                    while let Some(ref parent) = ancestor { if parent == &folder.id { return Err("VAULT_FOLDER_CYCLE".into()); } ancestor = c.folders.iter().find(|f| &f.id == parent).and_then(|f| f.parent_id.clone()); }
+                    let mut visited = HashSet::new();
+                    while let Some(parent) = ancestor {
+                        if parent == folder.id || !visited.insert(parent.clone()) { return Err("VAULT_FOLDER_CYCLE".into()); }
+                        ancestor = c.folders.iter().find(|f| f.id == parent).and_then(|f| f.parent_id.clone());
+                    }
                     if c.folders.iter().any(|f| f.id != folder.id && f.parent_id==folder.parent_id && f.name.to_lowercase()==folder.name.to_lowercase()) { return Err("VAULT_FOLDER_EXISTS".into()); }
                     if folder.id.is_empty() { folder.id=id(); } else if !c.folders.iter().any(|f| f.id==folder.id) { return Err("VAULT_NOT_FOUND".into()); }
                     c.folders.retain(|f|f.id!=folder.id); c.folders.push(folder.clone()); changed=true; json!(folder)

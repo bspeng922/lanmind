@@ -78,9 +78,19 @@ export const ExcelPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [{ rows, maxCols }, setGrid] = useState<SheetGrid>({ rows: [], maxCols: 0 });
+  const [{ rows, maxCols, truncated }, setGrid] = useState<SheetGrid>({ rows: [], maxCols: 0 });
   const workerRef = useRef<Worker | null>(null);
   const job = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const armTimeout = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      ++job.current;
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      setError(tr('common:excelPreview.couldNotReadExcelWorkbook'));
+    }, 15000);
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ left: 0, width: 1000 });
   useEffect(() => {
@@ -89,21 +99,28 @@ export const ExcelPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
     setCurrentSheet('');
     setError(null);
     setSelectedCell(null);
+    if (arrayBuffer.byteLength > 32 * 1024 * 1024) {
+      setError(tr('common:excelPreview.tooLarge'));
+      return;
+    }
     const worker = new Worker(new URL('./spreadsheet.worker.ts', import.meta.url), { type: 'module' });
     workerRef.current = worker;
     worker.onmessage = event => {
       if (event.data.id !== job.current) return;
+      window.clearTimeout(timer.current);
       if (event.data.error) { setError(event.data.error); return; }
       setError(null);
       setWorkbook({ SheetNames: event.data.sheetNames });
       setCurrentSheet(event.data.sheet);
-      setGrid({ rows: event.data.rows, maxCols: event.data.maxCols });
+      setGrid({ rows: event.data.rows, maxCols: event.data.maxCols, truncated: event.data.truncated });
     };
-    worker.onerror = event => setError(event.message || tr('common:excelPreview.couldNotReadExcelWorkbook'));
+    worker.onerror = event => { window.clearTimeout(timer.current); setError(event.message || tr('common:excelPreview.couldNotReadExcelWorkbook')); };
+    armTimeout();
     const buffer = arrayBuffer.slice(0);
     worker.postMessage({ id: ++job.current, buffer }, [buffer]);
     return () => {
       ++job.current;
+      window.clearTimeout(timer.current);
       worker.onmessage = null;
       worker.onerror = null;
       worker.terminate();
@@ -116,6 +133,7 @@ export const ExcelPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
     setSelectedCell(null);
     // Queue every selection, including a return to the last loaded sheet while
     // another request is in flight, so a stale reply cannot override it.
+    armTimeout();
     workerRef.current?.postMessage({ id: ++job.current, sheet });
   };
   useEffect(() => {
@@ -199,6 +217,7 @@ export const ExcelPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
           </div>
         </div>
 
+        {truncated && <p role="status" className="text-xs text-sub">{tr('common:excelPreview.truncated')}</p>}
         {/* Formula / Inspector Bar */}
         <div className="flex items-center gap-2 rounded-lg border border-edge/90 bg-canvas/70 px-2.5 py-1.5 text-xs font-mono">
           <div className="flex items-center gap-1 font-bold text-success bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 flex-shrink-0">

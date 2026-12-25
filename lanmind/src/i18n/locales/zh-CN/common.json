@@ -142,6 +142,8 @@
   "excelPreview.sheet": "工作表",
   "excelPreview.rowsColumns": "{{value0}}行 ×{{value1}}列",
   "excelPreview.searchCellContents": "搜索单元格内容...",
+  "excelPreview.truncated": "工作表已截断。预览按表格大小分配行列，最多 1000 行、1024 列，共 10 万个单元格。",
+  "excelPreview.tooLarge": "工作簿超过 32 MB，请在表格应用中打开。",
   "excelPreview.matches": "{{value0}}处匹配",
   "excelPreview.copyCellContent": "复制单元格内容",
   "excelPreview.thisSheetIsEmpty": "该工作表为空",

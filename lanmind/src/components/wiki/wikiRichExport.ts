@@ -6,15 +6,25 @@ import { prepareRichContentForExport } from '../richContent/richExport';
 
 async function exportBody(doc: WikiDocument): Promise<HTMLDivElement> {
   const body = document.createElement('div');
-  body.innerHTML = renderWikiMarkdown(doc.content);
-  await Promise.all(Array.from(body.querySelectorAll<HTMLImageElement>('img')).map(async image => {
+  // Template contents are inert until every media URL has been checked.
+  const template = document.createElement('template');
+  template.innerHTML = renderWikiMarkdown(doc.content);
+  template.content.querySelectorAll('[srcset],source,video,audio,iframe,object,embed').forEach(el => el.remove());
+  let imageBytes = 0;
+  for (const image of Array.from(template.content.querySelectorAll<HTMLImageElement>('img'))) {
     const src = image.getAttribute('src') || '';
-    const blob = /^(?:\.\.?\/)*assets\//.test(src)
-      ? await getWikiAssetBlob(src)
-      : await fetch(src).then(response => {
-        if (!response.ok) throw new Error(`无法读取图片：${image.alt || src}`);
-        return response.blob();
-      });
+    if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(src) && src.length <= 8_000_000) {
+      imageBytes += src.length;
+      if (imageBytes > 50_000_000) throw new Error('Image limit exceeded');
+      continue;
+    }
+    if (!/^(?:\.\.?\/)*assets\//.test(src)) {
+      image.replaceWith(document.createTextNode(`[${image.alt || 'Image'}]`));
+      continue;
+    }
+    const blob = await getWikiAssetBlob(src);
+    imageBytes += blob?.size ?? 0;
+    if (imageBytes > 50_000_000) throw new Error('Image limit exceeded');
     if (!blob) throw new Error(`无法读取图片：${image.alt || src}`);
     image.src = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -22,7 +32,8 @@ async function exportBody(doc: WikiDocument): Promise<HTMLDivElement> {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
-  }));
+  }
+  body.append(template.content);
   await prepareRichContentForExport(body);
   return body;
 }

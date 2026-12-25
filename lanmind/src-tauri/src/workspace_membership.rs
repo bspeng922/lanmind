@@ -1,6 +1,6 @@
 //! Administrator-managed membership. Discovery publishes device public keys;
 //! targeted grants carry credentials encrypted for that device. Membership
-//! changes are signed by a workspace management key held only by managers.
+//! changes are signed by individual devices with owner-issued delegation.
 use crate::{db::Database, models::{Workspace, WorkspaceMember}};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chacha20poly1305::{aead::{Aead, KeyInit, Payload}, ChaCha20Poly1305, Nonce};
@@ -27,18 +27,35 @@ pub(crate) struct MemberControl {
     pub issuer_id: String,
     pub version: i64,
     authority: String,
+    #[serde(default)]
+    owner: String,
+    #[serde(default)]
+    subject_key: String,
+    #[serde(default)]
+    delegation: Option<Box<MemberControl>>,
     signature: String,
 }
 impl MemberControl {
     fn body(&self) -> Result<Vec<u8>, String> {
-        serde_json::to_vec(&(&self.workspace_id, &self.user_id, &self.role, self.active,
-            &self.issuer_id, self.version, &self.authority)).map_err(|e| e.to_string())
+        serde_json::to_vec(&("lanmind-member-v6", &self.workspace_id, &self.user_id, &self.role, self.active,
+            &self.issuer_id, self.version, &self.authority, &self.owner, &self.subject_key, &self.delegation)).map_err(|e| e.to_string())
     }
     fn verify(&self, expected: &str) -> Result<(), String> {
         if self.authority != expected || !matches!(self.role.as_str(), "owner" | "admin" | "member" | "guest") {
             return Err("工作区成员授权校验失败".into());
         }
-        verify(expected, &self.body()?, &self.signature)
+        if self.owner.is_empty() || !(1..=9_007_199_254_740_991).contains(&self.version) { return Err("MEMBERSHIP_UPGRADE_REQUIRED".into()); }
+        let signer = match &self.delegation {
+            None if self.issuer_id == self.owner => expected,
+            Some(grant) if grant.delegation.is_none() && grant.workspace_id == self.workspace_id
+                && grant.owner == self.owner && grant.user_id == self.issuer_id && grant.active
+                && grant.role == "admin" && self.active && matches!(self.role.as_str(), "guest" | "member") => {
+                grant.verify(expected)?;
+                &grant.subject_key
+            }
+            _ => return Err("工作区成员授权校验失败".into()),
+        };
+        verify(signer, &self.body()?, &self.signature)
     }
 }
 
@@ -58,7 +75,6 @@ struct MemberDelivery {
     member_controls: Vec<MemberControl>,
     members: Vec<WorkspaceMember>,
     token: Option<String>,
-    management_secret: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -132,6 +148,7 @@ impl Database {
             CREATE TABLE IF NOT EXISTS workspace_member_deliveries(workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,
             version INTEGER NOT NULL,PRIMARY KEY(workspace_id,user_id));
         ").map_err(|e| e.to_string())?;
+        self.conn.execute("UPDATE workspace_management_keys SET protected_secret=NULL WHERE protected_secret IS NOT NULL", []).map_err(|e|e.to_string())?;
         let user = self.current_user_id()?;
         let exists: bool = self.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspace_device_keys WHERE user_id=?)", [&user], |r| r.get(0)).map_err(|e| e.to_string())?;
         if !exists {
@@ -148,6 +165,14 @@ impl Database {
         Ok((self.open_device_signing_key(signing)?, StaticSecret::from(bytes32(&self.reveal_workspace_secret(&encryption)?)?)))
     }
 
+    pub(crate) fn peer_transport_key(&self, peer: &str, salt: &[u8;32], info: &[u8]) -> Result<[u8;32], String> {
+        let public: String = self.conn.query_row("SELECT encryption_public FROM workspace_known_devices WHERE user_id=?", [peer], |r|r.get(0)).map_err(|_|"Unknown peer")?;
+        let shared = self.device_secrets()?.1.diffie_hellman(&PublicKey::from(bytes32(&public)?));
+        if !shared.was_contributory() { return Err("Invalid peer key".into()); }
+        let mut key = [0;32];
+        hkdf::Hkdf::<Sha256>::new(Some(salt),shared.as_bytes()).expand(info,&mut key).map_err(|_|"Invalid session")?;
+        Ok(key)
+    }
     pub(crate) fn device_public_keys(&self) -> Result<(String, String), String> {
         let (signing, encryption) = self.device_secrets()?;
         Ok((STANDARD.encode(signing.verifying_key().to_bytes()), STANDARD.encode(PublicKey::from(&encryption).to_bytes())))
@@ -184,6 +209,12 @@ impl Database {
         self.conn.execute("INSERT OR IGNORE INTO workspace_known_devices VALUES(?,?,?)", params![user, signing, encryption]).map_err(|e| e.to_string())?;
         Ok(())
     }
+    pub(crate) fn verify_actor(&self, user: &str, body: &[u8], signature: &str) -> Result<(), String> {
+        if self.current_user_id()? == user {
+            return verify(&STANDARD.encode(self.device_signing_key()?.verifying_key().to_bytes()), body, signature);
+        }
+        self.verify_device_message(user, body, signature)
+    }
     pub(crate) fn verify_device_message(&self, user: &str, body: &[u8], signature: &str) -> Result<(), String> {
         let public: String = self.conn
             .prepare_cached("SELECT signing_public FROM workspace_known_devices WHERE user_id=?")
@@ -192,42 +223,95 @@ impl Database {
         verify(&public, body, signature)
     }
 
-    fn management_key(&self, workspace: &Workspace) -> Result<SigningKey, String> {
-        let existing: Option<String> = self.conn.query_row("SELECT protected_secret FROM workspace_management_keys WHERE workspace_id=?",
-            [&workspace.id], |r| r.get(0)).optional().map_err(|e| e.to_string())?.flatten();
-        if let Some(secret) = existing { return Ok(SigningKey::from_bytes(&bytes32(&self.reveal_workspace_secret(&secret)?)?)); }
-        if workspace.owner_id != self.current_user_id()? { return Err("请等待工作区所有者同步管理授权".into()); }
-        let key = SigningKey::from_bytes(&random_key());
-        self.conn.execute("INSERT INTO workspace_management_keys VALUES(?,?,?) ON CONFLICT(workspace_id) DO UPDATE SET public_key=excluded.public_key,protected_secret=excluded.protected_secret",
-            params![workspace.id, STANDARD.encode(key.verifying_key().to_bytes()), self.protect_workspace_secret(&STANDARD.encode(key.to_bytes()))?]).map_err(|e| e.to_string())?;
-        Ok(key)
+    fn member_control(&self, workspace: &str, user: &str) -> Result<Option<MemberControl>,String> {
+        let raw: Option<String> = self.conn.query_row("SELECT payload_json FROM workspace_member_controls WHERE workspace_id=? AND user_id=?",
+            params![workspace,user], |r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        raw.map(|raw|serde_json::from_str(&raw).map_err(|e|e.to_string())).transpose()
+    }
+
+    fn check_delegation(&self, control: &MemberControl) -> Result<(), String> {
+        if let Some(grant) = &control.delegation {
+            if let Some(latest) = self.member_control(&control.workspace_id, &control.issuer_id)? {
+                if latest.version >= grant.version && latest.signature != grant.signature { return Err("管理授权已失效".into()); }
+            }
+            if let Some(previous) = self.member_control(&control.workspace_id, &control.user_id)? {
+                if previous.signature != control.signature { return Err("已有成员只能由所有者变更".into()); }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn sign_member_control(&self, workspace: &Workspace, user: &str, role: &str, active: bool, operator: &str) -> Result<MemberControl, String> {
-        let key = self.management_key(workspace)?;
+        if operator != self.current_user_id()? { return Err("身份不一致".into()); }
+        let key = self.device_signing_key()?;
+        let public = STANDARD.encode(key.verifying_key().to_bytes());
+        let (authority,delegation) = if workspace.owner_id == operator {
+            self.conn.execute("INSERT INTO workspace_management_keys VALUES(?,?,NULL) ON CONFLICT(workspace_id) DO UPDATE SET public_key=excluded.public_key,protected_secret=NULL",
+                params![workspace.id,public]).map_err(|e|e.to_string())?;
+            (public,None)
+        } else {
+            let grant = self.member_control(&workspace.id, operator)?.ok_or("请等待所有者授权")?;
+            if grant.subject_key != public || grant.owner != workspace.owner_id || !grant.active || grant.role != "admin"
+                || !active || role == "admin" || self.member_control(&workspace.id,user)?.is_some() {
+                return Err("请由所有者变更已有成员、管理权限或撤销授权".into());
+            }
+            grant.verify(&grant.authority)?;
+            (grant.authority.clone(),Some(Box::new(grant)))
+        };
+        let subject_key = self.conn.query_row("SELECT signing_public FROM workspace_known_devices WHERE user_id=?",[user],|r|r.get::<_,String>(0)).optional().map_err(|e|e.to_string())?.unwrap_or_default();
+        if active && role == "admin" && subject_key.is_empty() { return Err("请先确认管理员设备身份".into()); }
         let previous: i64 = self.conn.query_row("SELECT COALESCE(MAX(version),0) FROM workspace_member_controls WHERE workspace_id=?", [&workspace.id], |r| r.get(0)).map_err(|e| e.to_string())?;
         let mut control = MemberControl { workspace_id: workspace.id.clone(), user_id: user.into(), role: role.into(), active,
-            issuer_id: operator.into(), version: previous.max(chrono::Utc::now().timestamp_millis()) + 1,
-            authority: STANDARD.encode(key.verifying_key().to_bytes()), signature: String::new() };
+            issuer_id: operator.into(), version: previous.checked_add(1).ok_or("Invalid authorization revision")?,
+            authority, owner: workspace.owner_id.clone(), subject_key, delegation, signature:String::new() };
         control.signature = STANDARD.encode(key.sign(&control.body()?).to_bytes());
         self.store_member_control(&control)?;
         Ok(control)
     }
 
+    // A changed admin certificate invalidates its delegation. Preserve members
+    // already admitted by the owner in the same transaction as the role change.
+    pub(crate) fn renew_delegated_members(&self, workspace: &Workspace, issuer: &str) -> Result<(), String> {
+        let mut query = self.conn.prepare(
+            "SELECT m.user_id,m.role FROM workspace_members m JOIN workspace_member_controls c
+             ON c.workspace_id=m.workspace_id AND c.user_id=m.user_id
+             WHERE m.workspace_id=? AND m.status='member' AND m.role IN ('member','guest')
+             AND json_extract(c.payload_json,'$.issuerId')=? AND json_type(c.payload_json,'$.delegation')='object'",
+        ).map_err(|e|e.to_string())?;
+        let admitted = query.query_map(params![workspace.id,issuer], |r|Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?)))
+            .map_err(|e|e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())?;
+        for (user,role) in admitted {
+            self.sign_member_control(workspace, &user, &role, true, &workspace.owner_id)?;
+        }
+        Ok(())
+    }
+
+    fn newer_member_control(&self, control: &MemberControl) -> Result<bool, String> {
+        let Some(previous) = self.member_control(&control.workspace_id, &control.user_id)? else { return Ok(true); };
+        // Independent invitations may use the same counter. An owner decision
+        // supersedes an initial delegated invitation, never the reverse.
+        if previous.delegation.is_some() && control.delegation.is_none() { return Ok(true); }
+        if previous.version == control.version && previous.signature != control.signature {
+            return Err("工作区成员授权版本冲突".into());
+        }
+        Ok(previous.version < control.version)
+    }
+
     fn store_member_control(&self, control: &MemberControl) -> Result<(), String> {
-        self.conn.execute("INSERT INTO workspace_member_controls VALUES(?,?,?,?) ON CONFLICT(workspace_id,user_id) DO UPDATE SET version=excluded.version,payload_json=excluded.payload_json WHERE excluded.version>workspace_member_controls.version",
+        self.conn.execute("INSERT INTO workspace_member_controls VALUES(?,?,?,?) ON CONFLICT(workspace_id,user_id) DO UPDATE SET version=excluded.version,payload_json=excluded.payload_json WHERE excluded.version>workspace_member_controls.version
+            OR (json_type(workspace_member_controls.payload_json,'$.delegation')='object' AND json_type(excluded.payload_json,'$.delegation')='null')",
             params![control.workspace_id, control.user_id, control.version, serde_json::to_string(control).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
         Ok(())
     }
 
     pub(crate) fn apply_member_control(&self, control: &MemberControl) -> Result<(), String> {
         let public: String = self.conn.query_row("SELECT public_key FROM workspace_management_keys WHERE workspace_id=?", [&control.workspace_id], |r| r.get(0)).map_err(|_| "工作区成员授权校验失败")?;
-        control.verify(&public)?;
         let owner: String = self.conn.query_row("SELECT owner_id FROM workspaces WHERE id=?", [&control.workspace_id], |r| r.get(0)).map_err(|e| e.to_string())?;
         if control.user_id == owner || control.role == "owner" { return Err("不能修改或移除工作区所有者".into()); }
-        let current: i64 = self.conn.query_row("SELECT version FROM workspace_member_controls WHERE workspace_id=? AND user_id=?",
-            params![control.workspace_id, control.user_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?.unwrap_or(0);
-        if current >= control.version { return Ok(()); }
+        if !self.newer_member_control(control)? { return Ok(()); }
+        if control.owner != owner { return Err("MEMBERSHIP_UPGRADE_REQUIRED".into()); }
+        control.verify(&public)?;
+        self.check_delegation(control)?;
         self.store_member_control(control)?;
         if control.active {
             let now = chrono::Utc::now().to_rfc3339();
@@ -257,15 +341,22 @@ impl Database {
             })).map_err(|e| e.to_string())?;
             let members = self.workspace_members(&id)?;
             let existing: Option<String> = self.conn.query_row("SELECT payload_json FROM workspace_member_controls WHERE workspace_id=? AND user_id=?", params![id, recipient], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
-            let control = if let Some(raw) = existing { serde_json::from_str::<MemberControl>(&raw).map_err(|e| e.to_string())? }
+            let control = if let Some(raw) = existing {
+                let old: MemberControl = serde_json::from_str(&raw).map_err(|e|e.to_string())?;
+                if old.owner.is_empty() || (current_user == workspace.owner_id && old.delegation.is_some()) {
+                    if workspace.owner_id != current_user { continue; }
+                    self.sign_member_control(&workspace, recipient, &old.role, old.active, &current_user)?
+                } else { old }
+            }
             else if let Some(member) = members.iter().find(|m| m.user_id == recipient && m.user_id != workspace.owner_id) {
                 // Upgrade existing admitted members without turning discovery
                 // into a join path. Only the owning device can initialize keys.
                 if workspace.owner_id != current_user { continue; }
                 self.sign_member_control(&workspace, recipient, &member.role, true, &current_user)?
             } else { continue; };
+            if current_user != workspace.owner_id && (control.issuer_id != current_user
+                || control.delegation.is_none() || self.check_delegation(&control).is_err()) { continue; }
             let token = if control.active { Some(self.conn.query_row("SELECT token FROM workspace_credentials WHERE workspace_id=?", [&id], |r| r.get(0)).map_err(|e| e.to_string())?) } else { None };
-            let management_secret = if control.active && control.role == "admin" { Some(STANDARD.encode(self.management_key(&workspace)?.to_bytes())) } else { None };
             let sender_control = if current_user != workspace.owner_id {
                 let raw: String = self.conn.query_row("SELECT payload_json FROM workspace_member_controls WHERE workspace_id=? AND user_id=?", params![id, current_user], |r| r.get(0)).map_err(|e| e.to_string())?;
                 Some(serde_json::from_str(&raw).map_err(|e| e.to_string())?)
@@ -273,7 +364,9 @@ impl Database {
             let member_controls = self.conn.prepare("SELECT payload_json FROM workspace_member_controls WHERE workspace_id=?")
                 .map_err(|e| e.to_string())?.query_map([&id], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?
                 .map(|row| serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())).collect::<Result<Vec<MemberControl>, String>>()?;
-            let delivery = MemberDelivery { workspace, control, sender_control, member_controls, members, token, management_secret };
+            let member_controls = member_controls.into_iter().filter(|c| c.owner == workspace.owner_id
+                && c.authority == control.authority && self.check_delegation(c).is_ok()).collect();
+            let delivery = MemberDelivery { workspace, control, sender_control, member_controls, members, token };
             let secret = StaticSecret::from(random_key());
             let shared = secret.diffie_hellman(&PublicKey::from(bytes32(&recipient_key)?)).to_bytes();
             let mut nonce = [0; 12]; rand::rngs::OsRng.fill_bytes(&mut nonce);
@@ -340,12 +433,29 @@ impl Database {
         }
         if self.workspace_is_dissolved(&control.workspace_id)? { return Err("工作区已解散".into()); }
         let public: Option<String> = self.conn.query_row("SELECT public_key FROM workspace_management_keys WHERE workspace_id=?", [&control.workspace_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
-        control.verify(public.as_deref().unwrap_or(&control.authority))?;
+        let owner = &delivery.workspace.owner_id;
+        if &control.owner != owner || !control.subject_key.is_empty() && control.subject_key != self.device_public_keys()?.0 {
+            return Err("工作区成员身份不匹配".into());
+        }
+        let known_owner: Option<String> = self.conn.query_row("SELECT signing_public FROM workspace_known_devices WHERE user_id=?", [owner], |r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        // A v5 installation may replace the old shared authority only on direct delivery by the pinned owner.
+        let direct = packet.sender_id == *owner;
+        let expected = if direct { known_owner.as_deref().ok_or("尚未验证所有者设备")? }
+            else { known_owner.as_deref().ok_or("请先核实工作区所有者设备")? };
+        if public.as_deref().is_some_and(|k| k != expected) {
+            let pinned = self.member_control(&control.workspace_id, &control.user_id)?.is_some_and(|c| !c.owner.is_empty());
+            if !direct || pinned { return Err("工作区所有者不匹配".into()); }
+        }
+        control.verify(expected)?;
+        self.check_delegation(control)?;
         // A roster alone cannot establish the sender's management rights: an
         // ordinary member can copy another recipient's valid grant from sync.
         if packet.sender_id != delivery.workspace.owner_id {
             let sender = delivery.sender_control.as_ref().ok_or("工作区成员授权校验失败")?;
             sender.verify(&control.authority)?;
+            if sender.owner != *owner || sender.delegation.is_some() || control.issuer_id != packet.sender_id ||
+                control.delegation.as_ref().is_none_or(|d|d.signature!=sender.signature) { return Err("管理员授权不匹配".into()); }
+            self.verify_device_message(&packet.sender_id, &control.body()?, &control.signature)?;
             if sender.workspace_id != control.workspace_id || sender.user_id != packet.sender_id || !sender.active || sender.role != "admin" {
                 return Err("工作区成员授权校验失败".into());
             }
@@ -360,8 +470,7 @@ impl Database {
         }
         // The device signature binds the complete roster and credentials, not
         // just the membership certificate, to the trusted sending manager.
-        let old: i64 = self.conn.query_row("SELECT version FROM workspace_member_controls WHERE workspace_id=? AND user_id=?", params![control.workspace_id, control.user_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?.unwrap_or(0);
-        if old >= control.version { return Ok(None); }
+        if !self.newer_member_control(control)? { return Ok(None); }
         self.workspace_transaction("receive_workspace_membership", || {
             let existing: Option<String> = self.conn.query_row("SELECT owner_id FROM workspaces WHERE id=?", [&control.workspace_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
             if existing.as_ref().is_some_and(|owner| *owner != delivery.workspace.owner_id) { return Err("工作区所有者不匹配".into()); }
@@ -377,17 +486,14 @@ impl Database {
                 self.conn.execute("INSERT INTO workspace_credentials VALUES(?,?) ON CONFLICT(workspace_id) DO UPDATE SET token=excluded.token", params![ws.id,token]).map_err(|e| e.to_string())?;
                 for member in &delivery.members {
                     if member.workspace_id != ws.id || member.user_id == control.user_id { continue; }
+                    // Only the owner signs a complete roster. Delegated grants carry signed controls.
+                    if !direct && (member.user_id != ws.owner_id || member.role != "owner") { continue; }
                     // A roster snapshot must never restore a user whose newer
                     // signed removal was already observed on this device.
                     self.conn.execute("INSERT OR IGNORE INTO workspace_members SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM workspace_member_controls WHERE workspace_id=?1 AND user_id=?2)", params![member.workspace_id,member.user_id,member.role,member.status,member.requested_at,member.reviewed_at,member.reviewed_by]).map_err(|e| e.to_string())?;
                 }
             }
-            let secret = if control.active && control.role == "admin" {
-                let secret = delivery.management_secret.as_ref().ok_or("工作区管理授权缺失")?;
-                if STANDARD.encode(SigningKey::from_bytes(&bytes32(secret)?).verifying_key().to_bytes()) != control.authority { return Err("工作区成员授权校验失败".into()); }
-                Some(self.protect_workspace_secret(secret)?)
-            } else { None };
-            self.conn.execute("INSERT INTO workspace_management_keys VALUES(?,?,?) ON CONFLICT(workspace_id) DO UPDATE SET protected_secret=excluded.protected_secret", params![ws.id,control.authority,secret]).map_err(|e| e.to_string())?;
+            self.conn.execute("INSERT INTO workspace_management_keys VALUES(?,?,NULL) ON CONFLICT(workspace_id) DO UPDATE SET public_key=excluded.public_key,protected_secret=NULL", params![ws.id,control.authority]).map_err(|e| e.to_string())?;
             for other in &delivery.member_controls {
                 if other.workspace_id != ws.id { return Err("工作区成员授权校验失败".into()); }
                 if other.user_id != control.user_id { self.apply_member_control(other)?; }

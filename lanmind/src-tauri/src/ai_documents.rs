@@ -23,6 +23,7 @@ pub fn extract(name: &str, bytes: &[u8]) -> AiResult<String> {
             }
             let mut xml = String::new();
             file.take(10_000_001).read_to_string(&mut xml)?;
+            if xml.len() > 10_000_000 { return Err(AiError::new("FILE_LIMIT", "解压后的文档过大")); }
             let mut reader = quick_xml::Reader::from_str(&xml);
             let mut result = String::new();
             loop {
@@ -52,12 +53,15 @@ pub fn extract(name: &str, bytes: &[u8]) -> AiResult<String> {
         "xlsx" | "xls" | "ods" => {
             // Reject compressed zip bombs before invoking the workbook parser.
             if let Ok(mut zip) = zip::ZipArchive::new(Cursor::new(bytes)) {
+                if zip.len() > 4096 { return Err(AiError::new("FILE_LIMIT", "工作簿文件数量过多")); }
                 let mut total = 0u64;
                 for n in 0..zip.len() {
                     let entry = zip
                         .by_index(n)
                         .map_err(|_| AiError::new("DOCUMENT_ERROR", "工作簿无效"))?;
-                    total = total.saturating_add(entry.size());
+                    let remaining = 50_000_000u64.saturating_sub(total);
+                    if entry.size() > remaining { return Err(AiError::new("FILE_LIMIT", "解压后的工作簿过大")); }
+                    total += std::io::copy(&mut entry.take(remaining + 1), &mut std::io::sink())?;
                     if total > 50_000_000 {
                         return Err(AiError::new("FILE_LIMIT", "解压后的工作簿过大"));
                     }
@@ -70,6 +74,9 @@ pub fn extract(name: &str, bytes: &[u8]) -> AiResult<String> {
             for sheet in workbook.sheet_names().to_owned().iter().take(20) {
                 result.push_str(&format!("\n## {sheet}\n"));
                 if let Ok(range) = workbook.worksheet_range(sheet) {
+                    if range.height().saturating_mul(range.width()) > 2_000_000 {
+                        return Err(AiError::new("FILE_LIMIT", "工作表范围过大"));
+                    }
                     for row in range.rows().take(10000) {
                         result.push_str(
                             &row.iter()

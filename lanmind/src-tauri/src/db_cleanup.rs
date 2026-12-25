@@ -25,170 +25,171 @@ use crate::db::Database;
 use crate::models::{ClearDataOptions, ClearDataResult};
 use rusqlite::params;
 
-/// Check whether a table exists in SQLite catalog before querying.
-fn table_exists(conn: &rusqlite::Connection, table_name: &str) -> bool {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
-        params![table_name],
-        |row| row.get(0),
-    )
-    .unwrap_or(false)
-}
-
-/// Execute a delete statement safely if the table exists, returning the number of affected rows.
-fn safe_delete(
-    conn: &rusqlite::Connection,
-    table: &str,
-    condition: Option<&str>,
-    param: Option<&str>,
-) -> Result<u64, String> {
-    if !table_exists(conn, table) {
-        return Ok(0);
-    }
-
-    let query = match condition {
-        Some(cond) => format!("DELETE FROM {table} WHERE {cond}"),
-        None => format!("DELETE FROM {table}"),
-    };
-
-    let count = match param {
-        Some(val) => conn.execute(&query, params![val]),
-        None => conn.execute(&query, []),
-    }
-    .map_err(|e| format!("Failed to delete from {table}: {e}"))?;
-
-    Ok(count as u64)
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CleanupReview {
+    pub pending: i64,
+    pub local: i64,
+    last_sequence: i64,
+    last_pending: i64,
 }
 
 impl Database {
-    /// Clears selected local data categories (tasks, wiki, chat, ai) within the specified scope.
+    pub(crate) fn cleanup_review(
+        &self,
+        options: &ClearDataOptions,
+    ) -> Result<CleanupReview, String> {
+        let scope = self.workspace_context()?;
+        let ws = match options.scope.as_deref().unwrap_or("current") {
+            "current" => Some(scope.workspace_id),
+            "all" => None,
+            _ => return Err("INVALID_CLEANUP_SCOPE".into()),
+        };
+        let mut types = vec![];
+        if options.tasks {
+            types.extend([
+                "task",
+                "task_comment",
+                "task_assignment",
+                "task_attachment",
+                "task_assignment_notification",
+            ]);
+        }
+        if options.wiki {
+            types.push("wiki_document");
+        }
+        if options.chat {
+            types.extend(["chat_message", "group_announcement"]);
+        }
+        let types = serde_json::to_string(&types).map_err(|e| e.to_string())?;
+        let (local,last_sequence) = self.conn.query_row(
+            "SELECT count(*),COALESCE(max(s.sequence),0) FROM sync_operations o JOIN lan_sync_sequence s ON s.operation_id=o.id
+             WHERE (?1 IS NULL OR o.workspace_id=?1) AND o.node_id=?2 AND o.entity_type IN (SELECT value FROM json_each(?3))",
+            params![ws,scope.user_id,types], |r|Ok((r.get(0)?,r.get(1)?)),
+        ).map_err(|e|e.to_string())?;
+        let (pending,last_pending) = self.conn.query_row(
+            "SELECT count(*),COALESCE(max(rowid),0) FROM lan_sync_pending WHERE (?1 IS NULL OR workspace_id=?1)
+             AND json_extract(operation_json,'$.entityType') IN (SELECT value FROM json_each(?2))",
+            params![ws,types], |r|Ok((r.get(0)?,r.get(1)?)),
+        ).map_err(|e|e.to_string())?;
+        Ok(CleanupReview {
+            pending,
+            local,
+            last_sequence,
+            last_pending,
+        })
+    }
+
+    // The queue contains only the generated relative names of registered Wiki
+    // files. Never follow a link or remove a newly registered replacement.
+    pub(crate) fn retry_wiki_cleanup(&self, root: &std::path::Path) -> Result<usize, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT workspace_id,name,file_id FROM wiki_cleanup_files LIMIT 512")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        for (ws, name, stored) in rows {
+            if crate::web_server::wiki_asset_name(&name).is_none()
+                || stored != Self::asset_storage_rel(&ws, &name)
+            {
+                continue;
+            }
+            let in_use:bool=self.conn.query_row("SELECT EXISTS(SELECT 1 FROM wiki_assets WHERE file_id=? OR (workspace_id=? AND name=?))",params![stored,ws,name],|r|r.get(0)).map_err(|e|e.to_string())?;
+            if !in_use {
+                let path = root.join(&stored);
+                if path
+                    .ancestors()
+                    .take(4)
+                    .any(|part| crate::desktop_policy::check_path(part).is_err())
+                {
+                    continue;
+                }
+                if let Err(e) = std::fs::remove_file(path) {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        continue;
+                    }
+                }
+            }
+            self.conn
+                .execute("DELETE FROM wiki_cleanup_files WHERE file_id=?", [stored])
+                .map_err(|e| e.to_string())?;
+        }
+        self.conn
+            .query_row("SELECT count(*) FROM wiki_cleanup_files", [], |r| r.get(0))
+            .map_err(|e| e.to_string())
+    }
+
     pub fn clear_local_data(
         &self,
         options: &ClearDataOptions,
         workspace_id: &str,
-        _operator: &str,
+        operator: &str,
     ) -> Result<ClearDataResult, String> {
-        let is_all = options.scope.as_deref() == Some("all");
-        let ws_param = if is_all { None } else { Some(workspace_id) };
-
+        let ws = match options.scope.as_deref().unwrap_or("current") {
+            "current" if !workspace_id.is_empty() => Some(workspace_id),
+            "all" => None,
+            _ => return Err("INVALID_CLEANUP_SCOPE".into()),
+        };
         let mut result = ClearDataResult::default();
-
-        // 1. Tasks cleanup (delete child tables first to respect foreign key constraints)
-        if options.tasks {
-            let cond = if is_all { None } else { Some("workspace_id=?") };
-            safe_delete(
-                &self.conn,
-                "workspace_private_data",
-                Some(if is_all {
-                    "feature='taskExportHistory'"
+        self.workspace_transaction("clear_local_data", || {
+            // Table names and additional predicates are literals from this module only.
+            let delete = |table: &str, filter: &str| -> Result<u64, String> {
+                let sql = format!("DELETE FROM {table} WHERE (?1 IS NULL OR workspace_id=?1) AND {filter}");
+                let count = if filter.contains("?2") {
+                    self.conn.execute(&sql, params![ws, operator])
                 } else {
-                    "feature='taskExportHistory' AND workspace_id=?"
-                }),
-                ws_param,
-            )?;
-            let _ = safe_delete(&self.conn, "task_assignment_notifications", cond, ws_param)?;
-            result.task_comments_deleted = safe_delete(&self.conn, "task_comments", cond, ws_param)?;
-            result.tasks_deleted = safe_delete(&self.conn, "tasks", cond, ws_param)?;
-
-            self.clear_pending_sync(&["task", "task_comment", "task_assignment"], ws_param)?;
-            // Clean related sync operations
-            if is_all {
-                let _ = safe_delete(
-                    &self.conn,
-                    "sync_operations",
-                    Some("entity_type IN ('task', 'task_comment', 'task_assignment', 'task_assignment_notification', 'task_attachment')"),
-                    None,
-                );
-            } else {
-                let _ = self.conn.execute(
-                    "DELETE FROM sync_operations WHERE workspace_id=? AND entity_type IN ('task', 'task_comment', 'task_assignment', 'task_assignment_notification', 'task_attachment')",
-                    params![workspace_id],
-                );
+                    self.conn.execute(&sql, params![ws])
+                };
+                count.map(|n| n as u64).map_err(|e| format!("{table}: {e}"))
+            };
+            if options.tasks {
+                delete("workspace_private_data", "user_id=?2 AND feature='taskExportHistory'")?;
+                delete("task_assignment_notifications", "1")?;
+                result.task_comments_deleted = delete("task_comments", "1")?;
+                result.tasks_deleted = delete("tasks", "1")?;
+                self.clear_pending_sync(&["task", "task_comment", "task_assignment", "task_assignment_notification", "task_attachment"], ws)?;
+                delete("sync_operations", "entity_type IN ('task','task_comment','task_assignment','task_assignment_notification','task_attachment')")?;
             }
-        }
-
-        // 2. Wiki documents cleanup
-        if options.wiki {
-            self.clear_pending_sync(&["wiki_document"], ws_param)?;
-            let cond = if is_all { None } else { Some("workspace_id=?") };
-            result.wiki_documents_deleted = safe_delete(&self.conn, "wiki_documents", cond, ws_param)?;
-
-            if is_all {
-                let _ = safe_delete(
-                    &self.conn,
-                    "workspace_private_data",
-                    Some("feature IN ('wiki', 'wikiView')"),
-                    None,
-                );
-                let _ = safe_delete(
-                    &self.conn,
-                    "sync_operations",
-                    Some("entity_type = 'wiki_document'"),
-                    None,
-                );
-            } else {
-                let _ = self.conn.execute(
-                    "DELETE FROM workspace_private_data WHERE workspace_id=? AND feature IN ('wiki', 'wikiView')",
-                    params![workspace_id],
-                );
-                let _ = self.conn.execute(
-                    "DELETE FROM sync_operations WHERE workspace_id=? AND entity_type = 'wiki_document'",
-                    params![workspace_id],
-                );
+            if options.wiki {
+                self.clear_pending_sync(&["wiki_document"], ws)?;
+                delete("wiki_shares", "1")?;
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO wiki_cleanup_files SELECT workspace_id,name,file_id FROM wiki_assets
+                     WHERE (?1 IS NULL OR workspace_id=?1) AND owner_id=?2",params![ws,operator],
+                ).map_err(|e|e.to_string())?;
+                delete("wiki_assets", "owner_id=?2")?;
+                result.wiki_documents_deleted = delete("wiki_documents", "1")?;
+                delete("workspace_private_data", "user_id=?2 AND feature IN ('wiki','wikiView')")?;
+                delete("sync_operations", "entity_type='wiki_document'")?;
             }
-        }
-
-        // 3. Chat messages cleanup
-        if options.chat {
-            self.clear_pending_sync(&["chat_message", "group_announcement"], ws_param)?;
-            let cond = if is_all { None } else { Some("workspace_id=?") };
-            result.chat_messages_deleted = safe_delete(&self.conn, "chat_messages", cond, ws_param)?;
-            let _ = safe_delete(&self.conn, "chat_file_offers", cond, ws_param)?;
-            let _ = safe_delete(&self.conn, "group_announcements", cond, ws_param)?;
-
-            if is_all {
-                let _ = safe_delete(
-                    &self.conn,
-                    "sync_operations",
-                    Some("entity_type IN ('chat_message', 'group_announcement')"),
-                    None,
-                );
-            } else {
-                let _ = self.conn.execute(
-                    "DELETE FROM sync_operations WHERE workspace_id=? AND entity_type IN ('chat_message', 'group_announcement')",
-                    params![workspace_id],
-                );
+            if options.chat {
+                self.clear_pending_sync(&["chat_message", "group_announcement"], ws)?;
+                delete("chat_file_offers", "user_id=?2")?;
+                result.chat_messages_deleted = delete("chat_messages", "1")?;
+                delete("group_announcements", "1")?;
+                delete("sync_operations", "entity_type IN ('chat_message','group_announcement')")?;
             }
-        }
-
-        // 4. AI conversations cleanup
-        if options.ai {
-            let cond = if is_all { None } else { Some("workspace_id=?") };
-            let _ = safe_delete(&self.conn, "ai_tool_operations", cond, ws_param)?;
-            let _ = safe_delete(&self.conn, "ai_runs", cond, ws_param)?;
-            let _ = safe_delete(&self.conn, "ai_client_messages", cond, ws_param)?;
-            let _ = safe_delete(&self.conn, "ai_branches", cond, ws_param)?;
-            result.ai_messages_deleted = safe_delete(&self.conn, "ai_messages", cond, ws_param)?;
-            result.ai_conversations_deleted = safe_delete(&self.conn, "ai_conversations", cond, ws_param)?;
-
-            if is_all {
-                let _ = safe_delete(
-                    &self.conn,
-                    "workspace_private_data",
-                    Some("feature = 'ai'"),
-                    None,
-                );
-            } else {
-                let _ = self.conn.execute(
-                    "DELETE FROM workspace_private_data WHERE workspace_id=? AND feature = 'ai'",
-                    params![workspace_id],
-                );
+            if options.ai {
+                for table in ["ai_tool_operations", "ai_client_messages", "ai_runs", "ai_branches"] {
+                    delete(table, "user_id=?2")?;
+                }
+                result.ai_messages_deleted = delete("ai_messages", "user_id=?2")?;
+                result.ai_conversations_deleted = delete("ai_conversations", "user_id=?2")?;
+                delete("workspace_private_data", "user_id=?2 AND feature='ai'")?;
             }
-        }
-
-        // Run optimize to maintain database performance
+            Ok(())
+        })?;
         let _ = self.conn.execute_batch("PRAGMA optimize;");
-
         result.success = true;
         result.message = format!(
             "清理完成: 任务 {} 条，评论 {} 条，Wiki 文档 {} 篇，聊天记录 {} 条，AI 会话 {} 条（消息 {} 条）",
@@ -212,7 +213,10 @@ mod tests {
     #[test]
     fn test_clear_local_data_tasks_and_scope() {
         let db = Database::open(Path::new(":memory:")).expect("db should open");
-        let ws_id = db.workspace_context().expect("workspace should exist").workspace_id;
+        let ws_id = db
+            .workspace_context()
+            .expect("workspace should exist")
+            .workspace_id;
 
         // Insert dummy tasks and comments
         db.conn.execute(
@@ -235,11 +239,24 @@ mod tests {
             ai: false,
             scope: Some("current".into()),
         };
+        let mut invalid = opts;
+        invalid.scope = Some("unknown".into());
+        assert!(db.clear_local_data(&invalid, &ws_id, "u1").is_err());
+        let opts = ClearDataOptions {
+            scope: None,
+            ..invalid
+        };
+        db.conn.execute_batch("CREATE TEMP TRIGGER stop_cleanup BEFORE DELETE ON tasks BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+        assert!(db.clear_local_data(&opts, &ws_id, "u1").is_err());
+        db.conn.execute_batch("DROP TRIGGER stop_cleanup").unwrap();
         let res = db.clear_local_data(&opts, &ws_id, "u1").unwrap();
         assert_eq!(res.tasks_deleted, 1);
         assert_eq!(res.task_comments_deleted, 1);
 
-        let count: i64 = db.conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
+        let count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(count, 0);
 
         // Test scope = all
@@ -259,21 +276,74 @@ mod tests {
         let res_all = db.clear_local_data(&opts_all, &ws_id, "u1").unwrap();
         assert_eq!(res_all.tasks_deleted, 1);
 
-        let final_count: i64 = db.conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
+        let final_count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(final_count, 0);
+    }
+
+    #[test]
+    fn scoped_asset_cleanup_retries_without_touching_other_workspaces() {
+        let db = Database::open(Path::new(":memory:")).unwrap();
+        let ws = db.workspace_context().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        db.store_wiki_asset(root.path(), "test.png", b"first", &ws.user_id)
+            .unwrap();
+        let original = root
+            .path()
+            .join(Database::asset_storage_rel(&ws.workspace_id, "test.png"));
+        let second = db
+            .create_workspace("other", None, None, &ws.user_id)
+            .unwrap();
+        db.switch_workspace(&second.id, &ws.user_id).unwrap();
+        db.store_wiki_asset(root.path(), "test.png", b"second", &ws.user_id)
+            .unwrap();
+        db.switch_workspace(&ws.workspace_id, &ws.user_id).unwrap();
+        let opts = ClearDataOptions {
+            tasks: false,
+            wiki: true,
+            chat: false,
+            ai: false,
+            scope: None,
+        };
+        db.clear_local_data(&opts, &ws.workspace_id, &ws.user_id)
+            .unwrap();
+        assert!(original.exists());
+        // A directory in place of the original file is never removed.
+        std::fs::remove_file(&original).unwrap();
+        std::fs::create_dir(&original).unwrap();
+        assert_eq!(db.retry_wiki_cleanup(root.path()).unwrap(), 1);
+        std::fs::remove_dir(&original).unwrap();
+        std::fs::write(&original, b"first").unwrap();
+        assert_eq!(db.retry_wiki_cleanup(root.path()).unwrap(), 0);
+        assert!(!original.exists());
+        assert_eq!(
+            std::fs::read(
+                root.path()
+                    .join(Database::asset_storage_rel(&second.id, "test.png"))
+            )
+            .unwrap(),
+            b"second"
+        );
     }
 
     #[test]
     fn test_clear_local_data_wiki_chat_ai() {
         let db = Database::open(Path::new(":memory:")).expect("db should open");
-        let ws_id = db.workspace_context().expect("workspace should exist").workspace_id;
+        let ws_id = db
+            .workspace_context()
+            .expect("workspace should exist")
+            .workspace_id;
 
         // Insert wiki documents
-        db.conn.execute(
-            "INSERT INTO wiki_documents (workspace_id, id, payload_json, deleted)
+        db.conn
+            .execute(
+                "INSERT INTO wiki_documents (workspace_id, id, payload_json, deleted)
              VALUES (?1, 'wiki-1', '{\"title\":\"Test\"}', 0)",
-            params![ws_id],
-        ).unwrap();
+                params![ws_id],
+            )
+            .unwrap();
 
         // Insert chat messages
         db.conn.execute(
@@ -283,16 +353,20 @@ mod tests {
         ).unwrap();
 
         // Insert AI conversations and messages
-        db.conn.execute(
-            "INSERT INTO ai_conversations (workspace_id, user_id, id, payload_json)
+        db.conn
+            .execute(
+                "INSERT INTO ai_conversations (workspace_id, user_id, id, payload_json)
              VALUES (?1, 'u1', 'ai-conv-1', '{}')",
-            params![ws_id],
-        ).unwrap();
-        db.conn.execute(
-            "INSERT INTO ai_messages (workspace_id, user_id, conversation_id, id, payload_json)
+                params![ws_id],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO ai_messages (workspace_id, user_id, conversation_id, id, payload_json)
              VALUES (?1, 'u1', 'ai-conv-1', 'ai-msg-1', '{}')",
-            params![ws_id],
-        ).unwrap();
+                params![ws_id],
+            )
+            .unwrap();
 
         let opts = ClearDataOptions {
             tasks: false,
@@ -309,10 +383,22 @@ mod tests {
         assert_eq!(res.ai_messages_deleted, 1);
 
         // Verify tables are empty
-        let wiki_count: i64 = db.conn.query_row("SELECT COUNT(*) FROM wiki_documents", [], |r| r.get(0)).unwrap();
-        let chat_count: i64 = db.conn.query_row("SELECT COUNT(*) FROM chat_messages", [], |r| r.get(0)).unwrap();
-        let ai_count: i64 = db.conn.query_row("SELECT COUNT(*) FROM ai_conversations", [], |r| r.get(0)).unwrap();
-        let ai_msg_count: i64 = db.conn.query_row("SELECT COUNT(*) FROM ai_messages", [], |r| r.get(0)).unwrap();
+        let wiki_count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM wiki_documents", [], |r| r.get(0))
+            .unwrap();
+        let chat_count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM chat_messages", [], |r| r.get(0))
+            .unwrap();
+        let ai_count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM ai_conversations", [], |r| r.get(0))
+            .unwrap();
+        let ai_msg_count: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM ai_messages", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(wiki_count, 0);
         assert_eq!(chat_count, 0);
         assert_eq!(ai_count, 0);

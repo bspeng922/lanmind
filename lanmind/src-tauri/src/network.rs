@@ -40,7 +40,7 @@ pub(crate) mod plugin_sessions;
 
 const DISCOVERY_PORT: u16 = 45991;
 const DISCOVERY_MULTICAST_ADDRESS: Ipv4Addr = Ipv4Addr::new(239, 255, 45, 91);
-const PROTOCOL_VERSION: u8 = 5;
+const PROTOCOL_VERSION: u8 = 6;
 const CONNECTION_LIMIT: usize = 16;
 const PEER_ONLINE_TIMEOUT_SECS: i64 = 10;
 const FILE_CHUNK_SIZE: usize = 1024 * 1024;
@@ -77,6 +77,7 @@ pub struct NetworkRuntime {
 #[serde(rename_all = "camelCase")]
 struct DiscoveryPacket {
     version: u8,
+    sent_at: i64,
     workspace_id: String,
     node_id: String,
     #[serde(default)]
@@ -100,7 +101,7 @@ struct DiscoveryPacket {
 
 impl DiscoveryPacket {
     fn body(&self) -> Result<Vec<u8>, String> {
-        serde_json::to_vec(&(&self.version, &self.workspace_id, &self.node_id, &self.device_id,
+        serde_json::to_vec(&(&self.version, self.sent_at, &self.workspace_id, &self.node_id, &self.device_id,
             &self.user_id, &self.display_name, self.tcp_port, self.http_file_port,
             &self.signing_public, &self.encryption_public)).map_err(|e| e.to_string())
     }
@@ -129,6 +130,7 @@ enum WireMessage {
         error: Option<String>,
     },
     SyncHello { hello: sync::Signed<sync::Hello> },
+    TransferHello { hello: sync::Signed<sync::Hello> },
     FileRequest {
         sender_user_id: String,
         sender_workspace_id: String,
@@ -408,6 +410,7 @@ impl Drop for PeerFlight {
 }
 
 fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRuntime) {
+    let dissolutions = Arc::new(Mutex::new(HashSet::new()));
     let sender = UdpSocket::bind("0.0.0.0:0").ok();
     if let Some(sender) = &sender {
         let _ = sender.set_broadcast(true);
@@ -455,6 +458,7 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
             let keys = db.lock().ok().and_then(|db| db.device_public_keys().ok()).unwrap_or_default();
             let mut packet = DiscoveryPacket {
                 version: PROTOCOL_VERSION,
+                sent_at: chrono::Utc::now().timestamp(),
                 workspace_id: runtime.workspace_id.clone(),
                 node_id: runtime.node_id.clone(),
                 device_id: runtime.device_id.clone(),
@@ -514,14 +518,20 @@ fn discovery_loop(app: AppHandle, db: Arc<Mutex<Database>>, runtime: NetworkRunt
                             && db.conn.query_row("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?)", [&packet.workspace_id], |r| r.get::<_, bool>(0)).unwrap_or(false)
                     });
                     if relevant {
+                        let Some(flight) = PeerFlight::begin(&dissolutions, &packet.workspace_id) else { continue; };
                         let app = app.clone();
                         // Never stop/join the discovery worker from itself.
-                        thread::spawn(move || { let _ = crate::receive_workspace_dissolution(&app, &packet); });
+                        let _ = thread::Builder::new().spawn(move || {
+                            let _guard = flight;
+                            let _ = crate::receive_workspace_dissolution(&app, &packet);
+                        });
                     }
                     continue;
                 }
                 if let Ok(peer) = serde_json::from_slice::<DiscoveryPacket>(&buffer[..length]) {
                     if peer.version == PROTOCOL_VERSION && peer.node_id != runtime.node_id {
+                        if peer.sent_at.abs_diff(chrono::Utc::now().timestamp()) > 300 || peer.user_id.is_empty()
+                            || peer.device_id.is_empty() || peer.node_id != format!("{}@{}",peer.user_id,peer.device_id) {continue;}
                         if peer.body().and_then(|body| crate::workspace_membership::verify(&peer.signing_public, &body, &peer.signature)).is_err() { continue; }
                         let same_workspace = peer.workspace_id == runtime.workspace_id;
                         if runtime.stopped.load(std::sync::atomic::Ordering::Acquire) {
@@ -651,7 +661,16 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
     let Ok(message) = frame::decrypt(kind, &body, &connection_key)
         .and_then(|plain| serde_json::from_slice::<WireMessage>(&plain).map_err(|error| error.to_string()))
     else { return; };
+    let (message, connection_key, actor) = match message {
+        WireMessage::TransferHello { hello } => {
+            let Ok((peer, key)) = sync::accept_transfer(&runtime, &mut stream, hello) else { return; };
+            let Ok(request @ (WireMessage::ShareRequest { .. } | WireMessage::FileRequest { .. })) = frame::receive(&mut stream, &key) else { return; };
+            (request, key, Some(peer))
+        }
+        other => (other, connection_key, None),
+    };
     match message {
+        WireMessage::TransferHello { .. } => (),
         WireMessage::VaultKeyRequest { sender_user_id, workspace_id, request_id, signature } => {
             let Ok(database) = db.lock() else { return; };
             let body = serde_json::to_vec(&("lanmind-vault-key-query-v1", &sender_user_id, &workspace_id, &request_id));
@@ -666,7 +685,8 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
         WireMessage::VaultKeyResponse { .. } => {}
         WireMessage::ShareRequest { sender_workspace_id, request } => {
             if sender_workspace_id == *workspace {
-                shared_files::serve(stream, request, runtime.shares.clone(), connection_key, runtime.stopped.clone());
+                let Some(actor) = actor else { return; };
+                shared_files::serve(stream, request, runtime.shares.clone(), connection_key, runtime.stopped.clone(), actor);
             }
         }
         WireMessage::ShareResponse { .. } => {}
@@ -679,7 +699,7 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
             transfer_id,
             offset,
         } => {
-            if sender_workspace_id != *workspace {
+            if sender_workspace_id != *workspace || actor.as_ref() != Some(&sender_user_id) {
                 return;
             }
             let Ok(database) = db.lock() else {
@@ -729,6 +749,7 @@ fn handle_connection(mut stream: TcpStream, runtime: NetworkRuntime, db: Arc<Mut
             if file.seek(SeekFrom::Start(safe_offset)).is_err() { return; }
             let mut buffer = vec![0u8; FILE_CHUNK_SIZE];
             while !cancelled() {
+                if !db.lock().is_ok_and(|db| db.can_read_chat_file(&transfer_id, &sender_user_id).unwrap_or(false)) { return; }
                 let Ok(read) = file.read(&mut buffer) else {
                     break;
                 };
@@ -915,18 +936,15 @@ impl NetworkRuntime {
             .map_err(|e| format!("无法连接文件源: {e}"))?;
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-        let part_path = destination.with_extension(format!(
-            "{}part",
-            destination
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| format!("{ext}."))
-                .unwrap_or_default()
-        ));
+        let expected = self.db.lock().map_err(|e|e.to_string())?.chat_file_identity(url, &self.user_id)?;
+        use sha2::{Digest, Sha256};
+        let identity = format!("{:x}",Sha256::digest(serde_json::to_vec(&(&self.workspace_id,url,&expected,destination)).map_err(|e|e.to_string())?));
+        let part_path = destination.with_file_name(format!(".lanmind-{identity}.part"));
+        crate::desktop_policy::check_path(&part_path)?;
         let offset = std::fs::metadata(&part_path)
             .map(|meta| meta.len())
             .unwrap_or(0);
-        let connection_key = self.workspace_key;
+        let connection_key = sync::open_transfer(self, &mut stream, &peer.user_id)?;
         let request = WireMessage::FileRequest {
             sender_user_id: self.user_id.clone(),
             sender_workspace_id: self.workspace_id.clone(),
@@ -936,7 +954,10 @@ impl NetworkRuntime {
         frame::send(&mut stream, &request, &connection_key)?;
         let header: FileHeader = frame::receive(&mut stream, &connection_key)?;
         let mut reader = BufReader::new(stream);
-        if offset > header.size_bytes {
+        if header.size_bytes != expected.0 || !header.sha256.eq_ignore_ascii_case(&expected.1) {
+            return Err("文件与聊天消息登记信息不一致".into());
+        }
+        if header.size_bytes > MAX_CHAT_FILE_SIZE || offset > header.size_bytes {
             return Err("本地断点超过源文件大小".into());
         }
         if header.offset != offset {
@@ -966,9 +987,14 @@ impl NetworkRuntime {
                 header.size_bytes
             ));
         }
-        if sha256_file(&part_path)? != header.sha256 {
-            return Err("文件校验失败，已保留断点文件以便重试".into());
+        if sha256_file(&part_path)? != expected.1 {
+            std::fs::remove_file(&part_path).map_err(|e|e.to_string())?;
+            return Err("文件校验失败，请重新下载".into());
         }
+        if self.stopped.load(Ordering::Acquire) || crate::app_interface_locked(&self.app) { return Err("Download cancelled".into()); }
+        let db=self.db.lock().map_err(|e|e.to_string())?;
+        db.require_workspace_member(&peer.user_id)?;
+        if self.stopped.load(Ordering::Acquire) || db.chat_file_identity(url, &self.user_id)? != expected {return Err("Download cancelled".into());}
         std::fs::rename(&part_path, destination).map_err(|e| e.to_string())?;
         Ok(destination.to_string_lossy().into())
     }
@@ -1058,7 +1084,7 @@ fn read_encrypted_file_chunk<R: Read>(
 fn derive_workspace_key(token: &str) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
-    digest.update(b"lanmind-workspace-v5\0");
+    digest.update(b"lanmind-workspace-v6\0");
     digest.update(token.as_bytes());
     digest.finalize().into()
 }

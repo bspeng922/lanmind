@@ -17,6 +17,8 @@ use crate::models::ProjectFileRecord;
 use crate::workspace_scope::WorkspaceContext;
 use crate::AppState;
 
+// Legacy offline caches can exceed the current 50 MiB upload limit.
+const MAX_WIKI_RESTORE: u64 = 256 * 1024 * 1024;
 const CACHE_CHUNK_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -641,6 +643,7 @@ fn write_selected_file(
     if !metadata.is_file() {
         return Err("ATTACHMENT_FILE_UNAVAILABLE".into());
     }
+    if project_file.is_none() && metadata.len() > MAX_WIKI_RESTORE { return Err("ATTACHMENT_FILE_MISMATCH".into()); }
     let expected_size = project_file.map_or(metadata.len(), |file| file.size_bytes);
     if metadata.len() != expected_size {
         return Err("ATTACHMENT_FILE_MISMATCH".into());
@@ -772,7 +775,7 @@ impl tauri::Resource for CacheRestore {}
 
 impl CacheRestore {
     fn new(target: RestoreTarget, root: &Path, size_bytes: u64) -> Result<Self, String> {
-        if !target.original.entry.wiki {
+        if !target.original.entry.wiki || size_bytes > MAX_WIKI_RESTORE {
             return Err("ATTACHMENT_CACHE_UNAVAILABLE".into());
         }
         let temporary = tempfile::NamedTempFile::new_in(root).map_err(error)?;

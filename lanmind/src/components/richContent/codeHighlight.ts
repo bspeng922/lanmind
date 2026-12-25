@@ -52,12 +52,12 @@ export const supportedCodeLanguages = [
 export { wikiCodeLanguages } from './wikiCodeLanguages';
 
 export function codeLanguage(language: string): string {
-  const value = language.trim().split(/\s+/)[0].toLowerCase(); return aliases[value] || value;
+  const value = language.trim().split(/\s+/)[0].toLowerCase(); return Object.prototype.hasOwnProperty.call(aliases, value) ? aliases[value] : value;
 }
 
 export function highlightCode(source: string, language: string): string {
   const name = codeLanguage(language);
-  const grammar = Prism.languages[name];
+  const grammar = Object.prototype.hasOwnProperty.call(Prism.languages, name) ? Prism.languages[name] : undefined;
   // Long blocks remain copyable without running expensive regular expressions.
   if (!name || !grammar || source.length > 100_000) return escapeHtml(source);
   try { return Prism.highlight(source, grammar, name); } catch { return escapeHtml(source); }

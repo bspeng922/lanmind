@@ -564,7 +564,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           mcpSaving={svc.mcpSaving}
           mcpError={svc.mcpError}
           mcpSaved={svc.mcpSaved}
-          onToggleMcp={(next) => void svc.handleToggleMcp(next)}
+          onToggleMcp={(next, lan) => void svc.handleToggleMcp(next, lan)}
           onSetMcpPort={svc.setMcpPort}
           onPortBlur={() => void svc.handlePortBlur()}
           onToggleTokenVisible={() => svc.setMcpTokenVisible((v) => !v)}

@@ -13,6 +13,8 @@ fn task(db: &Database, title: &str) -> crate::models::Task {
 fn peer(owner: &Database) -> Database {
     let db = database();
     let ws = owner.workspace_record().unwrap();
+    let (sign, encryption) = owner.device_public_keys().unwrap();
+    db.remember_device_keys(&ws.owner_id, &sign, &encryption).unwrap();
     let mut identity = db.users().unwrap().remove(0);
     identity.id = format!("member-{}", uuid::Uuid::new_v4());
     db.upsert_user(&identity).unwrap();
@@ -109,12 +111,18 @@ fn inactive_workspace_dissolution_purges_only_target_and_rejects_tampering_wrong
     db.switch_workspace(&b.id, &user).unwrap();
     let kept = task(&db, "B survives");
     let context = db.workspace_context().unwrap();
-    let notice = |owner: &str| DissolutionNotice { workspace_id: ws.id.clone(), owner_id: owner.into(), dissolved_at: chrono::Utc::now().to_rfc3339() };
+    let notice = |owner: &str| DissolutionNotice { workspace_id: ws.id.clone(), owner_id: owner.into(), dissolved_at: chrono::Utc::now().to_rfc3339(), owner_signature: String::new() };
     let wrong_key = DissolutionPacket::seal(&notice(&user), "wrong token").unwrap();
     assert!(db.apply_workspace_dissolution(&wrong_key).is_err());
     let wrong_owner = DissolutionPacket::seal(&notice("member"), &token).unwrap();
     assert!(db.apply_workspace_dissolution(&wrong_owner).is_err());
-    let valid = DissolutionPacket::seal(&notice(&user), &token).unwrap();
+    let mut signed = notice(&user);
+    assert!(db.apply_workspace_dissolution(&DissolutionPacket::seal(&signed, &token).unwrap()).is_err());
+    signed.owner_signature = db.sign_device_message(&signed.body().unwrap()).unwrap();
+    let valid = DissolutionPacket::seal(&signed, &token).unwrap();
+    let mut legacy = valid.clone();
+    legacy.version = 1;
+    assert!(db.apply_workspace_dissolution(&legacy).is_err());
     let mut corrupt = valid.clone();
     corrupt.nonce = STANDARD.encode([0u8; 12]);
     assert!(db.apply_workspace_dissolution(&corrupt).is_err());

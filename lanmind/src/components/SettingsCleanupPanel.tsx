@@ -36,7 +36,8 @@ import {
   RotateCcw,
   Layers,
 } from 'lucide-react';
-import { ClearDataOptions, ClearDataResult } from '../types';
+import { ClearDataOptions, ClearDataResult, type CleanupReview } from '../types';
+import { clearSelectedCaches, getWorkspaceContext, sameWorkspace } from '../utils/workspaceContext';
 import { ApiService } from '../services/api';
 import { tr, useLocale } from '../i18n';
 import { isComposingKeyboardEvent } from '../utils/keyboard';
@@ -90,61 +91,6 @@ const getCategories = (): CategoryCardItem[] => [
   },
 ];
 
-/**
- * Purge matching localStorage cache entries for selected categories.
- */
-function clearMatchingLocalStorage(options: ClearDataOptions) {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  const storage = window.localStorage;
-  const keysToRemove: string[] = [];
-
-  for (let i = 0; i < storage.length; i++) {
-    const key = storage.key(i);
-    if (!key) continue;
-
-    if (
-      options.tasks &&
-      (key.includes('task_layout') ||
-        key.includes('task_pins') ||
-        key.includes('task_attachments') ||
-        key.includes('lanmind_sent_task_reminders') ||
-        key.includes('lanmind_import_history'))
-    ) {
-      keysToRemove.push(key);
-    }
-
-    if (
-      options.wiki &&
-      (key.includes('wiki_documents') ||
-        key.includes('wikiView') ||
-        key.includes('lanmind_wiki'))
-    ) {
-      keysToRemove.push(key);
-    }
-
-    if (
-      options.chat &&
-      (key.includes('lan_chat_messages') || key.includes('chat_messages'))
-    ) {
-      keysToRemove.push(key);
-    }
-
-    if (
-      options.ai &&
-      (key.includes('lanmind_ai_conversations') ||
-        key.includes('lanmind_ai_messages') ||
-        key.includes('ai_conversations') ||
-        key.includes('ai_messages') ||
-        key.includes('ai_chat'))
-    ) {
-      keysToRemove.push(key);
-    }
-  }
-
-  for (const k of keysToRemove) {
-    storage.removeItem(k);
-  }
-}
 
 export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
   currentUserId,
@@ -215,19 +161,26 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
     });
   };
 
+  const confirmedContext = React.useRef(getWorkspaceContext());
+  const [review, setReview] = useState<CleanupReview | null>(null);
+  const reviewId = React.useRef(0);
   const handleOpenConfirm = () => {
     if (selectedCount === 0) return;
+    confirmedContext.current = getWorkspaceContext();
     setConfirmKeyword('');
     setCleanError(null);
     setIsConfirmModalOpen(true);
+    setReview(null);
+    const id = ++reviewId.current;
+    void ApiService.reviewLocalCleanup({ ...selectedCategories, scope }).then(summary => {
+      if (id === reviewId.current) setReview(summary);
+    }).catch(error => { if (id === reviewId.current) setCleanError(String(error)); });
   };
 
-  const isKeywordValid =
-    confirmKeyword.trim().toUpperCase() === 'CLEAR' ||
-    confirmKeyword.trim() === '确认清理';
+  const isKeywordValid = review !== null && (confirmKeyword.trim().toUpperCase() === 'CLEAR' || confirmKeyword.trim() === '确认清理');
 
   const executeCleanup = async () => {
-    if (!isKeywordValid || isCleaning) return;
+    if (!review || !isKeywordValid || isCleaning) return;
     setIsCleaning(true);
     setCleanError(null);
 
@@ -237,8 +190,28 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
     };
 
     try {
-      const result = await ApiService.clearLocalData(options, currentUserId);
-      clearMatchingLocalStorage(options);
+      const target = confirmedContext.current;
+      if (!target || target.userId !== currentUserId || !sameWorkspace(target)) throw new Error('WORKSPACE_CHANGED');
+      if (options.wiki) {
+        const { wikiCleanupBlocked } = await import('./wiki/wikiPersistence');
+        if (wikiCleanupBlocked(target, options.scope === 'all')) {
+          throw new Error(tr('settings:cleanup.pendingWiki'));
+        }
+      }
+      if (!sameWorkspace(target)) throw new Error('WORKSPACE_CHANGED');
+      const result = await ApiService.clearLocalData(options, currentUserId, review);
+      try {
+        clearSelectedCaches(options, target);
+        if (options.wiki) {
+          const { clearCachedWikiAssets } = await import('./wiki/wikiAssetStore');
+          await clearCachedWikiAssets(target, options.scope === 'all');
+        }
+      } catch {
+        result.message += ` ${tr('settings:cleanup.cachePending')}`;
+      }
+      if (options.wiki && result.filesPending !== undefined && result.filesPending !== 0) {
+        result.message += ` ${tr('settings:cleanup.filesPending')}`;
+      }
 
       // Notify caller (e.g. task list reload)
       if (onCleanupFinished) {
@@ -257,7 +230,8 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
       setIsConfirmModalOpen(false);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setCleanError(msg || tr('settings:cleanup.cleanFailed'));
+      if (msg.includes('CLEANUP_REVIEW_CHANGED')) setReview(null);
+      setCleanError(msg.includes('CLEANUP_REVIEW_CHANGED') ? tr('settings:cleanup.reviewChanged') : msg || tr('settings:cleanup.cleanFailed'));
     } finally {
       setIsCleaning(false);
     }
@@ -558,6 +532,9 @@ export const SettingsCleanupPanel: React.FC<SettingsCleanupPanelProps> = ({
                   </div>
                 </div>
 
+                {review && (review.local > 0 || review.pending > 0) && (
+                  <p className="text-xs text-danger">{tr('settings:cleanup.syncRisk', { local: review.local, pending: review.pending })}</p>
+                )}
                 {/* Error prompt if any */}
                 {cleanError && (
                   <div className="p-3 rounded-xl bg-danger/10 border border-danger/25 text-danger text-xs">

@@ -36,8 +36,9 @@ const mockDataSettings = (page: Page) =>
           switch (command) {
             case 'get_workspace_context': return context;
             case 'get_locale_settings': return { preference: 'en-US', locale: 'en-US' };
+            case 'review_local_cleanup': return { local: 2, pending: 1, lastPending: 5, lastSequence: 10 };
             case 'plugin:dialog|open': return dialogPaths.shift();
-            case 'plugin:dialog|save': return 'C:/exports/tasks.json';
+            case 'select_native_path': return args.purpose === 'inspect_task_import' ? [dialogPaths.shift()] : ['C:/exports/tasks.json'];
             case 'plugin:dialog|message': return 'Move to trash';
             case 'inspect_task_import': return String(args.path).endsWith('.csv')
               ? { format: 'CSV', text: 'title,priority\nExample work item,P2' }
@@ -185,7 +186,7 @@ test('data settings import work items, restore and export archives, and locate a
 
   const calls = await getDataSettingsCalls(page);
   expect(calls.filter(call => call.command === 'export_tasks')).toHaveLength(1);
-  expect(calls.filter(call => call.command === 'plugin:dialog|save')).toHaveLength(1);
+  expect(calls.filter(call => call.command === 'select_native_path' && call.args.purpose !== 'inspect_task_import')).toHaveLength(1);
   expect(calls).toEqual(expect.arrayContaining([
     expect.objectContaining({ command: 'import_tasks', args: expect.objectContaining({ expectedDigest: 'preview-digest' }) }),
     expect.objectContaining({ command: 'import_task_batch', args: expect.objectContaining({ format: 'CSV', projectId: null }) }),
@@ -227,7 +228,7 @@ test('data export includes only the checked projects in CSV and JSON', async ({ 
   await expect(page.getByRole('row').filter({ hasText: 'JSON' })).toContainText('Project 1, Project 3');
 
   const calls = await getDataSettingsCalls(page);
-  expect(calls.filter(call => call.command === 'plugin:dialog|save')).toHaveLength(2);
+  expect(calls.filter(call => call.command === 'select_native_path' && call.args.purpose !== 'inspect_task_import')).toHaveLength(2);
   const exports = calls.filter(call => call.command === 'save_task_export');
   expect(exports.map(({ args }) => args)).toEqual(['CSV', 'JSON'].map(format => expect.objectContaining({
     scope: { kind: 'projects', ids: ['theme-project-1', 'theme-project-3'] },
@@ -330,8 +331,9 @@ test('attachment resources restore a cache over 100 MiB in chunks and can retry 
     const { scopedStorageKey } = await import(modulePath);
     const scope = scopedStorageKey('wiki-assets', { workspaceId: 'test-workspace', userId: 'local-user@desktop', revision: 1 });
     const path = `assets/${name}`;
-    const chunk = new Blob([new Uint8Array(1024 * 1024)]);
-    const blob = new Blob([...Array<Blob>(100).fill(chunk), Uint8Array.of(255)]);
+    const bytes = new Uint8Array(size);
+    bytes[size - 1] = 255;
+    const stored = bytes.buffer;
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('lanmind_wiki_assets_v1', 3);
       request.onupgradeneeded = () => request.result.createObjectStore('scoped-assets', { keyPath: 'key' }).createIndex('scope', 'scope');
@@ -340,7 +342,7 @@ test('attachment resources restore a cache over 100 MiB in chunks and can retry 
     });
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('scoped-assets', 'readwrite');
-      transaction.objectStore('scoped-assets').put({ key: JSON.stringify([scope, path]), scope, path, blob, sizeBytes: size });
+      transaction.objectStore('scoped-assets').put({ key: JSON.stringify([scope, path]), scope, path, blob: stored, sizeBytes: size });
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
     });

@@ -6,6 +6,9 @@ import App from './App.tsx';
 import { createAppStartup } from './utils/appStartup';
 import './index.css';
 
+import { removeLegacyGeneratorHistory } from './utils/legacySecrets';
+
+removeLegacyGeneratorHistory();
 const startup = createAppStartup();
 const finishStartup = () => { void startup.finish(); };
 

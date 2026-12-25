@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setWorkspaceContext, scopedStorageKey, migrateWorkspaceStorage, clearWorkspaceStorage, sameWorkspace } from './workspaceContext';
+import { clearSelectedCaches, setWorkspaceContext, scopedStorageKey, migrateWorkspaceStorage, clearWorkspaceStorage, sameWorkspace } from './workspaceContext';
 
 class MemoryStorage {
   map = new Map<string, string>();
@@ -87,4 +87,17 @@ test('Wiki links resolve only in their explicit workspace', async () => {
   assert.equal(wikiIdFromLink('lanmind://wiki/page-a?workspace=A'), null);
   assert.equal(wikiIdFromLink('https://example.test/?workspace=A#/wiki/page-a'), null);
   assert.equal(wikiIdFromLink('lanmind://wiki/page-b'), 'page-b');
+});
+
+test('category cleanup respects the user, workspace, exact feature and recovery drafts', () => {
+  storage.clear();
+  const wiki = 'lanmind_wiki_documents_v2';
+  const keep = [scopedStorageKey(wiki, { ...a, userId: 'bob' }), scopedStorageKey(`${wiki}:conflict-draft`, a),
+    scopedStorageKey(`other:${wiki}`, a), scopedStorageKey('lanmind_task_pins:alice', a)];
+  for (const key of [...keep, scopedStorageKey(wiki, a), scopedStorageKey(wiki, b)]) storage.setItem(key, 'value');
+  const options = { wiki: true, tasks: false, ai: false, chat: false };
+  clearSelectedCaches(options, a, storage);
+  assert.deepEqual([...storage.map.keys()], [...keep, scopedStorageKey(wiki, b)]);
+  clearSelectedCaches({ ...options, scope: 'all' }, a, storage);
+  assert.deepEqual([...storage.map.keys()], keep);
 });

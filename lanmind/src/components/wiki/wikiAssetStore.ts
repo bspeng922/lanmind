@@ -1,6 +1,6 @@
 /** Workspace-scoped binary cache. Public viewers always use revocable server URLs. */
 import { createId } from '../../utils/createId';
-import { getWorkspaceContext, scopedStorageKey } from '../../utils/workspaceContext';
+import { cleanupFeature, getWorkspaceContext, scopedStorageKey, type WorkspaceContext } from '../../utils/workspaceContext';
 const DB_NAME = 'lanmind_wiki_assets_v1';
 const STORE = 'scoped-assets';
 interface StoredAssetRecord {
@@ -64,15 +64,32 @@ function getDb(): Promise<IDBDatabase> {
         });
     return dbPromise;
 }
+// Some WebKit data stores cannot persist Blob objects (including private
+// sessions). Keep supporting the original representation on reads.
+function decoded(record: StoredAssetRecord): StoredAssetRecord {
+    const value: unknown = record.blob;
+    return value instanceof ArrayBuffer
+        ? { ...record, blob: new Blob([value], { type: record.mimeType }) }
+        : record;
+}
 async function records(scope = scopeKey()): Promise<StoredAssetRecord[]> {
     const db = await getDb();
     return new Promise((resolve, reject) => {
         const req = db.transaction(STORE).objectStore(STORE).index('scope').getAll(scope);
-        req.onsuccess = () => resolve(req.result as StoredAssetRecord[]);
+        req.onsuccess = () => resolve((req.result as StoredAssetRecord[]).map(decoded));
         req.onerror = () => reject(req.error);
     });
 }
 async function put(record: StoredAssetRecord): Promise<void> {
+    try {
+        await persistRecord(record);
+    } catch (error) {
+        // Retry only a serialization failure. Quota and I/O errors must surface.
+        if (error instanceof DOMException && !['DataCloneError', 'UnknownError', 'DataError'].includes(error.name)) throw error;
+        await persistRecord({ ...record, blob: await record.blob.arrayBuffer() });
+    }
+}
+async function persistRecord(record: StoredAssetRecord | (Omit<StoredAssetRecord,'blob'> & { blob: ArrayBuffer })): Promise<void> {
     const db = await getDb();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, 'readwrite');
@@ -115,7 +132,7 @@ async function load(path: string, scope = scopeKey()): Promise<StoredAssetRecord
             req.onerror = () => reject(req.error);
         });
         if (record)
-            return record;
+            return decoded(record);
     }
     // Legacy records are quarantined. Claim only references in the original user's
     // scoped pages/history, never by filename alone or from a public share.
@@ -133,7 +150,7 @@ async function load(path: string, scope = scopeKey()): Promise<StoredAssetRecord
                 req.onerror = () => resolve(null);
             });
             if (legacy) {
-                const record = { ...legacy, scope, key: assetKey(candidate, scope) };
+                const record = decoded({ ...legacy, scope, key: assetKey(candidate, scope) });
                 await put(record);
                 return record;
             }
@@ -315,5 +332,30 @@ export async function getAllWikiAssets(): Promise<Map<string, Blob>> {
     }
     finally {
         exportsInProgress--;
+    }
+}
+
+export async function clearCachedWikiAssets(scope: WorkspaceContext, all: boolean) {
+    if (typeof indexedDB === 'undefined') return;
+    const db = await getDb();
+    const matches = (key: string) => cleanupFeature(key, scope, all) === 'wiki-assets';
+    await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        const req = store.index('scope').openKeyCursor();
+        req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor) return;
+            if (matches(String(cursor.key))) store.delete(cursor.primaryKey);
+            cursor.continue();
+        };
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+    });
+    for (const [key, { url }] of objectUrlCache) {
+        if (!matches(JSON.parse(key)[0])) continue;
+        URL.revokeObjectURL(url);
+        objectUrlCache.delete(key);
+        canonicalUrls.delete(url);
     }
 }

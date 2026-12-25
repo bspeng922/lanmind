@@ -298,7 +298,16 @@ fn discovery_preview_uses_unsaved_settings_without_writing_credentials_or_connec
     assert_eq!(preview.protocol, "anthropic");
     assert_eq!(preview.base_url, "http://preview.invalid/v1");
     assert_eq!(preview.api_key, "fixture-preview-key");
-    assert_eq!(db.ai_connection_preview_config(draft(Some(&saved.id), json!({"action":"keep"}))).unwrap().api_key, key);
+    let changed = db.ai_connection_preview_config(draft(Some(&saved.id), json!({"action":"keep"})));
+    assert_eq!(changed.is_err(), !key.is_empty());
+    let same = serde_json::from_value(json!({"id":saved.id,"name":"Same","providerType":"openai-compatible",
+        "baseUrl":"http://SAVED.invalid:80/v1/models", "credentialChange":{"action":"keep"}})).unwrap();
+    assert_eq!(db.ai_connection_preview_config(same).unwrap().api_key, key);
+    if !key.is_empty() {
+        let changed = serde_json::from_value(json!({"id":saved.id,"expectedRevision":saved.revision,"name":"Moved",
+            "providerType":"openai-compatible", "baseUrl":"http://saved.invalid/tenant", "credentialChange":{"action":"keep"}})).unwrap();
+        assert!(db.save_ai_connection(changed).is_err());
+    }
     assert!(db.ai_connection_preview_config(draft(Some(&saved.id), json!({"action":"clear"}))).unwrap().api_key.is_empty());
     assert_eq!(db.ai_connection_preview_config(draft(None, json!({"action":"replace","value":"temporary-key"}))).unwrap().api_key, "temporary-key");
     assert!(db.ai_connection_preview_config(draft(Some("missing-connection"), json!({"action":"keep"}))).is_err());

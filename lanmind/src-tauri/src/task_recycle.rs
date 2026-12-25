@@ -457,13 +457,12 @@ impl Database {
             }
             let task = current.as_ref().map(|r| r.0.clone()).unwrap_or(incoming);
             let expired = op.payload["expired"] == true
-                && current.as_ref().is_none_or(|(_, m, _)| {
-                    m["expiresAt"] == entry["expiresAt"] && m["deletionId"] == entry["deletionId"]
+                && current.as_ref().is_some_and(|(_, m, deleted)| {
+                    *deleted && m["expiresAt"] == entry["expiresAt"] && m["deletionId"] == entry["deletionId"]
+                        && m["deletionVersion"] == entry["deletionVersion"]
                 })
-                && entry["expiresAt"]
-                    .as_str()
-                    .zip(Some(op.timestamp.as_str()))
-                    .is_some_and(|(expiry, at)| expiry <= at);
+                && entry["expiresAt"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+                    .is_some_and(|expiry| expiry <= chrono::Utc::now());
             if op.action == "purge" {
                 if !expired && !self.recycle_can_purge(&task, &op.node_id) {
                     return Err("没有清理该任务的权限".into());

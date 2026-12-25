@@ -327,7 +327,10 @@ export const ModelProvidersPanel: React.FC = () => {
     }
   };
 
-  const savedDraftModels = catalog.connections.find((connection) => connection.id === draft?.id)?.models ?? [];
+  const savedDraft = catalog.connections.find((connection) => connection.id === draft?.id);
+  const savedDraftModels = savedDraft?.models ?? [];
+  const destinationEdited = draft && savedDraft?.hasCredential && !clearKey && !keyInput &&
+    (draft.providerType !== savedDraft.providerType || draft.baseUrl.trim() !== savedDraft.baseUrl);
 
   // 将勾选结果应用到供应商草稿
   const handleSaveFetchedModels = (selectedIds: string[]) => {
@@ -593,6 +596,7 @@ export const ModelProvidersPanel: React.FC = () => {
                   </span>
                 )}
               </div>
+              {destinationEdited && <p className="mb-1 text-xs text-sub">{tr("ai:v2.credentialDestination")}</p>}
               <div className="provider-credential-row flex flex-wrap gap-2">
                 <input
                   id={`${modalTitleId}-api-key`}

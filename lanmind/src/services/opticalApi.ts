@@ -7,7 +7,11 @@ function bytes(value: Uint8Array): number[] { return Array.from(value); }
 
 export const opticalApi = {
   available(): boolean { return isTauri(); },
-  openSource(path: string): Promise<OpticalSourceInfo> {
+  async openSource(): Promise<OpticalSourceInfo | null> {
+    const { selectNativePath } = await import('../utils/nativeSelection');
+    const path = await selectNativePath('optical_source_open', {});
+    if (!path) return null;
+    const { invoke } = await import('./api');
     return invoke<OpticalSourceInfo>('optical_source_open', { path });
   },
   readSourceRange(sourceId: string, offset: number, length: number): Promise<Uint8Array> {
@@ -36,7 +40,8 @@ export const opticalApi = {
   keysCache(cacheId: string, prefix: string): Promise<string[]> {
     return invoke<string[]>('optical_cache_keys', { cacheId, prefix });
   },
-  beginOutput(targetPath: string): Promise<string> {
+  async beginOutput(targetPath: string): Promise<string> {
+    const { invoke } = await import('./api');
     return invoke<{ outputId: string }>('optical_output_begin', { targetPath }).then((value) => value.outputId);
   },
   writeOutput(outputId: string, value: Uint8Array): Promise<void> {

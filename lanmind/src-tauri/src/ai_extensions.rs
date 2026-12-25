@@ -85,6 +85,27 @@ impl Database {
         } else {
             json!({})
         };
+        if draft.kind == "mcp" {
+            if draft.config["transport"] == "http" {
+                let url = crate::ai_mcp_client::http_endpoint(draft.config["url"].as_str().ok_or("缺少 MCP URL")?)?;
+                draft.config["url"] = json!(url);
+            }
+            if let Some(previous) = &old {
+                let same_destination = if draft.config["transport"] == "http" {
+                    previous.config["url"].as_str().and_then(|s|crate::ai_mcp_client::http_endpoint(s).ok())
+                        .is_some_and(|url|draft.config["url"]==url)
+                } else {
+                    ["command", "args", "cwd"].iter().all(|field|previous.config[*field] == draft.config[*field])
+                };
+                if !same_destination || previous.config["transport"] != draft.config["transport"] {
+                    if matches!(draft.credential_change,CredentialChange::Keep) && secret["token"].as_str().is_some_and(|s|!s.is_empty()) {
+                        return Err(AiError::new("CREDENTIAL_DESTINATION_CHANGED", "更改 MCP 目标后，请清除或重新输入凭据"));
+                    }
+                    secret["env"] = Value::Null;
+                    draft.config["environmentKeys"] = json!([]);
+                }
+            }
+        }
         match draft.credential_change {
             CredentialChange::Keep => {}
             CredentialChange::Clear => {
@@ -99,6 +120,7 @@ impl Database {
         }
         if draft.kind == "mcp" {
             if let Some(environment) = draft.config.as_object_mut().and_then(|c| c.remove("env")) {
+                crate::ai_mcp_client::validate_environment(&environment)?;
                 if !environment.is_object()
                     || environment.as_object().unwrap().iter().any(|(k, v)| {
                         k.is_empty()

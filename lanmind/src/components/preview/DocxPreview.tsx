@@ -20,7 +20,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { parseAsync, renderDocument, type Options } from 'docx-preview';
-import mammoth from 'mammoth/mammoth.browser';
 import DOMPurify from 'dompurify';
 import { useIsDarkTheme } from '../../context/ThemeContext';
 
@@ -34,6 +33,7 @@ const pageOptions = {
   renderChanges: true,
   // Embedded HTML parts are rendered as same-origin iframes by docx-preview.
   renderAltChunks: false,
+  ignoreFonts: true,
 } satisfies Partial<Options>;
 
 export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
@@ -57,6 +57,20 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
     const target = docxContainerRef.current;
     let disposed = false;
     let timer: number | undefined;
+    let worker: Worker | undefined;
+    const prepare = (flow: boolean) => new Promise<{ buffer: ArrayBuffer; html: string }>((resolve, reject) => {
+      const failed = () => reject(new Error(tr('common:docxPreview.couldNotPreviewWordDocument')));
+      if (arrayBuffer.byteLength > 32 * 1024 * 1024) return failed();
+      worker = new Worker(new URL('./docx.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => data.failed ? failed() : resolve(data);
+      worker.onerror = failed;
+      timer = window.setTimeout(() => reject(new Error(tr('common:docxPreview.docxRenderingTimedOut'))), 10000);
+      const buffer = arrayBuffer.slice(0);
+      worker.postMessage({ buffer, flow }, [buffer]);
+    }).finally(() => {
+      window.clearTimeout(timer);
+      worker?.terminate();
+    });
     setLoading(true);
     setError(null);
     if (viewMode === 'page') setPageCount(0);
@@ -64,20 +78,31 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
     const render = async () => {
       try {
         if (viewMode === 'page' && target) {
+          const { buffer } = await prepare(false);
+          if (disposed) return;
           try {
-            const pages = parseAsync(arrayBuffer, pageOptions).then((doc) => renderDocument(doc, pageOptions));
+            const pages = parseAsync(buffer, pageOptions).then((doc) => renderDocument(doc, pageOptions));
             const deadline = new Promise<never>((_, reject) => {
               timer = window.setTimeout(() => reject(new Error(tr("common:docxPreview.docxRenderingTimedOut"))), 8000);
             });
             const nodes = await Promise.race([pages, deadline]);
             if (disposed) return;
-            if (typeof target.replaceChildren === 'function') {
-              target.replaceChildren(...nodes);
-            } else {
-              target.textContent = '';
-              for (const node of nodes) target.appendChild(node);
+            // Keep generated page styles inside the preview and disable navigation.
+            const root = target.shadowRoot ?? target.attachShadow({ mode: 'open' });
+            root.textContent = '';
+            const fragment = document.createDocumentFragment();
+            for (const node of nodes) fragment.appendChild(node);
+            for (const element of fragment.querySelectorAll('iframe,object,embed,script,link,base,form')) element.remove();
+            for (const node of fragment.querySelectorAll('*')) {
+              for (const attr of Array.from(node.attributes)) {
+                if (/^on|^(?:href|xlink:href|srcset)$/i.test(attr.name) || (attr.name === 'src' && !/^data:image\//i.test(attr.value))) node.removeAttribute(attr.name);
+              }
             }
-            setPageCount(target.querySelectorAll('.docx').length || 1);
+            const style = document.createElement('style');
+            style.textContent = '.docx-wrapper { background: transparent !important; padding: 0 !important } .docx { border-radius: 4px; overflow: hidden }';
+            root.appendChild(fragment);
+            root.appendChild(style);
+            setPageCount(root.querySelectorAll('.docx').length || 1);
             return;
           } catch (error) {
             if (disposed) return;
@@ -88,9 +113,12 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
           }
         }
         if (flowCache.current?.buffer !== arrayBuffer) {
-          const result = await mammoth.convertToHtml({ arrayBuffer });
+          const result = await prepare(true);
           if (disposed) return;
-          setFlow({ buffer: arrayBuffer, html: DOMPurify.sanitize(result.value) });
+          setFlow({ buffer: arrayBuffer, html: DOMPurify.sanitize(result.html, {
+            USE_PROFILES: { html: true }, FORBID_ATTR: ['href', 'srcset', 'style'],
+            FORBID_TAGS: ['style', 'form'], ALLOWED_URI_REGEXP: /^data:image\//i,
+          }) });
         }
         if (viewMode === 'page') setViewMode('flow');
       } catch (error) {
@@ -103,6 +131,7 @@ export const DocxPreview: React.FC<Props> = ({ arrayBuffer, fileName }) => {
     void render();
     return () => {
       disposed = true;
+      worker?.terminate();
       window.clearTimeout(timer);
     };
   }, [arrayBuffer, viewMode]);

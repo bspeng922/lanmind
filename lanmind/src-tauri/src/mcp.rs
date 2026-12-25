@@ -36,13 +36,15 @@ pub struct McpRuntime {
 struct RuntimeInner {
     db: Arc<Mutex<Database>>,
     app: AppHandle,
-    token: Arc<Mutex<String>>,
+    configuration: tokio::sync::Mutex<()>,
     state: Mutex<RuntimeState>,
 }
 
 #[derive(Default)]
 struct RuntimeState {
     running: bool,
+    allow_lan: bool,
+    token: String,
     port: u16,
     cancellation: Option<CancellationToken>,
     server_task: Option<tauri::async_runtime::JoinHandle<()>>,
@@ -53,6 +55,43 @@ struct RuntimeState {
 #[derive(Clone)]
 struct AuthState {
     token: Arc<Mutex<String>>,
+    slots: Arc<tokio::sync::Semaphore>,
+    failures: Arc<Mutex<std::collections::HashMap<std::net::IpAddr, (std::time::Instant, u32)>>>,
+}
+
+impl AuthState {
+    fn new(token: Arc<Mutex<String>>) -> Self {
+        Self {
+            token,
+            slots: Arc::new(tokio::sync::Semaphore::new(16)),
+            failures: Default::default(),
+        }
+    }
+
+    fn admit(&self, ip: std::net::IpAddr, request: &Request<Body>) -> Result<(), StatusCode> {
+        let mut failures = self.failures.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let now = std::time::Instant::now();
+        if let Some((since, count)) = failures.get(&ip) {
+            if now.duration_since(*since).as_secs() >= 60 {
+                failures.remove(&ip);
+            } else if *count >= 12 {
+                return Err(StatusCode::TOO_MANY_REQUESTS);
+            }
+        }
+        let result = authorized(self, request);
+        if result == Err(StatusCode::UNAUTHORIZED) {
+            if failures.len() >= 1024 {
+                failures.retain(|_, (since, _)| now.duration_since(*since).as_secs() < 60);
+                if failures.len() >= 1024 && !failures.contains_key(&ip) {
+                    return Err(StatusCode::TOO_MANY_REQUESTS);
+                }
+            }
+            failures.entry(ip).or_insert((now, 0)).1 += 1;
+        } else if result.is_ok() {
+            failures.remove(&ip);
+        }
+        result
+    }
 }
 
 impl McpRuntime {
@@ -61,36 +100,35 @@ impl McpRuntime {
             inner: Arc::new(RuntimeInner {
                 db,
                 app,
-                token: Arc::new(Mutex::new(String::new())),
+                configuration: tokio::sync::Mutex::new(()),
                 state: Mutex::new(RuntimeState::default()),
             }),
         }
     }
 
+    pub(crate) async fn configuration(&self) -> tokio::sync::MutexGuard<'_,()> {
+        self.inner.configuration.lock().await
+    }
+    // The caller holds the configuration guard over persistence, bind and rollback.
     pub async fn apply(&self, config: McpConfig) -> Result<(), String> {
-        let token_changed = {
-            let mut token = self.inner.token.lock().map_err(|_| "MCP 鉴权状态不可用")?;
-            let changed = *token != config.token;
-            *token = config.token.clone();
-            changed
-        };
         if !config.enabled {
             self.stop(config.port).await?;
             return Ok(());
         }
 
-        let same_running_port = {
+        let (same_running_port,unchanged) = {
             let state = self.inner.state.lock().map_err(|_| "MCP 状态不可用")?;
-            state.running && state.port == config.port
+            (state.running && state.port == config.port,state.allow_lan==config.allow_lan && state.token==config.token)
         };
-        if same_running_port && !token_changed {
+        if same_running_port && unchanged {
             return Ok(());
         }
         if same_running_port {
             self.stop(config.port).await?;
         }
 
-        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await {
+        let bind=if config.allow_lan {"0.0.0.0"} else {"127.0.0.1"};
+        let listener = match tokio::net::TcpListener::bind((bind, config.port)).await {
             Ok(listener) => listener,
             Err(error) => {
                 let message = format!("无法监听 MCP 端口 {}: {error}", config.port);
@@ -124,9 +162,7 @@ impl McpRuntime {
             Router::new()
                 .nest_service("/mcp", service)
                 .layer(middleware::from_fn_with_state(
-                    AuthState {
-                        token: self.inner.token.clone(),
-                    },
+                    AuthState::new(Arc::new(Mutex::new(config.token.clone()))),
                     authenticate,
                 ));
 
@@ -135,6 +171,8 @@ impl McpRuntime {
             let previous_cancellation = state.cancellation.replace(cancellation.clone());
             let previous_task = state.server_task.take();
             state.running = true;
+            state.allow_lan=config.allow_lan;
+            state.token=config.token.clone();
             state.port = config.port;
             state.error = None;
             state.generation = state.generation.wrapping_add(1);
@@ -148,7 +186,7 @@ impl McpRuntime {
         }
         let inner = self.inner.clone();
         let server_task = tauri::async_runtime::spawn(async move {
-            let result = axum::serve(listener, router)
+            let result = axum::serve(listener, router.into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .with_graceful_shutdown(async move { cancellation.cancelled_owned().await })
                 .await;
             if let Ok(mut state) = inner.state.lock() {
@@ -194,8 +232,9 @@ impl McpRuntime {
             .lock()
             .map(|state| (state.running, state.error.clone()))
             .unwrap_or_else(|_| (false, Some("MCP 状态不可用".into())));
-        let ip = crate::network::advertised_ipv4(&self.inner.app);
+        let ip = if config.allow_lan {crate::network::advertised_ipv4(&self.inner.app)} else {std::net::Ipv4Addr::LOCALHOST};
         McpStatus {
+            allow_lan:config.allow_lan,
             enabled: config.enabled,
             port: config.port,
             token: config.token,
@@ -211,7 +250,10 @@ async fn authenticate(
     request: Request<Body>,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    authorized(&state, &request)?;
+    let _slot = state.slots.try_acquire().map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let ip = request.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?.0.ip();
+    state.admit(ip, &request)?;
     Ok(next.run(request).await)
 }
 
@@ -242,7 +284,7 @@ fn authorized(state: &AuthState, request: &Request<Body>) -> Result<(), StatusCo
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
     let authorized = supplied.is_some_and(|supplied| {
-        supplied.len() == expected.len()
+        !expected.is_empty() && supplied.len() == expected.len()
             && bool::from(supplied.as_bytes().ct_eq(expected.as_bytes()))
     });
     authorized.then_some(()).ok_or(StatusCode::UNAUTHORIZED)

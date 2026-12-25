@@ -15,13 +15,16 @@ export function navigateReferenceUrl(url: string): void {
   if (/^(blob:|data:)/i.test(trimmed)) {
     return;
   }
+  let target: URL;
   try {
-    if (!/^(https?:|mailto:|tel:|lanmind:)$/.test(new URL(trimmed, location.href).protocol)) return;
+    target = new URL(trimmed, location.href);
+    if (!/^(https?:|mailto:|tel:|lanmind:)$/.test(target.protocol)) return;
   } catch { return; }
   const anchor = document.createElement('a');
-  anchor.href = trimmed;
+  anchor.href = target.href;
   anchor.style.display = 'none';
-  if (/^https?:\/\//i.test(trimmed) && !wikiIdFromLink(trimmed) && !aiConversationIdFromLink(trimmed) && !taskIdFromLink(trimmed)) {
+  if (/^https?:$/.test(target.protocol) && (target.origin !== location.origin ||
+    (!wikiIdFromLink(trimmed) && !aiConversationIdFromLink(trimmed) && !taskIdFromLink(trimmed)))) {
     anchor.target = '_blank';
     anchor.rel = 'noreferrer noopener';
   }

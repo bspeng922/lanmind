@@ -8,7 +8,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { selectNativePath } from '../../utils/nativeSelection';
 import { tr } from '../../i18n';
 import { currentLocale } from '../../i18n/core';
 import { ApiService } from '../../services/api';
@@ -175,6 +175,8 @@ export function useLanChatActions({
         content: forwardingMessage.content,
         fileName: forwardingMessage.fileName,
         fileSize: forwardingMessage.fileSize,
+        fileSizeBytes: forwardingMessage.fileSizeBytes,
+        fileSha256: forwardingMessage.fileSha256,
         fileUrl: forwardingMessage.fileUrl,
         replyTo: forwardingMessage.replyTo,
         groupId: targetType === 'group' ? targetId : undefined,
@@ -399,7 +401,7 @@ export function useLanChatActions({
   );
 
   const sendAttachment = useCallback(async (type: 'image' | 'file', prepare: (report: ReportFileProgress) => Promise<{
-    fileName: string; url: string; sizeBytes: number;
+    fileName: string; url: string; sizeBytes: number; sha256?: string;
   }>) => {
     const scope = getWorkspaceContext();
     const inWorkspace = () => !scope || sameWorkspace(scope);
@@ -419,6 +421,8 @@ export function useLanChatActions({
           fileUrl: file.url,
           fileName: file.fileName,
           fileSize: formatFileSize(file.sizeBytes),
+          fileSizeBytes: file.sizeBytes,
+          fileSha256: file.sha256,
           timestamp: new Date().toISOString(),
           readBy: [currentUser.id],
         };
@@ -453,7 +457,7 @@ export function useLanChatActions({
   const handleDesktopFileUpload = async () => {
     const scope = getWorkspaceContext();
     try {
-      const selected = await open({ multiple: false, directory: false, title: tr('chat:lanChatModal.chooseAFileToSend') });
+      const selected = await selectNativePath('register_file_for_transfer', { multiple: false, directory: false, title: tr('chat:lanChatModal.chooseAFileToSend') });
       if (!selected || Array.isArray(selected) || (scope && !sameWorkspace(scope))
         || conversationKeyForTarget(activeTargetRef.current) !== activeConversationKey) return;
       await sendAttachment('file', (report) => {
@@ -476,7 +480,7 @@ export function useLanChatActions({
     const scope = getWorkspaceContext();
     try {
       if (!isTauri()) throw new Error('LAN attachments require the desktop app');
-      const destination = await save({ defaultPath: name });
+      const destination = await selectNativePath('download_file_from_peer', { defaultPath: name });
       if (!destination || (scope && !sameWorkspace(scope))) return;
       await ApiService.downloadFileFromPeer(message.fileUrl, destination);
     } catch (error) {

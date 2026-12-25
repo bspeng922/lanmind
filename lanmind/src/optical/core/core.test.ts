@@ -5,7 +5,7 @@ import { preflightTransferCapacity, selectRawBlockSize } from './capacity';
 import { crc32c } from './crc32c';
 import { encodeFecObject, encodeLmftPackets, fecPacketCount, initializeRaptor } from './fec';
 import { prepareTransfer } from './prepare';
-import { decodeDescriptor, decodePacket, encodeDescriptor } from './protocol';
+import { decodeDescriptor, decodePacket, encodePacket, encodeDescriptor } from './protocol';
 import { OpticalReceiverSession } from './receive';
 import { MAX_PROTOCOL_FILE_SIZE, RECOMMENDED_TRANSFER_SIZE, type Descriptor } from './types';
 import { buildTransferPackets, createTransferPacketSource } from '../sender';
@@ -216,4 +216,43 @@ test('memory object store enforces its byte budget and scoped cleanup', async ()
   await store.clear('optical/a/');
   assert.deepEqual(await store.keys('optical/'), ['optical/b/two']);
   await assert.rejects(() => store.clear(''));
+});
+
+test('zstd checks the decoded length before allocating a block', async () => {
+  const { zstdCompress, zstdDecompress } = await import('./compression');
+  for (const length of [9, 1024, 128 * 1024]) {
+    const raw = new Uint8Array(length).fill(123);
+    const compressed = await zstdCompress(raw);
+    assert.deepEqual(await zstdDecompress(compressed, length), raw);
+    await assert.rejects(zstdDecompress(compressed, length + 1), /DECOMPRESS_FAILED/);
+  }
+});
+
+test('optical budgets reject the 65th live object, then evict stale data without retaining rejected headers', async () => {
+  const receiver = new OpticalReceiverSession();
+  const [packet] = await encodeLmftPackets(deterministicBytes(4096), 2, 2, new Uint8Array(16).fill(1), 960, 10);
+  const { header, symbol } = decodePacket(packet);
+  for (let id = 2; id < 66; id++) await receiver.pushPacketBytes(encodePacket({ ...header, objectId: id }, symbol));
+  await assert.rejects(receiver.pushPacketBytes(encodePacket({ ...header, objectId: 66 }, symbol)), /RECEIVER_RESOURCE_LIMIT/);
+  for (let n = 0; n < 256; n++) await receiver.pushPacketBytes(packet);
+  await receiver.pushPacketBytes(encodePacket({ ...header, objectId: 66, objectTag: new Uint8Array(16).fill(2) }, symbol));
+  assert.equal(receiver.getProgress().blocks, 0);
+  receiver.dispose();
+});
+
+test('failed optical save aborts once and retains verified bytes for retry', async () => {
+  const receiver = new OpticalReceiverSession();
+  const data = deterministicBytes(2048);
+  for (const packet of await packetsFor(await prepareTransfer(new Blob([data])))) await receiver.pushPacketBytes(packet);
+  for (const fail of ['write', 'close']) {
+    let aborted = 0;
+    await assert.rejects(receiver.writeFile({
+      async write() { if (fail === 'write') throw new Error('full'); },
+      async close() { throw new Error('full'); },
+      async abort() { aborted++; throw new Error('secondary error'); },
+    }), /full/);
+    assert.equal(aborted, 1);
+    assert.equal(receiver.getProgress().status, 'verified');
+  }
+  assert.deepEqual(new Uint8Array(await (await receiver.buildFile()).blob.arrayBuffer()), data);
 });

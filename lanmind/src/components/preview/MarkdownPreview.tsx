@@ -137,7 +137,7 @@ export const MarkdownPreview: React.FC<Props> = ({ content, fileName }) => {
     const renderer = new marked.Renderer();
 
     // Custom heading renderer to add IDs for TOC navigation
-    renderer.heading = ({ text, depth }) => {
+    renderer.heading = ({ text, depth, tokens }) => {
       const cleanText = text.replace(/[*_`#]/g, '');
       const id = `heading-${headingIdx++}-${cleanText.toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, '-')}`;
       const sizeClass =
@@ -147,33 +147,33 @@ export const MarkdownPreview: React.FC<Props> = ({ content, fileName }) => {
           ? 'text-base font-bold border-b border-edge/60 pb-1.5 mt-5 mb-2 text-main'
           : 'text-sm font-semibold mt-4 mb-2 text-main';
 
-      return `<h${depth} id="${id}" class="${sizeClass} scroll-mt-6">${text}</h${depth}>`;
+      return `<h${depth} id="${id}" class="${sizeClass} scroll-mt-6">${renderer.parser.parseInline(tokens)}</h${depth}>`;
     };
 
     // Custom code block renderer with Prism syntax highlighting and header bar
     renderer.code = ({ text, lang }) => {
-      const language = (lang || 'text').toLowerCase();
-      let highlighted = text;
-      if (Prism.languages[language]) {
+      const language = (lang?.match(/^[\w+-]+/)?.[0] || 'text').toLowerCase();
+      const plain = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      let highlighted = plain;
+      if (Object.prototype.hasOwnProperty.call(Prism.languages, language) && typeof Prism.languages[language] === 'object') {
         try {
           highlighted = Prism.highlight(text, Prism.languages[language], language);
         } catch {
-          highlighted = text;
+          highlighted = plain;
         }
       }
 
       const codeId = `code-${Math.random().toString(36).slice(2, 9)}`;
-      const langLabel = (lang || 'TEXT').toUpperCase();
+      const langLabel = language.toUpperCase();
 
       return tr("common:markdownPreview.divClassMy4OverflowHiddenRounded", { value0: langLabel, value1: codeId, value2: codeId, value3: language, value4: highlighted });
     };
 
     // Tables styling
-    renderer.table = ({ header, rows }) => {
-      return `<div class="my-4 overflow-x-auto rounded-xl border border-edge shadow-soft">
-        <table class="w-full border-collapse text-left text-xs">${header}${rows}</table>
-      </div>`;
-    };
+    const table = renderer.table.bind(renderer);
+    renderer.table = token => `<div class="my-4 overflow-x-auto rounded-xl border border-edge shadow-soft">${
+      table(token).replace('<table>', '<table class="w-full border-collapse text-left text-xs">')
+    }</div>`;
 
     const rawParsed = marked.parse(content, { renderer, gfm: true, breaks: true }) as string;
     const alertProcessed = processGitHubAlerts(rawParsed);

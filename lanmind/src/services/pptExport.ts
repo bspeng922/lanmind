@@ -1,7 +1,6 @@
 import { tr } from "../i18n";
 import { isTauri } from '@tauri-apps/api/core';
-import { downloadDir, join } from '@tauri-apps/api/path';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import { saveExportFile } from '../utils/saveExportFile';
 import type pptxgenImport from 'pptxgenjs';
 import { GeneratedPresentation, PPTTemplate, PresentationSlide, ReportMetrics } from '../types';
 
@@ -64,7 +63,7 @@ export async function exportPresentationToPPTX(plan: GeneratedPresentation, temp
   const face = (template.fontFamily || 'Microsoft YaHei').split(',')[0].replace(/["']/g, '').trim();
 
   const addText = (slide: pptxgenImport.Slide, value: string, options: Parameters<pptxgenImport.Slide['addText']>[1]) =>
-    slide.addText(value, { fontFace: face, color: c.text, margin: 0, breakLine: false, fit: 'shrink', ...options });
+    slide.addText(value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''), { fontFace: face, color: c.text, margin: 0, breakLine: false, fit: 'shrink', ...options });
 
   const base = (item: PresentationSlide, index: number) => {
     const slide = pptx.addSlide();
@@ -88,7 +87,7 @@ export async function exportPresentationToPPTX(plan: GeneratedPresentation, temp
     const columns = points.length === 1 ? 1 : 2;
     const rows = Math.ceil(points.length / columns);
     const width = columns === 1 ? 11.7 : 5.68;
-    const height = Math.min(1.55, 3.85 / rows);
+    const height = Math.min(1.55, (6.93 - y - 0.22 * (rows - 1)) / rows);
     points.forEach((point, i) => {
       const x = 0.67 + (i % columns) * 6.02;
       const py = y + Math.floor(i / columns) * (height + 0.22);
@@ -156,8 +155,9 @@ export async function exportPresentationToPPTX(plan: GeneratedPresentation, temp
   if (isTauri()) {
     const data = await pptx.write({ outputType: 'uint8array', compression: true });
     if (!(data instanceof Uint8Array)) throw new Error(tr("reports:pptExport.couldNotGeneratePptxData"));
-    const savedPath = await join(await downloadDir(), fileName);
-    await writeFile(savedPath, data);
+    const saved = await saveExportFile(data, fileName, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    if (!saved) return null;
+    const savedPath = saved.path;
     return { fileName, slideCount: plan.slides.length, savedPath };
   }
   await pptx.writeFile({ fileName, compression: true });

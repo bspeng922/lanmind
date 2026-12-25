@@ -1,55 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  loadGeneratorHistory,
-  saveGeneratorHistory,
+  addGeneratedPassword,
   renderHighlightedPassword,
   type GeneratedPasswordRecord,
 } from './GeneratorPanel';
 
-// Mock localStorage for test environment if not present
-if (typeof globalThis.localStorage === 'undefined') {
-  const store = new Map<string, string>();
-  globalThis.localStorage = {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-    clear: () => store.clear(),
-    key: (index: number) => Array.from(store.keys())[index] ?? null,
-    length: store.size,
-  };
-}
+import { removeLegacyGeneratorHistory } from '../../../src/utils/legacySecrets';
 
-test('generator history persists to localStorage and enforces maximum bounds', () => {
-  localStorage.clear();
-  assert.deepEqual(loadGeneratorHistory(), []);
-
-  const sample: GeneratedPasswordRecord[] = [
-    { id: '1', password: 'pwd1', createdAt: 1000 },
-    { id: '2', password: 'pwd2', createdAt: 2000 },
-  ];
-  saveGeneratorHistory(sample);
-
-  const loaded = loadGeneratorHistory();
-  assert.equal(loaded.length, 2);
-  assert.equal(loaded[0].password, 'pwd1');
-  assert.equal(loaded[1].password, 'pwd2');
-
-  // Bound test: 60 records capped to 50
-  const many: GeneratedPasswordRecord[] = Array.from({ length: 60 }, (_, i) => ({
-    id: `id-${i}`,
-    password: `p-${i}`,
-    createdAt: i,
-  }));
-  saveGeneratorHistory(many);
-  assert.equal(loadGeneratorHistory().length, 50);
-
-  localStorage.clear();
-  assert.deepEqual(loadGeneratorHistory(), []);
+test('generator history stays in memory and legacy plaintext is removed on startup', () => {
+  const key = 'lanmind_vault_generator_history';
+  const store = new Map([[key, 'old'], ['vault', 'preserved']]);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    removeItem: (k: string) => store.delete(k), setItem: (k: string, v: string) => store.set(k, v),
+  } });
+  removeLegacyGeneratorHistory();
+  let history: GeneratedPasswordRecord[] = [];
+  for (let i = 0; i < 60; i++) history = addGeneratedPassword(history, { id: String(i), password: `p${i}`, createdAt: i });
+  assert.equal(history.length, 50);
+  assert.equal(history[0].password, 'p59');
+  assert.deepEqual([...store], [['vault', 'preserved']]);
 });
 
 test('renderHighlightedPassword classifies characters accurately into styled elements', () => {

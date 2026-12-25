@@ -84,7 +84,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     try {
       const finalAvatar = uploadedImage || customAvatarInput.trim() || avatar;
       const updatedUser = await ApiService.setIdentity({
-        ...currentUser,
+        id: currentUser.id,
         nickname: nickname.trim(),
         avatar: finalAvatar,
       });

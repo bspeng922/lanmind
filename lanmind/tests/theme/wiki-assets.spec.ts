@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-test('upgrading the attachment cache preserves old records and exports only the selected scope', async ({ page }) => {
+test('upgrading the attachment cache preserves old records and exports only the selected scope', async ({ page, browserName }) => {
     await page.goto('/tests/theme/index.html?view=controls');
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (portable) => {
         const contextPath = '/src/utils/workspaceContext.ts';
         const { setWorkspaceContext, scopedStorageKey } = await import(contextPath);
         const scope = { workspaceId: 'A', userId: 'alice', revision: 1 };
@@ -20,9 +20,9 @@ test('upgrading the attachment cache preserves old records and exports only the 
         await new Promise<void>((resolve, reject) => {
             const transaction = db.transaction(['scoped-assets', 'assets'], 'readwrite');
             for (const item of [selected, other]) {
-                transaction.objectStore('scoped-assets').put({ key: JSON.stringify([item, 'assets/note.txt']), scope: item, path: 'assets/note.txt', blob: new Blob([item === selected ? 'selected' : 'foreign']) });
+                transaction.objectStore('scoped-assets').put({ key: JSON.stringify([item, 'assets/note.txt']), scope: item, path: 'assets/note.txt', blob: portable || item !== selected ? new TextEncoder().encode(item === selected ? 'selected' : 'foreign').buffer : new Blob(['selected']) });
             }
-            transaction.objectStore('assets').put({ path: 'assets/legacy.txt', blob: new Blob(['legacy']) });
+            transaction.objectStore('assets').put({ path: 'assets/legacy.txt', blob: portable ? new TextEncoder().encode('legacy').buffer : new Blob(['legacy']) });
             transaction.oncomplete = () => resolve();
             transaction.onerror = () => reject(transaction.error);
         });
@@ -47,7 +47,7 @@ test('upgrading the attachment cache preserves old records and exports only the 
         } finally {
             IDBObjectStore.prototype.getAll = getAll;
         }
-    });
+    }, browserName === 'webkit');
     expect(result).toEqual({ selected: 'selected', other: 'foreign', counts: [1, 1], staleExportRejected: true });
 });
 
@@ -124,11 +124,11 @@ test('desktop attachment downloads save stored bytes without fetching an object 
         desktop.isTauri = true;
         desktop.__TAURI_INTERNALS__ = {
             invoke: async (command: string, args: Uint8Array | { options: { defaultPath: string } }) => {
-                if (command === 'plugin:dialog|save' && 'options' in args) {
+                if (command === 'select_native_path' && 'options' in args) {
                     saveNames.push(args.options.defaultPath);
-                    return saveNames.length === 1 ? `C:\\exports\\${filename}` : null;
+                    return saveNames.length === 1 ? [`C:\\exports\\${filename}`] : [];
                 }
-                if (command === 'plugin:fs|write_file' && args instanceof Uint8Array) writes.push(Array.from(args));
+                if (command === 'save_binary_export' && (args instanceof Uint8Array || args instanceof ArrayBuffer)) writes.push(Array.from(new Uint8Array(args)));
                 return null;
             },
         };

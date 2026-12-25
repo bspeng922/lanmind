@@ -5,7 +5,6 @@ use crate::models::SyncOperation;
 use crate::workspace_scope::WorkspaceContext;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use ed25519_dalek::{Signer, SigningKey};
-use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
@@ -19,7 +18,10 @@ use uuid::Uuid;
 
 const FRAGMENT_BYTES: usize = 1024 * 1024;
 // A single stored SQLite operation can exceed the ordinary page budget.
-const MAX_RECORD_BYTES: u64 = 1024 * 1024 * 1024;
+const MAX_RECORD_BYTES: u64 = 64 * 1024 * 1024;
+#[path = "lan_authors.rs"]
+mod authors;
+use authors::{accept_signed_operations, outgoing_operations};
 const MAX_ROUNDS: u32 = 32;
 const PAGE_PROCESSING_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -56,6 +58,7 @@ struct Pull {
 struct Page {
     cursor: SignedCursor,
     operations: usize,
+    proofs: Vec<String>,
     bytes: u64,
     digest: [u8; 32],
 }
@@ -223,6 +226,37 @@ fn emit_applied(
     );
 }
 
+// Independent nonces bind each file connection to two authenticated devices.
+// The first request must decrypt under the pairwise key before touching storage.
+pub(super) fn open_transfer(runtime: &NetworkRuntime, stream: &mut TcpStream, peer: &str) -> Result<[u8; 32], String> {
+    let local = Endpoint::from_runtime(&runtime.db, runtime);
+    let hello = Hello { workspace_id: local.context.workspace_id.clone(), initiator: local.context.user_id.clone(),
+        responder: peer.into(), nonce: Uuid::new_v4() };
+    let proof = sign(&local.database(peer)?.device_signing_key()?, "transfer", &(), hello.clone())?;
+    frame::send(stream, &WireMessage::TransferHello { hello: proof }, local.workspace_key)?;
+    let challenge: Signed<Uuid> = frame::receive(stream, local.workspace_key)?;
+    let db = local.database(peer)?;
+    verify(&db, peer, "transfer-challenge", &hello, &challenge)?;
+    db.peer_transport_key(peer, local.workspace_key, &signature_body("transfer-key", &hello, &challenge.value)?)
+}
+
+pub(super) fn accept_transfer(runtime:&NetworkRuntime, stream:&mut TcpStream, hello: Signed<Hello>) -> Result<(String, [u8;32]),String> {
+    let local = Endpoint::from_runtime(&runtime.db, runtime);
+    let peer = &hello.value.initiator;
+    if hello.value.workspace_id != local.context.workspace_id || hello.value.responder != local.context.user_id || peer == &local.context.user_id {
+        return Err("Invalid transfer identity".into());
+    }
+    let (challenge,key) = {
+        let db = local.database(peer)?;
+        verify(&db, peer, "transfer", &(), &hello)?;
+        let challenge = sign(&db.device_signing_key()?, "transfer-challenge", &hello.value, Uuid::new_v4())?;
+        let key = db.peer_transport_key(peer, local.workspace_key, &signature_body("transfer-key", &hello.value, &challenge.value)?)?;
+        (challenge,key)
+    };
+    frame::send(stream, &challenge, local.workspace_key)?;
+    Ok((peer.clone(),key))
+}
+
 fn initiate(
     mut stream: TcpStream,
     local: &Endpoint<'_>,
@@ -304,10 +338,7 @@ fn exchange(
     applied: impl Fn(Vec<SyncOperation>),
 ) -> Result<(), String> {
     let info = signature_body("session-key", &transcript, &())?;
-    let mut key = [0; 32];
-    Hkdf::<Sha256>::new(None, local.workspace_key)
-        .expand(&info, &mut key)
-        .map_err(|_| "invalid LAN session key")?;
+    let key = local.database(peer)?.peer_transport_key(peer, local.workspace_key, &info)?;
     let session = Session {
         local,
         peer,
@@ -379,12 +410,7 @@ impl Session<'_, '_> {
                 return Err("LAN sync access changed".into());
             }
             let ack = sign(&self.signing_key, "ack", scope, &page.signature)?;
-            let changed = db.accept_lan_page(
-                &self.local.context.user_id,
-                self.peer,
-                &page.value.cursor,
-                operations,
-            )?;
+            let changed = accept_signed_operations(&db, &self.local.context.user_id, self.peer, &page.value, operations)?;
             (ack, changed)
         };
         let result = frame::send(stream, &ack, &self.key);
@@ -427,9 +453,10 @@ impl Session<'_, '_> {
                 expected,
             )
         };
-        let count = page.operations.len();
+        let (operations, proofs) = outgoing_operations(&*self.local.database(self.peer)?, self.peer, page.operations)?;
+        let count = operations.len();
         let finished = page.finished;
-        let (mut body, bytes, digest) = page_body(page.operations)?;
+        let (mut body, bytes, digest) = page_body(operations)?;
         let header = {
             let db = self.local.database(self.peer)?;
             if access(&db)? != expected {
@@ -442,6 +469,7 @@ impl Session<'_, '_> {
                 Page {
                     cursor,
                     operations: count,
+                    proofs,
                     bytes,
                     digest,
                 },
@@ -530,7 +558,7 @@ fn validate_body_size(count: usize, bytes: u64) -> Result<(), String> {
         _ => false,
     };
     if !valid {
-        return Err("invalid LAN sync body size".into());
+        return Err("invalid LAN sync body size (single record limit 64 MiB)".into());
     }
     Ok(())
 }

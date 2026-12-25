@@ -216,10 +216,10 @@ export function SettingsAttachmentResources({ onOpenSource }: Props) {
               <h3 className="text-sm font-semibold text-main">{tr('settings:attachmentResources.' + status, { count: entries.length })}</h3>
               {status === 'unreferenced' && eligible.length > 0 && <div className="flex flex-wrap gap-2">
                 <button type="button" className={buttonClass} disabled={disabled || selected.size === 0}
-                  onClick={() => requestCleanup(eligible.filter(entry => selected.has(entry.id)))}>
+                  onClick={event => { event.currentTarget.focus(); requestCleanup(eligible.filter(entry => selected.has(entry.id))); }}>
                   {tr('settings:attachmentResources.cleanSelected', { count: selected.size })}
                 </button>
-                <button type="button" className={buttonClass + ' text-danger'} disabled={disabled} onClick={() => requestCleanup(eligible)}>
+                <button type="button" className={buttonClass + ' text-danger'} disabled={disabled} onClick={event => { event.currentTarget.focus(); requestCleanup(eligible); }}>
                   <Trash2 aria-hidden="true" className="h-4 w-4" />{tr('settings:attachmentResources.cleanAll')}
                 </button>
               </div>}

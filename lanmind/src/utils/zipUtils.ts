@@ -65,13 +65,22 @@ function dateToDos(date: Date): { dosTime: number; dosDate: number } {
 
 export class ZipArchive {
   private entries: ZipEntryInput[] = [];
+  private names = new Set<string>();
 
   /**
    * Add a file or nested path to the ZIP archive.
    * Path should use forward slashes (e.g., 'docs/architecture/design.md')
    */
   addFile(name: string, data: Uint8Array | string | Blob, lastModified?: Date): this {
-    const cleanName = name.replace(/\\/g, '/').replace(/^\/+/, '');
+    const cleanName = name.replace(/\\/g, '/');
+    const segments = cleanName.replace(/\/$/, '').split('/');
+    if (segments.some(part => !part || part === '.' || part === '..' || /[:\x00-\x1f]/.test(part) || /[. ]$/.test(part))) {
+      throw new Error('Invalid ZIP entry path');
+    }
+    const key = cleanName.normalize('NFC').toLowerCase();
+    if (this.names.has(key)) throw new Error('Duplicate ZIP entry path');
+    if (this.names.size >= 65534) throw new Error('ZIP entry count exceeded');
+    this.names.add(key);
     this.entries.push({ name: cleanName, data, lastModified });
     return this;
   }
@@ -99,6 +108,7 @@ export class ZipArchive {
       }
 
       const nameBytes = textEncoder.encode(entry.name);
+      if (nameBytes.length > 65535 || currentOffset + 30 + nameBytes.length + dataBytes.length >= 0xffffffff) throw new Error('ZIP size exceeded');
       const crc = computeCrc32(dataBytes);
       const { dosTime, dosDate } = dateToDos(entry.lastModified || new Date());
 

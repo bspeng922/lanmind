@@ -75,7 +75,7 @@ export function StartupFixture({ params }: { params: URLSearchParams }) {
   }); };
   return <>
     <AppStartupReady lockView={lockView} sessionReady={sessionReady} onReady={ready} />
-    <AppLockGate desktop onReady={setLockView}><textarea aria-label="任务草稿" defaultValue="私有任务内容" /><p>{sessionReady ? '主界面已就绪' : '本机身份初始化'}</p></AppLockGate>
+    <AppLockGate desktop deferUntilUnlock onReady={setLockView}><textarea aria-label="任务草稿" defaultValue="私有任务内容" /><p>{sessionReady ? '主界面已就绪' : '本机身份初始化'}</p></AppLockGate>
   </>;
 }
 

@@ -136,16 +136,18 @@ test('saving the issued recovery key handles cancellation, failure and success',
   await expect(dialog).toHaveCount(0);
 });
 
-test('keyboard navigation reaches and opens an offscreen vault record', async ({ page }) => {
+test('keyboard navigation reaches and opens an offscreen vault record', async ({ page, browserName }) => {
+  // Safari uses Option+Tab for full keyboard navigation by default on macOS.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   await createVault(page, 'manyRecords');
   const rows = page.locator('.vault-record-row');
   await expect(rows).toHaveCount(48);
   const firstDeferredRow = rows.nth(32);
   await expect(firstDeferredRow).not.toBeInViewport();
   await rows.nth(31).getByRole('button', { name: 'Toggle favorite' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(firstDeferredRow.getByRole('checkbox')).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(tab);
   await expect(firstDeferredRow.getByRole('button', { name: /Sample record 33/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Sample record 33', exact: true })).toBeVisible();

@@ -386,6 +386,7 @@
   "v2.providerType": "供应商类型",
   "v2.connectionNamePlaceholder": "例如: 本地 Ollama、DeepSeek 官方 API",
   "v2.baseUrlPlaceholder": "例如: http://127.0.0.1:11434/v1",
+  "v2.credentialDestination": "更改服务地址或类型后，请清除或重新输入凭据。",
   "v2.credentialSavedBadge": "已加密保存凭据",
   "v2.customModelPlaceholder": "手动输入模型 ID (如 gpt-4o, qwen2.5:14b) 并回车添加...",
   "v2.saveConnection": "保存供应商",

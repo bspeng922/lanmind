@@ -73,6 +73,13 @@ pub fn normalize_base_url(raw: &str, provider: &str) -> AiResult<String> {
     Ok(url.as_str().trim_end_matches('/').to_string())
 }
 
+pub(crate) fn check_credential_destination(previous: &AiConnection, provider: &str, base_url: &str) -> AiResult<()> {
+    if previous.has_credential && (previous.provider_type != provider || previous.base_url != base_url) {
+        return Err(AiError::new("CREDENTIAL_DESTINATION_CHANGED", "更改服务地址或类型后，请清除或重新输入凭据"));
+    }
+    Ok(())
+}
+
 pub fn http_client() -> AiResult<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
@@ -445,7 +452,12 @@ impl Database {
             .flatten();
         let credential_changed = !matches!(draft.credential_change, CredentialChange::Keep);
         let protected_secret = match &draft.credential_change {
-            CredentialChange::Keep => old_secret,
+            CredentialChange::Keep => {
+                if let Some(old) = existing {
+                    check_credential_destination(old, &draft.provider_type, &base_url)?;
+                }
+                old_secret
+            },
             CredentialChange::Clear => None,
             CredentialChange::Replace { value } => {
                 if value.len() > 16_384 {

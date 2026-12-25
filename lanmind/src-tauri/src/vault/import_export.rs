@@ -304,6 +304,15 @@ impl Runtime {
                     let items:Vec<_>=out.entries.iter().filter(|e|e.kind=="login").map(|e|json!({"id":e.id,"type":1,"name":e.name,"folderId":e.folder_id,"favorite":e.favorite,"notes":e.notes,"login":{"username":e.username,"password":e.password,"uris":e.urls.iter().map(|url|json!({"uri":url,"match":null})).collect::<Vec<_>>()}})).collect();
                     Zeroizing::new(serde_json::to_vec(&json!({"encrypted":false,"folders":folders,"items":items})).map_err(|_|"VAULT_INVALID")?)
                 },
+                "csv-view"=>{
+                    let mut writer=csv::WriterBuilder::new().quote_style(csv::QuoteStyle::Always).from_writer(Vec::new());
+                    writer.write_record(["name","username","folder"]).map_err(|_|"VAULT_FILE")?;
+                    for e in out.entries.iter().filter(|e|e.kind=="login") {
+                        let folder=e.folder_id.as_ref().map(|id|folder_path(&out.folders,id)).unwrap_or_default();
+                        writer.write_record([&e.name,&e.username,&folder].map(|cell|spreadsheet_cell(cell))).map_err(|_|"VAULT_FILE")?;
+                    }
+                    Zeroizing::new(writer.into_inner().map_err(|_|"VAULT_FILE")?)
+                },
                 "csv"=>{
                     let mut writer=csv::Writer::from_writer(Vec::new());writer.write_record(["name","url","username","password","notes","folder"]).map_err(|_|"VAULT_FILE")?;
                     for e in out.entries.iter().filter(|e|e.kind=="login"){writer.write_record([e.name.as_str(),e.urls.first().map(String::as_str).unwrap_or(""),&e.username,&e.password,&e.notes,&e.folder_id.as_ref().map(|id|folder_path(&out.folders,id)).unwrap_or_default()]).map_err(|_|"VAULT_FILE")?;}
@@ -316,7 +325,7 @@ impl Runtime {
                 _=>return Err("VAULT_FORMAT".into())
             };
             write_file(Path::new(storage::text(&payload,"path")?),&bytes)?;
-            Ok(json!({"count":out.entries.iter().filter(|e|format=="encrypted"||format=="ssh"||e.kind=="login").count(),"excludedSsh":if format=="csv"||format=="bitwarden"{out.entries.iter().filter(|e|e.kind=="ssh").count()}else{0}}))
+            Ok(json!({"count":out.entries.iter().filter(|e|format=="encrypted"||format=="ssh"||e.kind=="login").count(),"excludedSsh":if matches!(format,"csv"|"csv-view"|"bitwarden"){out.entries.iter().filter(|e|e.kind=="ssh").count()}else{0}}))
         })
     }
 
@@ -375,4 +384,18 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
         return Err("VAULT_FILE".into());
     }
     Ok(())
+}
+
+// Spreadsheet view only. Prefix every nonempty value as literal text so
+// whitespace, locale-specific formula markers and numeric IDs stay inert.
+fn spreadsheet_cell(value: &str) -> String {
+    if value.is_empty() { return String::new(); }
+    format!("'{}", value.replace(char::is_control, " "))
+}
+
+#[test]
+fn view_csv_keeps_cells_literal() {
+    assert_eq!(spreadsheet_cell(" =1+1"), "' =1+1");
+    assert_eq!(spreadsheet_cell("001"), "'001");
+    assert_eq!(spreadsheet_cell("a\r\nb"), "'a  b");
 }

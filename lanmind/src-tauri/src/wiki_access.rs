@@ -177,6 +177,8 @@ impl Database {
             workspace_id TEXT NOT NULL, token TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
             root_id TEXT NOT NULL, page_ids TEXT NOT NULL, include_descendants INTEGER NOT NULL,
             created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS wiki_cleanup_files (
+                workspace_id TEXT NOT NULL, name TEXT NOT NULL, file_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS wiki_assets (
             workspace_id TEXT NOT NULL, name TEXT NOT NULL, file_id TEXT NOT NULL UNIQUE,
             owner_id TEXT NOT NULL, PRIMARY KEY(workspace_id,name));",
@@ -374,7 +376,8 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
         if let Ok(files) = std::fs::read_dir(root) {
-            for file in files.flatten().filter(|f| f.path().is_file()) {
+            for file in files.flatten().filter(|f| f.file_type().is_ok_and(|kind|kind.is_file())) {
+                if crate::desktop_policy::check_path(&file.path()).is_err() { continue; }
                 let name = file.file_name().to_string_lossy().to_string();
                 let workspaces: HashSet<_> = rows
                     .iter()

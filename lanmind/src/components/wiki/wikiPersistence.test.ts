@@ -137,3 +137,21 @@ test('workspace changes preserve a queued edit for recovery after an in-flight s
   resetWikiQueue('queued-scope');
   assert.equal(readWikiConflictDraft('queued-scope')?.documents[0].content, 'recover this edit');
 });
+
+test('a retired Wiki queue cannot replace a newer successful save with a stale error', async t => {
+  setWorkspaceContext(scope);
+  let rejectOld!: (error: Error) => void;
+  let calls = 0;
+  t.mock.method(ApiService, 'saveWikiChanges', () => ++calls === 1
+    ? new Promise((_, reject) => { rejectOld = reject; }) : Promise.resolve({ documents: [doc('new')] }));
+  const old = enqueueWikiSave('reset', state([doc('old')]), [], scope);
+  const stale = enqueueWikiSave('reset', state([doc('stale')]), [], scope);
+  await new Promise(resolve => setImmediate(resolve));
+  resetWikiQueue('reset');
+  await enqueueWikiSave('reset', state([doc('new')]), [], scope);
+  rejectOld(new Error('late'));
+  await Promise.all([old, stale]);
+  assert.equal(calls, 2);
+  assert.equal(wikiSaveBlocked('reset'), false);
+  assert.equal(readWikiConflictDraft('reset'), null);
+});

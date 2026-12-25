@@ -9,6 +9,13 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+// Keep permits in the blocking closures until the I/O actually finishes.
+pub(crate) async fn blocking<T: Send + 'static>(work:impl FnOnce()->AiResult<T> + Send + 'static)->AiResult<T> {
+    static SLOTS:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(4);
+    let permit=SLOTS.acquire().await.map_err(|_|"文件处理不可用")?;
+    tokio::task::spawn_blocking(move || { let _permit=permit; work() }).await.map_err(|_|AiError::new("IO_ERROR","文件处理失败"))?
+}
+
 #[derive(Clone)]
 pub struct RootGrant {
     pub id: String,
@@ -69,6 +76,7 @@ impl RootGrant {
         }
         Ok(bytes)
     }
+    #[cfg(test)]
     pub fn read(&self, relative: &str) -> AiResult<Value> {
         let bytes = self.read_bytes(relative, 20_000_000)?;
         let fingerprint = hash(&bytes);
@@ -93,7 +101,7 @@ impl RootGrant {
         }
         Ok(json!({"items":items,"truncated":false}))
     }
-    pub fn search(&self, keyword: &str) -> AiResult<Value> {
+    pub fn search(&self, keyword: &str, cancel: &tokio_util::sync::CancellationToken) -> AiResult<Value> {
         self.check("root-check")?;
         if keyword.is_empty() || keyword.len() > 500 {
             return Err(AiError::new("INVALID_ARGUMENTS", "搜索词不能为空或过长"));
@@ -109,6 +117,7 @@ impl RootGrant {
                 .dir
                 .read_dir(if path.is_empty() { "." } else { &path })?
             {
+                if cancel.is_cancelled() { return Err(AiError::new("CANCELLED","搜索已取消")); }
                 visited += 1;
                 if visited > 5000 || matches.len() >= 100 {
                     return Ok(json!({"items":matches,"truncated":true}));
@@ -178,10 +187,15 @@ impl RootGrant {
         expected: Option<&str>,
         backup_dir: &Path,
     ) -> AiResult<Value> {
+        self.write_checked(path,bytes,expected,backup_dir,|| Ok(()))
+    }
+    pub fn write_checked(&self, path:&str,bytes:&[u8],expected:Option<&str>,backup_dir:&Path, check:impl Fn()->AiResult<()>) -> AiResult<Value> {
+        check()?;
         let preview = self.preview(path, bytes, expected)?;
         let relative = self.check(path)?;
         let backup = if expected.is_some() {
             let old = self.read_bytes(path, 20_000_000)?;
+            if Some(hash(&old).as_str())!=expected { return Err(AiError::new("FILE_CONFLICT","文件已变化")); }
             use base64::Engine;
             let protected =
                 crate::ai_secrets::protect(&base64::engine::general_purpose::STANDARD.encode(old))?;
@@ -205,6 +219,7 @@ impl RootGrant {
             file.sync_all()?;
             drop(file);
             self.preview(path, bytes, expected)?;
+            check()?;
             if expected.is_none() {
                 // Hard-link installation is atomic and refuses an independently created target.
                 self.dir.hard_link(&temp, &self.dir, &relative)?;
@@ -224,6 +239,9 @@ impl RootGrant {
         })();
         if result.is_err() {
             let _ = self.dir.remove_file(&temp);
+            if !installed {
+                if let Some(id)=&backup { let _=std::fs::remove_file(backup_dir.join(id)); }
+            }
             if installed {
                 return Err(AiError::new(
                     "OUTCOME_UNKNOWN",
@@ -288,7 +306,8 @@ pub fn safe_relative(raw: &str) -> AiResult<PathBuf> {
     }
     for part in raw.split(['/', '\\']) {
         let device = part.split('.').next().unwrap_or("").to_ascii_uppercase();
-        if part.is_empty()
+        if part.chars().any(char::is_control) || part.contains(['<','>','"','|','?','*'])
+            || part.is_empty()
             || part == ".."
             || part == "."
             || part.ends_with([' ', '.'])
@@ -402,6 +421,12 @@ mod tests {
         assert!(root
             .write("note.txt", b"duplicate", None, backups.path())
             .is_err());
+        let cancel_count=std::cell::Cell::new(0);
+        let check=|| {cancel_count.set(cancel_count.get()+1); if cancel_count.get()>1 {Err(AiError::new("CANCELLED","cancel"))}else{Ok(())}};
+        assert_eq!(root.write_checked("cancel.txt",b"new",None,backups.path(),check).unwrap_err().code,"CANCELLED");
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(),1);
+        let cancel=tokio_util::sync::CancellationToken::new(); cancel.cancel();
+        assert_eq!(root.search("note",&cancel).unwrap_err().code,"CANCELLED");
         let before = hash(b"original");
         root.preview("note.txt", b"planned", Some(&before)).unwrap();
         std::fs::write(directory.path().join("note.txt"), "external edit").unwrap();

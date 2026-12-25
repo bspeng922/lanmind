@@ -95,6 +95,15 @@ test('default shared names identify the owner and first entry shows sync feedbac
   await expect(menu.getByText('Initial sync complete', { exact: true })).toBeVisible();
 });
 
+test('workspace settings distinguish unsigned history from pending records', async ({ page }) => {
+  await page.goto('/tests/theme/index.html?view=workspace-management&locale=en-US&legacy=1');
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Workspace Settings', exact: true }).click();
+  await expect(page.getByText('LAN v6', { exact: true })).toBeVisible();
+  await expect(page.getByText(/7 unverified historical records/)).toBeVisible();
+  await expect(page.getByText(/3 operations are waiting.*2 rejections/)).toBeVisible();
+});
+
 test('an owner can confirm a shared name when sending an invitation', async ({ page }) => {
   await page.goto('/tests/theme/index.html?view=workspace-management&defaultName=1&locale=en-US');
   await page.getByRole('button', { name: 'Workspace', exact: true }).click();

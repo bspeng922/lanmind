@@ -14,7 +14,7 @@ import { ApiService, type TaskExportHistoryEntry, type TaskExportScope } from '.
 import { localizedError, tr, useLocale } from '../i18n';
 import { ThemeSelect, ThemeSelectOption } from './ThemeSelect';
 import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
+import { selectNativePath } from '../utils/nativeSelection';
 import { beginExportNotice } from '../utils/toast';
 import { ThemeCheckbox } from './ThemeCheckbox';
 import { getWorkspaceContext, sameWorkspace, scopedStorageKey, type WorkspaceContext } from '../utils/workspaceContext';
@@ -209,7 +209,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
     try {
       const legacyAttachments = includeAttachments && selectedFormat !== 'CSV' ? readLegacyAttachments(workspace) : {};
       if (selectedFormat === 'ARCHIVE') {
-        const path = await save({
+        const path = await selectNativePath('export_tasks', {
           title: tr('settings:exportSettings.title'),
           defaultPath: `lanmind_tasks_${new Date().toISOString().slice(0, 10)}.json`,
           filters: [{ name: formatLabel('ARCHIVE'), extensions: ['json'] }],
@@ -282,7 +282,7 @@ export const SettingsExportPanel: React.FC<SettingsExportPanelProps> = ({
         );
       }
 
-      const path = await save({
+      const path = await selectNativePath('save_task_export', {
         title: tr('settings:exportSettings.title'),
         defaultPath: `lanmind_export_${timestamp}.${extension}`,
         filters: [{ name: selectedFormat, extensions: [extension] }],

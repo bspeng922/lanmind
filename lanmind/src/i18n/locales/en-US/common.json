@@ -142,6 +142,8 @@
   "excelPreview.sheet": "Sheet",
   "excelPreview.rowsColumns": "{{value0}} rows × {{value1}} columns",
   "excelPreview.searchCellContents": "Search cell contents...",
+  "excelPreview.truncated": "Preview truncated. Row and column limits vary by sheet, up to 1,000 rows, 1,024 columns and 100,000 cells in total.",
+  "excelPreview.tooLarge": "This workbook exceeds 32 MB. Open it in a spreadsheet app.",
   "excelPreview.matches": "{{value0}} matches",
   "excelPreview.copyCellContent": "Copy cell content",
   "excelPreview.thisSheetIsEmpty": "This sheet is empty",

@@ -57,6 +57,8 @@ async fn login_cookie(client: &reqwest::Client, url: &str) -> String {
 async fn read_only_network_rejects_writes_and_requires_a_same_origin_session() {
     let (url, db, server) = server(true).await;
     let client = reqwest::Client::new();
+    assert_eq!(client.get(format!("{url}/api/tasks")).header(header::HOST,"outside.example").send().await.unwrap().status(), StatusCode::FORBIDDEN);
+    assert_eq!(client.post(format!("{url}/api/session")).json(&json!({"password":"a".repeat(4096)})).send().await.unwrap().status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(client.get(format!("{url}/api/tasks")).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
     let cookie = login_cookie(&client, &url).await;
     let boot: Value = client.get(format!("{url}/api/bootstrap")).header(header::COOKIE, &cookie).send().await.unwrap().json().await.unwrap();

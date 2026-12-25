@@ -159,8 +159,10 @@ test('an IPC read failure shields the interface until a successful retry', async
   const dialog = page.getByRole('dialog', { name: '程序锁定' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('alert')).toHaveText('无法读取本机锁定状态');
+  const retry = dialog.getByRole('button', { name: '重新读取', exact: true });
+  await expect(retry).toBeVisible();
   await page.evaluate(() => { (window as any).__appLockFixture.failReads = false; });
-  await dialog.getByRole('button', { name: '重新读取' }).click();
+  await retry.click();
   await expect(dialog).not.toBeVisible();
 });
 
@@ -183,13 +185,17 @@ test('startup read failures stay shielded without a lock-check page, then recove
 
 test('persistent startup failure remains shielded and offers an explicit retry', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-08T12:00:00Z') });
+  // Keep the automatic one-second poll from recovering before the manual retry.
+  await page.clock.pauseAt(new Date('2026-10-08T12:00:01Z'));
   await page.goto('/tests/theme/index.html?view=app-lock&initial-read-error');
   await page.clock.runFor(5_000);
   const dialog = page.getByRole('dialog', { name: '程序锁定' });
   await expect(dialog.getByRole('alert')).toHaveText('无法读取本机锁定状态');
   expect(await page.getByLabel('任务草稿').evaluate((node) => Boolean(node.closest('[inert]')))).toBe(true);
+  const retry = dialog.getByRole('button', { name: '重新读取', exact: true });
+  await expect(retry).toBeVisible();
   await page.evaluate(() => { (window as any).__appLockFixture.failReads = false; });
-  await dialog.getByRole('button', { name: '重新读取' }).click();
+  await retry.click();
   await expect(dialog).not.toBeVisible();
 });
 

@@ -10,7 +10,7 @@
  *   - Supports full Wiki export preserving complete hierarchical folder structure
  *   - Synchronizes referenced images and file attachments into 'assets/'
  *   - Rewrites relative asset links based on folder depth (e.g. '../assets/...') for universal compatibility
- *   - Uses Tauri native save dialog + '@tauri-apps/plugin-fs' on desktop
+ *   - Uses a native single-use save selection on desktop
  *   - Falls back to HTML5 Blob download in web environments
  *   - Deterministic and pure; no class state
  */
@@ -90,58 +90,32 @@ function resolveDocExportPath(
   doc: WikiDocument,
   docsMap: Map<string, WikiDocument>,
   childrenMap: Map<string, WikiDocument[]>,
-  memo: Map<string, { folderPath: string; filePath: string; depth: number }>
+  memo: Map<string, { folderPath: string; filePath: string; depth: number }>,
+  names: Map<string, Map<string, number>>,
+  visiting = new Set<string>()
 ): { folderPath: string; filePath: string; depth: number } {
-  if (memo.has(doc.id)) {
-    return memo.get(doc.id)!;
-  }
-
-  const safeTitle = sanitizeAssetFileName(doc.title) || '未命名文档';
-  const hasChildren = (childrenMap.get(doc.id) || []).length > 0;
-
-  if (!doc.parentId || !docsMap.has(doc.parentId)) {
-    // Root level
-    if (hasChildren) {
-      const result = {
-        folderPath: safeTitle,
-        filePath: `${safeTitle}/${safeTitle}.md`,
-        depth: 1,
-      };
-      memo.set(doc.id, result);
-      return result;
-    }
-    const result = {
-      folderPath: '',
-      filePath: `${safeTitle}.md`,
-      depth: 0,
-    };
-    memo.set(doc.id, result);
-    return result;
-  }
-
-  // Child level
-  const parent = docsMap.get(doc.parentId)!;
-  const parentResolved = resolveDocExportPath(parent, docsMap, childrenMap, memo);
-
-  const currentFolder = parentResolved.folderPath
-    ? `${parentResolved.folderPath}/${safeTitle}`
-    : safeTitle;
-
-  if (hasChildren) {
-    const result = {
-      folderPath: currentFolder,
-      filePath: `${currentFolder}/${safeTitle}.md`,
-      depth: parentResolved.depth + 1,
-    };
-    memo.set(doc.id, result);
-    return result;
-  }
-
-  const result = {
-    folderPath: parentResolved.folderPath,
-    filePath: parentResolved.folderPath ? `${parentResolved.folderPath}/${safeTitle}.md` : `${safeTitle}.md`,
-    depth: parentResolved.depth,
-  };
+  const saved = memo.get(doc.id);
+  if (saved) return saved;
+  if (visiting.has(doc.id) || visiting.size >= 64) throw new Error('Invalid or excessively deep Wiki hierarchy');
+  visiting.add(doc.id);
+  const parent = doc.parentId ? docsMap.get(doc.parentId) : undefined;
+  const folder = parent ? resolveDocExportPath(parent, docsMap, childrenMap, memo, names, visiting).folderPath : '';
+  const hasChildren = childrenMap.has(doc.id);
+  const used = names.get(folder) ?? new Map<string, number>();
+  names.set(folder, used);
+  const base = sanitizeAssetFileName(doc.title).replace(/[. ]+$/, '') || '未命名文档';
+  const entry = (title: string) => (title + (hasChildren ? '' : '.md')).toLowerCase();
+  let title = base;
+  let suffix = used.get(entry(base)) ?? 2;
+  while (used.has(entry(title))) title = `${base} (${suffix++})`;
+  used.set(entry(title), 2);
+  used.set(entry(base), suffix);
+  const folderPath = hasChildren ? [folder, title].filter(Boolean).join('/') : folder;
+  const depth = folderPath ? folderPath.split('/').length : 0;
+  if (depth > 64) throw new Error('Wiki hierarchy too deep');
+  const name = `${title}.md`;
+  if (hasChildren) names.set(folderPath, new Map([[name.toLowerCase(), 2]]));
+  const result = { folderPath, filePath: [folderPath, name].filter(Boolean).join('/'), depth };
   memo.set(doc.id, result);
   return result;
 }
@@ -220,13 +194,15 @@ export async function exportAllWikiDocuments(
     childrenMap.set(pId, list);
   });
 
+  if (docsMap.size !== documents.length) throw new Error('Duplicate Wiki document ID');
+  const names = new Map([['', new Map([['assets', 2]])]]);
   const pathMemo = new Map<string, { folderPath: string; filePath: string; depth: number }>();
   const zip = new ZipArchive();
   const referencedAssets = new Map<string, string>();
 
   // 1. Process documents and write markdown files
   for (const doc of documents) {
-    const { filePath, depth } = resolveDocExportPath(doc, docsMap, childrenMap, pathMemo);
+    const { filePath, depth } = resolveDocExportPath(doc, docsMap, childrenMap, pathMemo, names);
     const projectName = doc.projectId ? projectMap.get(doc.projectId) : undefined;
     const content = canonicalizeWikiAssetUrls(doc.content);
     const paths = collectMarkdownAssetPaths(content);

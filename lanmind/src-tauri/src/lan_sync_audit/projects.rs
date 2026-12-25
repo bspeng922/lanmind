@@ -140,9 +140,10 @@ scenario!(p12_project_file_metadata, "项目文件索引保留路径、来源和
 scenario!(p13_project_folder_delete, "远端项目目录删除时一并移除目录下的文件", {
     let (alice,bob) = peers();
     let p = project(&alice, &["bob"], &[]);
-    let f = folder(&alice, &p, "Reports");
-    let child = file(&alice, &p, "Reports/sub/data.pdf");
-    let other = file(&alice, &p, "Outside/data.pdf");
+    let f = folder(&alice, &p, "Reports_100%");
+    let child = file(&alice, &p, "Reports_100%/sub/data.pdf");
+    let other = file(&alice, &p, "ReportsX1000/data.pdf");
+    assert_eq!(alice.project_folder_descendant_files(&f.id).unwrap(), vec![(p.id.clone(), child.id.clone())]);
     drain(&alice, &bob).unwrap();
     alice.delete_project_folder(&f.id, "alice").unwrap();
     drain(&alice, &bob).expect("CHECK: remote folder tombstone");
@@ -194,4 +195,36 @@ scenario!(p18_wiki_module_resume, "接收端 Wiki 模块恢复后补传项目文
     bob.set_feature_enabled("wiki", true).unwrap();
     drain(&alice, &bob).expect("CHECK: Wiki backlog restored");
     assert!(bob.wiki_page("delayed-wiki", "bob").is_ok());
+});
+
+scenario!(o20_wiki_concurrent_delete_and_create, "离线创建子页与删除父页的两种顺序都保留可访问子页", {
+    let (alice,bob)=peers();
+    let parent=wiki(&alice,"alice","gone",None,None);
+    drain(&alice,&bob).unwrap();
+    remove_wiki(&alice,"alice",&parent);
+    for id in ["child-a","child-b"] { wiki(&bob,"bob",id,Some("gone"),None); }
+    drain(&alice,&bob).unwrap();
+    drain(&bob,&alice).unwrap();
+    for (db,user) in [(&alice,"alice"),(&bob,"bob")] {
+        assert!(db.wiki_page("gone",user).is_err());
+        for id in ["child-a","child-b"] {
+            assert!(db.wiki_page(id,user).unwrap()["parentId"].is_null());
+            assert!(db.wiki_pages(user).unwrap().iter().any(|p|p["id"]==id));
+        }
+    }
+});
+scenario!(o21_wiki_promoted_child_keeps_project_visibility, "提到顶层的子页在再次编辑后沿用原项目可见范围", {
+    let (alice,_bob)=peers();
+    let p=project(&alice,&[],&[]);
+    wiki(&alice,"alice","restricted",None,Some(&p.id));
+    wiki(&alice,"alice","note",Some("restricted"),None);
+    alice.conn.execute("UPDATE wiki_documents SET deleted=1 WHERE id='restricted'",[]).unwrap();
+    alice.reconcile_wiki_tree("restricted").unwrap();
+    let mut doc=alice.wiki_page("note","alice").unwrap();
+    assert!(doc["parentId"].is_null());
+    doc["content"]=json!("edited");
+    alice.save_wiki_changes(&json!({"changes":[{"document":doc,"expectedVersion":doc["version"]}]}),"alice").unwrap();
+    assert_eq!(alice.wiki_page("note","alice").unwrap()["content"],"edited");
+    assert!(alice.wiki_page("note","bob").is_err());
+    assert!(!alice.wiki_pages("bob").unwrap().iter().any(|p|p["id"]=="note"));
 });

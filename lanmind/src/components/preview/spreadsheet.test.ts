@@ -25,3 +25,21 @@ test('offset and empty worksheets preserve their displayed data', () => {
     sheet['!ref'] = 'C30:C31';
     assert.deepEqual(sheetGrid(sheet).rows, [['offset'], ['next']]);
 });
+
+test('wide previews respect the offset, column and total cell budgets', () => {
+    const grid = sheetGrid({ '!ref': 'C2:XFD1048576', C2: { v: 'first', t: 's' } });
+    assert.equal(grid.rows[0][0], 'first');
+    assert.equal(grid.maxCols, 256);
+    assert.ok(grid.maxCols * grid.rows.length <= 100000);
+    assert.ok(grid.truncated);
+    const wide = sheetGrid({ '!ref': 'A1:AMJ1', AMJ1: { v: 'end', t: 's' } });
+    assert.equal(wide.rows[0][1023], 'end');
+    assert.equal(wide.truncated, false);
+    const medium = sheetGrid({ '!ref': 'A1:XFD200', A1: { v: 'first', t: 's' } });
+    assert.equal(medium.maxCols, 500);
+    assert.equal(medium.rows.length, 200);
+    assert.equal(medium.truncated, true);
+    const single = sheetGrid({ '!ref': 'XFD1:XFD1', XFD1: { v: 'last', t: 's' } });
+    assert.deepEqual(single.rows, [['last']]);
+    assert.equal(single.truncated, false);
+});

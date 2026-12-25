@@ -134,12 +134,22 @@ test('editing beside live formulas preserves all delimiter forms and supports un
   expect(changed).toContain('Added'); expect(changed).toContain('$\\sqrt{x}$'); expect(changed).toContain('\\(a+b\\)');
   expect(changed).toContain('\\['); expect(changed.match(/Inline/g)).toHaveLength(1);
   expect(changed).not.toMatch(/wiki-rich|rich-math|<svg/);
-  await chooseWikiEditorMode(page, 'live'); await page.keyboard.press('Control+z'); await openWikiSource(page);
+  await chooseWikiEditorMode(page, 'live'); await page.keyboard.press('ControlOrMeta+z'); await openWikiSource(page);
   await expect(body).not.toHaveValue(/Added/);
 });
 
-test('Wiki and AI code blocks share language highlighting, theme colors and exact code copying', async ({ page }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+test('Wiki and AI code blocks share language highlighting, theme colors and exact code copying', async ({ page, browserName }) => {
+  if (browserName === 'webkit') {
+    // WebKit does not expose the clipboard-write permission in Playwright.
+    await page.addInitScript(() => {
+      let copied = '';
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async (text: string) => { copied = text; }, readText: async () => copied,
+      } });
+    });
+  } else {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
   await page.goto('/tests/theme/rich.html?theme=dark'); await page.waitForFunction(() => (window as any).setRichContent);
   const source = 'const value: number = 42;\nconsole.log("Hello <world>", value);';
   await page.evaluate(value => (window as any).setRichContent(value), fence('ts', source) + '\n\n' + fence('ps1', '$value = Get-Content "file.txt"'));

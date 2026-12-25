@@ -31,6 +31,9 @@ struct LockState {
     config: AppLockConfig,
     last_activity: Instant,
     locked: bool,
+    failures: u8,
+    retry_at: Option<Instant>,
+    verifying: bool,
     revision: u64,
 }
 
@@ -68,6 +71,9 @@ impl AppLockRuntime {
             config,
             last_activity: Instant::now(),
             locked,
+            failures: 0,
+            retry_at: None,
+            verifying: false,
             revision: 0,
         }))
     }
@@ -133,15 +139,31 @@ impl AppLockRuntime {
         Ok(state.status())
     }
     pub fn unlock(&self, password: &str) -> Result<AppLockStatus, String> {
-        let hash = self.config()?.password_hash;
-        if !verify_password(password, &hash) {
-            return Err("解锁密码不正确".into());
-        }
+        let hash = {
+            let mut state = self.0.lock().map_err(|_| "锁定状态暂时不可用")?;
+            if state.verifying || state.retry_at.is_some_and(|at|Instant::now()<at) {
+                return Err("请稍后再尝试解锁".into());
+            }
+            state.verifying = true;
+            state.config.password_hash.clone()
+        };
+        let verified = verify_password(password, &hash);
         let mut state = self.0.lock().map_err(|_| "锁定状态暂时不可用")?;
+        state.verifying = false;
         // Configuration changes during password verification cannot bypass a new hash.
         if state.config.password_hash != hash {
             return Err("密码已更新，请重新输入".into());
         }
+        if !verified {
+            state.failures = state.failures.saturating_add(1);
+            if state.failures >= 5 {
+                let seconds = 1u64 << (state.failures - 5).min(5);
+                state.retry_at = Some(Instant::now() + Duration::from_secs(seconds));
+            }
+            return Err("解锁密码不正确".into());
+        }
+        state.failures = 0;
+        state.retry_at = None;
         state.locked = false;
         state.last_activity = Instant::now();
         state.revision += 1;

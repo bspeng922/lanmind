@@ -411,7 +411,11 @@ fn ai_runs_are_idempotent_keep_multiround_history_and_branch_without_duplicate_u
             .code,
         "RUN_BUSY"
     );
+    assert!(db.ai_edit_user_message(&conv.id,&run.user_message_id,"busy").is_err());
     finish(&db, &run, "Stored 42");
+    assert!(db.ai_edit_user_message(&conv.id,&run.assistant_message_id,"answer").is_err());
+    let edited = db.ai_edit_user_message(&conv.id,&run.user_message_id,"Remember: my code is 42").unwrap();
+    assert!(edited.model_content.is_none());
     let second = request(
         &db.ai_conversation(&conv.id).unwrap(),
         &r,

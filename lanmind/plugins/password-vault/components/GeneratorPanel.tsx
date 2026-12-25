@@ -1,6 +1,6 @@
 import { UiSlider } from '../../../src/components/ui/UiSlider';
 /**
- * GeneratorPanel — Password generator modal with rule configuration and persistent history.
+ * GeneratorPanel — Password generator modal with rule configuration and in-memory history.
  *
  * CALLING SPEC:
  *   <GeneratorPanel
@@ -35,34 +35,10 @@ export interface GeneratedPasswordRecord {
   createdAt: number;
 }
 
-const STORAGE_KEY_GENERATOR_HISTORY = 'lanmind_vault_generator_history';
 const MAX_HISTORY_ITEMS = 50;
 
-export function loadGeneratorHistory(): GeneratedPasswordRecord[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_GENERATOR_HISTORY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter(
-        (item) => item && typeof item.password === 'string' && typeof item.createdAt === 'number'
-      );
-    }
-  } catch {
-    // ignore parse errors
-  }
-  return [];
-}
-
-export function saveGeneratorHistory(records: GeneratedPasswordRecord[]) {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY_GENERATOR_HISTORY,
-      JSON.stringify(records.slice(0, MAX_HISTORY_ITEMS))
-    );
-  } catch {
-    // ignore quota errors
-  }
+export function addGeneratedPassword(records: GeneratedPasswordRecord[], record: GeneratedPasswordRecord) {
+  return [record, ...records.filter(item => item.password !== record.password)].slice(0, MAX_HISTORY_ITEMS);
 }
 
 /**
@@ -172,9 +148,7 @@ export function GeneratorPanel({
   const [password, setPassword] = useState('');
   const [notice, setNotice] = useState('');
   const [activeTab, setActiveTab] = useState<'settings' | 'history'>('settings');
-  const [history, setHistory] = useState<GeneratedPasswordRecord[]>(() =>
-    loadGeneratorHistory()
-  );
+  const [history, setHistory] = useState<GeneratedPasswordRecord[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -190,14 +164,7 @@ export function GeneratorPanel({
         password: next,
         createdAt: Date.now(),
       };
-      setHistory((prev) => {
-        const updated = [newRecord, ...prev.filter((r) => r.password !== next)].slice(
-          0,
-          MAX_HISTORY_ITEMS
-        );
-        saveGeneratorHistory(updated);
-        return updated;
-      });
+      setHistory(prev => addGeneratedPassword(prev, newRecord));
     } catch (e) {
       setError(vaultError(e));
     } finally {
@@ -211,7 +178,6 @@ export function GeneratorPanel({
   }, []);
 
   const handleClearHistory = () => {
-    saveGeneratorHistory([]);
     setHistory([]);
   };
 

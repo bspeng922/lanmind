@@ -29,6 +29,7 @@ struct ActiveRun {
     scope: WorkspaceContext,
     cancel: CancellationToken,
     image_model: Option<(ModelRef, i64)>,
+    root_ids: Vec<String>,
     data: Mutex<LiveData>,
     notify: Notify,
 }
@@ -55,6 +56,14 @@ pub fn scoped<T>(
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})
 }
+fn ordinary_document(path: &str) -> bool {
+    if path.split(['/', '\\']).any(|part| part.is_empty() || part.starts_with('.') || part.contains(':') || part.ends_with([' ', '.'])) {
+        return false;
+    }
+    path.rsplit_once('.').is_some_and(|(_, ext)| matches!(ext.to_ascii_lowercase().as_str(),
+        "txt" | "md" | "csv" | "pdf" | "docx" | "xlsx" | "pptx"))
+}
+
 fn file_tools() -> Vec<Value> {
     vec![
     tool("list_directory","List files inside an authorized root. path may be empty.",json!({"rootId":{"type":"string"},"path":{"type":"string"}}),&["rootId","path"]),
@@ -93,12 +102,9 @@ fn arg<'a>(args: &'a Value, key: &str) -> AiResult<&'a str> {
 }
 
 impl AiRuntime {
-    pub fn cancel_runs(&self) {
-        self.wiki_polish.cancel_matching(|_, _| true);
-        if let Ok(active) = self.active.lock() {
-            for run in active.values() {
-                run.cancel.cancel();
-            }
+    pub fn cancel_root(&self,scope:&WorkspaceContext,id:&str) {
+        if let Ok(active)=self.active.lock() {
+            for run in active.values().filter(|run|same_scope(&run.scope,scope) && run.root_ids.iter().any(|root|root==id)) { run.cancel.cancel(); }
         }
     }
     pub fn cancel_stale(&self, scope: &WorkspaceContext) {
@@ -248,7 +254,9 @@ impl AiRuntime {
                         }
                         skills.push(e);
                     }
+                    let mut seen=std::collections::HashSet::new();
                     for id in &request.mcp_ids {
+                        if !seen.insert(id) { continue; }
                         let e = db.ai_extension(id)?;
                         if !e.enabled || e.kind != "mcp" {
                             return Err(AiError::new("EXTENSION_UNAVAILABLE", "MCP 已停用"));
@@ -298,6 +306,7 @@ impl AiRuntime {
             scope: scope.clone(),
             cancel: lifetime.child_token(),
             image_model,
+            root_ids: request.root_ids.clone(),
             data: Mutex::new(LiveData {
                 run: run.clone(),
                 message,
@@ -756,6 +765,9 @@ async fn execute(
     if agent {
         tools.extend(crate::mcp::ai_tool_specs());
         tools.extend(common_tools());
+        if read_only {
+            tools.retain(|spec|spec["function"]["name"].as_str().is_some_and(|name|name!="ask_user" && !crate::mcp::ai_business_write(name)));
+        }
         if request.mode == "files" && !request.root_ids.is_empty() {
             tools.extend(file_tools());
         }
@@ -1020,7 +1032,7 @@ async fn execute_tool(
     let business_write = crate::mcp::ai_business_write(name);
     let external_write = session.as_ref().is_some_and(|(s, n)| !s.readonly(n));
     let write = file_write || business_write || external_write;
-    if write && read_only {
+    if (write || name=="ask_user") && read_only {
         return Err(AiError::new(
             "WRITE_DISABLED",
             "此次定时执行或回答重新生成仅允许读取，请发起新的明确写入请求",
@@ -1083,13 +1095,17 @@ async fn execute_tool(
     let detail = if let Some(preview) = &business_preview {
         preview.clone()
     } else if let (Some(root), Some(bytes)) = (&root, &bytes) {
-        root.preview(arg(&args, "path")?, bytes, args["expectedHash"].as_str())?
+        let root=root.clone();
+        let path=arg(&args,"path")?.to_owned();
+        let expected=args["expectedHash"].as_str().map(str::to_owned);
+        let bytes=bytes.clone();
+        crate::ai_files::blocking(move ||root.preview(&path,&bytes,expected.as_deref())).await?
     } else {
         json!({"tool":name,"arguments":args,"external":session.is_some()})
     };
     let create_preapproved = root.as_ref().is_some_and(|r| r.create)
-        && ((name == "write_file" || name == "export_document") && detail["action"] == "create"
-            || name == "create_directory");
+        && matches!(name, "write_file" | "export_document") && detail["action"] == "create"
+        && args["path"].as_str().is_some_and(ordinary_document);
     if write && !create_preapproved {
         let decision = wait_decision(app, db, active, call_id, detail, false).await?;
         if decision["approved"] != true {
@@ -1114,15 +1130,8 @@ async fn execute_tool(
             }
             Ok(())
         })?;
-        let current = McpSession::connect(
-            session.extension.clone(),
-            scoped(db, &active.scope, |db| {
-                db.ai_extension_secret(&session.extension.id)
-            })?,
-            &active.cancel,
-        )
-        .await?;
-        if current.tools.get(remote) != session.tools.get(remote) {
+        let current=session.discover(&active.cancel).await?;
+        if current.get(remote) != session.tools.get(remote) {
             return Err(AiError::new(
                 "TOOL_CHANGED",
                 "MCP 工具定义已变化，请重新发现并审批",
@@ -1214,16 +1223,30 @@ async fn execute_tool(
         "run_javascript" => {
             crate::ai_script::run(arg(&args, "script")?, &args["input"], &active.cancel).await
         }
-        "list_directory" => root.as_ref().unwrap().list(arg(&args, "path")?),
-        "read_file" => root.as_ref().unwrap().read(arg(&args, "path")?),
-        "search_files" => root.as_ref().unwrap().search(arg(&args, "keyword")?),
-        "write_file" | "export_document" => root.as_ref().unwrap().write(
-            arg(&args, "path")?,
-            bytes.as_ref().unwrap(),
-            args["expectedHash"].as_str(),
-            &backup_dir,
-        ),
-        "create_directory" => root.as_ref().unwrap().mkdir(arg(&args, "path")?),
+        "read_file" => {
+            let root=root.unwrap(); let path=arg(&args,"path")?.to_owned(); let relative=path.clone();
+            let (bytes,digest)=crate::ai_files::blocking(move || {
+                let bytes=root.read_bytes(&relative,20_000_000)?;
+                let digest=hash(&bytes); Ok((bytes,digest))
+            }).await?;
+            let text=crate::ai_script::document(&path,&bytes,&active.cancel).await?;
+            valid(app,db,active)?;
+            Ok(json!({"path":path,"sha256":digest,"content":text,"untrusted":true}))
+        }
+        "list_directory" | "search_files" | "create_directory" | "write_file" | "export_document" => {
+            let root=root.unwrap(); let args=args.clone(); let op=name.to_owned();
+            let cancel=active.cancel.clone();
+            crate::ai_files::blocking(move || {
+                let check=|| if cancel.is_cancelled() { Err(AiError::new("CANCELLED","任务已取消")) } else {Ok(())};
+                check()?;
+                match op.as_str() {
+                    "search_files"=>root.search(arg(&args,"keyword")?,&cancel),
+                    "list_directory"=>root.list(arg(&args,"path")?),
+                    "create_directory"=>root.mkdir(arg(&args,"path")?),
+                    _=>root.write_checked(arg(&args,"path")?,bytes.as_ref().unwrap(),args["expectedHash"].as_str(),&backup_dir,check),
+                }
+            }).await
+        }
         _ => {
             if let Some((session, remote)) = session {
                 session.call(&remote, args.clone(), &active.cancel).await

@@ -57,9 +57,7 @@ fn patch_rejects_immutable_fields() {
 
 #[test]
 fn bearer_middleware_rejects_missing_or_incorrect_tokens() {
-    let state = AuthState {
-        token: Arc::new(Mutex::new("test-token".into())),
-    };
+    let state = AuthState::new(Arc::new(Mutex::new("test-token".into())));
     for authorization in [None, Some("Bearer wrong-token")] {
         let mut request = Request::builder().uri("/mcp");
         if let Some(value) = authorization {
@@ -74,6 +72,20 @@ fn bearer_middleware_rejects_missing_or_incorrect_tokens() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(authorized(&state, &request), Ok(()));
+}
+
+#[test]
+fn mcp_failed_authentication_window_is_per_peer_and_expires() {
+    let state = AuthState::new(Arc::new(Mutex::new("test-token".into())));
+    let ip = std::net::IpAddr::from([127, 0, 0, 1]);
+    let request = Request::builder().uri("/mcp").body(Body::empty()).unwrap();
+    for _ in 0..12 {
+        assert_eq!(state.admit(ip, &request), Err(StatusCode::UNAUTHORIZED));
+    }
+    assert_eq!(state.admit(ip, &request), Err(StatusCode::TOO_MANY_REQUESTS));
+    assert_eq!(state.admit([127, 0, 0, 2].into(), &request), Err(StatusCode::UNAUTHORIZED));
+    state.failures.lock().unwrap().get_mut(&ip).unwrap().0 -= std::time::Duration::from_secs(61);
+    assert_eq!(state.admit(ip, &request), Err(StatusCode::UNAUTHORIZED));
 }
 
 #[test]
@@ -133,9 +145,7 @@ impl TestHarness {
         let router = Router::new()
             .nest_service("/mcp", service)
             .layer(middleware::from_fn_with_state(
-                AuthState {
-                    token: Arc::new(Mutex::new(token.clone())),
-                },
+                AuthState::new(Arc::new(Mutex::new(token.clone()))),
                 authenticate,
             ));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -146,7 +156,7 @@ impl TestHarness {
         let server = tokio::spawn({
             let shutdown = cancellation.clone();
             async move {
-                let _ = axum::serve(listener, router)
+                let _ = axum::serve(listener, router.into_make_service_with_connect_info::<std::net::SocketAddr>())
                     .with_graceful_shutdown(async move { shutdown.cancelled_owned().await })
                     .await;
             }

@@ -216,7 +216,7 @@ fn validate_metadata(metadata: &SignedMetadata, publisher_id: String) -> Result<
         || m.name
             .get(&m.default_locale)
             .is_none_or(|name| name.trim().is_empty())
-        || m.name.values().any(|s| s.len() > 300)
+        || m.name.values().any(|s| s.len() > 300 || s.chars().any(char::is_control))
         || m.description.values().any(|s| s.len() > 4000)
         || m.name.len() > 32
         || m.description.len() > 32
@@ -506,18 +506,15 @@ fn inspect_source(
             entries.push((index, name));
         }
     }
-    let manifest_name = if entries.iter().any(|(_, name)| name == "manifest.json") {
-        "manifest.json".to_owned()
-    } else {
-        let candidates: Vec<_> = entries
-            .iter()
-            .filter(|(_, name)| name.ends_with("/manifest.json") && name.split('/').count() == 2)
-            .collect();
-        if candidates.len() != 1 {
-            return Err(fail("INVALID_PACKAGE"));
-        }
-        candidates[0].1.clone()
-    };
+    let mut manifests = entries.iter().filter(|(_, name)| {
+        name.rsplit('/').next().is_some_and(|leaf| leaf.eq_ignore_ascii_case("manifest.json"))
+            && name.split('/').count() <= 2
+    });
+    let (_, manifest_name) = manifests.next().ok_or_else(|| fail("INVALID_PACKAGE"))?;
+    if manifests.next().is_some() || manifest_name.rsplit('/').next() != Some("manifest.json") {
+        return Err(fail("INVALID_PACKAGE"));
+    }
+    let manifest_name = manifest_name.clone();
     let prefix = manifest_name
         .strip_suffix("manifest.json")
         .unwrap_or_default();
@@ -526,7 +523,7 @@ fn inspect_source(
     }
     if entries
         .iter()
-        .any(|(_, name)| name == &format!("{prefix}signature.json"))
+        .any(|(_, name)| name.eq_ignore_ascii_case(&format!("{prefix}signature.json")))
     {
         return Err(fail("SIGNATURE"));
     }

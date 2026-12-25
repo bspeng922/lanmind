@@ -363,7 +363,9 @@ pub(crate) fn save_task_export(
         };
         Ok((exported_by, project_name))
     })?;
-    crate::save_text_file(path, content)?;
+    let before = state.app_lock.status()?.revision;
+    crate::desktop_policy::consume(&state, &workspace_context, "save_task_export", &path)?;
+    crate::desktop_policy::publish_export(&state, &workspace_context, before, std::path::Path::new(&path), content.as_bytes())?;
     Ok(record_task_export(
         &state,
         &workspace_context,

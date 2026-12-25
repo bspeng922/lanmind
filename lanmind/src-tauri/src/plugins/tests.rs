@@ -438,6 +438,9 @@ fn plugin_business_writes_require_grants_versions_and_current_workspace_and_are_
     .unwrap();
     let id = created["task"]["id"].as_str().unwrap();
     let version = created["task"]["version"].as_i64().unwrap();
+    assert_eq!(runtime::execute_authorized(&db, &session, "tasks.create",
+        json!({"title":"Created by a plugin"}), "create").unwrap_err(), fail("DUPLICATE_REQUEST"));
+    assert_eq!(db.tasks(Some(&scope.user_id)).unwrap().len(), 1);
     runtime::execute_authorized(
         &db,
         &session,
@@ -751,6 +754,13 @@ fn plugin_source_archives_reject_traversal_ambiguous_roots_and_present_bad_signa
             inspect(&path, None, &CancellationToken::new()).is_err(),
             "{name}"
         );
+    }
+    for (prefix, name) in [("", "other/manifest.json"), ("", "other/MANIFEST.json"),
+        ("", "Signature.JSON"), ("wrapper/", "wrapper/SIGNATURE.json")] {
+        let destination = temp.path().join("unpacked");
+        source_archive(&path, prefix, Some((name, b"{}")));
+        assert!(inspect(&path, Some(&destination), &CancellationToken::new()).is_err(), "{name}");
+        assert!(!destination.join("index.html").exists());
     }
     source_archive(&path, "", Some(("signature.json", b"{}")));
     assert_eq!(

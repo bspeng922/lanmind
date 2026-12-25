@@ -119,9 +119,12 @@ export function installWikiRichPreview(editor: Vditor): () => void {
         const code = block.querySelector(':scope > pre > code, :scope > .wiki-rich-source > pre > code'); if (!code) return;
         language = (block.getAttribute('data-type') === 'math-block' ? 'math' : code.className.replace('language-', '')).trim().toLowerCase();
         source = code.textContent || '';
+        let width = 3;
+        for (const run of source.match(/`+/g) ?? []) width = Math.max(width, run.length + 1);
+        const fence = '`'.repeat(width);
         if (signatures.get(block) === JSON.stringify([language, source]) && block.querySelector(':scope > .wiki-rich-preview')) return;
         html = ['math', 'latex', 'tex'].includes(language) ? `<div class="rich-math-display">${sanitizeRichHtml(renderMath(source, true))}</div>`
-          : renderWikiMarkdown(`\`\`\`${language}\n${source}\n\`\`\``, true);
+          : renderWikiMarkdown(`${fence}${language.replace(/[`\r\n]/g, '')}\n${source}\n${fence}`, true);
       }
       const signature = JSON.stringify([language, source]);
       unwrap(block);

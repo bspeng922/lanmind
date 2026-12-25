@@ -5,6 +5,68 @@ use rusqlite::params;
 use std::collections::HashSet;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
+#[derive(Default)]
+pub(super) struct RequestTracker {
+    active: HashSet<String>,
+    recent: HashSet<String>,
+    completed: std::collections::VecDeque<(std::time::Instant, String)>,
+}
+
+struct RequestGuard {
+    requests: Arc<Mutex<RequestTracker>>,
+    id: String,
+}
+
+impl RequestGuard {
+    fn start(requests: Arc<Mutex<RequestTracker>>, id: &str) -> Result<Self> {
+        let mut tracker = requests.lock().map_err(|_| fail("STATE"))?;
+        while tracker.completed.front().is_some_and(|(time, _)| time.elapsed().as_secs() >= 120) {
+            if let Some((_, old)) = tracker.completed.pop_front() {
+                tracker.recent.remove(&old);
+            }
+        }
+        if tracker.active.contains(id) || tracker.recent.contains(id) {
+            return Err(fail("DUPLICATE_REQUEST"));
+        }
+        if tracker.active.len() >= 64 {
+            return Err(fail("SESSION_LIMIT"));
+        }
+        tracker.active.insert(id.to_owned());
+        drop(tracker);
+        Ok(Self { requests, id: id.to_owned() })
+    }
+}
+
+impl Drop for RequestGuard {
+    fn drop(&mut self) {
+        if let Ok(mut tracker) = self.requests.lock() {
+            tracker.active.remove(&self.id);
+            if tracker.completed.len() >= 4096 {
+                if let Some((_, old)) = tracker.completed.pop_front() {
+                    tracker.recent.remove(&old);
+                }
+            }
+            tracker.recent.insert(self.id.clone());
+            tracker.completed.push_back((std::time::Instant::now(), std::mem::take(&mut self.id)));
+        }
+    }
+}
+
+#[test]
+fn plugin_requests_bound_concurrency_and_keep_inflight_ids_across_eviction() {
+    let requests: Arc<Mutex<RequestTracker>> = Default::default();
+    let active = RequestGuard::start(requests.clone(), "active").unwrap();
+    for n in 0..5000 { drop(RequestGuard::start(requests.clone(), &n.to_string()).unwrap()); }
+    assert!(RequestGuard::start(requests.clone(), "active").is_err());
+    assert!(RequestGuard::start(requests.clone(), "4999").is_err());
+    let batch = (0..63).map(|n| RequestGuard::start(requests.clone(), &format!("new{n}")).unwrap()).collect::<Vec<_>>();
+    assert!(RequestGuard::start(requests.clone(), "next").is_err());
+    drop(batch);
+    drop(active);
+    assert!(RequestGuard::start(requests.clone(), "next").is_ok());
+    assert_eq!(requests.lock().unwrap().completed.len(), 4096);
+}
+
 pub const WINDOW_PREFIX: &str = "web-plugin-";
 #[derive(Clone)]
 pub(super) struct Session {
@@ -14,7 +76,7 @@ pub(super) struct Session {
     pub locale: String,
     pub theme: Value,
     pub denied: HashSet<String>,
-    pub requests: HashSet<String>,
+    pub requests: Arc<Mutex<RequestTracker>>,
     pub lifetime: CancellationToken,
     pub chat_gate: Arc<tokio::sync::Mutex<()>>,
 }
@@ -277,7 +339,7 @@ impl Runtime {
             locale: locale.chars().take(30).collect(),
             theme: sanitized_theme.clone(),
             denied: HashSet::new(),
-            requests: HashSet::new(),
+            requests: Default::default(),
             lifetime: CancellationToken::new(),
             chat_gate: Arc::default(),
         };
@@ -812,25 +874,18 @@ pub async fn plugin_bridge(
     }
     let state = app.state::<AppState>();
     let rt = state.file_server.plugins.clone();
+    let session = rt.session(&label)?;
+    let _request = RequestGuard::start(session.requests.clone(), &request_id)?;
     if method.starts_with("lanSessions.") {
-        let session = rt.session(&label)?;
         return tauri::async_runtime::spawn_blocking(move || {
+            let _request = _request;
+            if crate::app_interface_locked(&app) { return Err("APP_LOCKED".into()); }
             let plugin = {
                 let db = rt.db.lock().map_err(|_| fail("STORAGE"))?;
                 validate_authorized(&db, &session, &required)?
             };
             crate::network::plugin_sessions::invoke(&app, &session.scope, &plugin, &method, payload)
         }).await.map_err(|_| fail("STATE"))?;
-    }
-    {
-        let mut sessions = rt.sessions.lock().map_err(|_| fail("STATE"))?;
-        let session = sessions.get_mut(&label).ok_or_else(|| fail("SESSION"))?;
-        if session.requests.len() >= 4096 {
-            return Err(fail("SESSION_LIMIT"));
-        }
-        if !session.requests.insert(request_id.clone()) {
-            return Err(fail("DUPLICATE_REQUEST"));
-        }
     }
     if method == "ai.chat" {
         return rt.chat(&app, &label, payload).await;
@@ -922,6 +977,15 @@ pub(super) fn execute_authorized(
     }
     let business = business_method(method)?;
     let write = method.ends_with(".create") || method.ends_with(".update");
+    // The session label is part of request_id. Keep successful business writes
+    // idempotent even after the bounded in-memory history has expired.
+    if write && db.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM plugin_audit WHERE plugin_key=? AND workspace_id=? AND user_id=? AND request_id=? AND outcome='ok')",
+        params![plugin.plugin_key,session.scope.workspace_id,session.scope.user_id,request_id],
+        |row| row.get::<_,bool>(0),
+    ).map_err(|_| fail("STORAGE"))? {
+        return Err(fail("DUPLICATE_REQUEST"));
+    }
     let result = db.workspace_transaction("plugin_business", || {
         let value = crate::mcp::ai_execute(db, &session.scope.user_id, business, payload.clone())
             .map_err(business_error)?;

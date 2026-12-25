@@ -16,8 +16,7 @@ import { tr } from '../../i18n';
 import { downloadFile } from '../../utils/fileTransfer';
 import { showToast } from '../../utils/toast';
 import { isTauri } from '@tauri-apps/api/core';
-import { save } from '@tauri-apps/plugin-dialog';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import { saveExportFile } from '../../utils/saveExportFile';
 import { canonicalizeWikiAssetUrls, saveWikiAsset, getWikiAssetBlob, getWikiAssetUrl, encodeWikiAssetPath } from './wikiAssetStore';
 import type { ReportFileProgress } from '../../hooks/useFileProgress';
 
@@ -55,13 +54,7 @@ export async function downloadWikiAsset(rawUrl: string, suggestedName?: string):
     const blob = await getWikiAssetBlob(trimmed.split(/[?#]/)[0]);
     if (!blob) throw new Error('Wiki attachment is unavailable');
     if (isTauri()) {
-      const destination = await save({
-        defaultPath: fileName,
-        title: tr('common:fileTransfer.saveFile', { value0: fileName }),
-      });
-      if (!destination) return false;
-      await writeFile(destination, new Uint8Array(await blob.arrayBuffer()));
-      return true;
+      return Boolean(await saveExportFile(blob, fileName, blob.type));
     }
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');

@@ -9,11 +9,58 @@ use uuid::Uuid;
 
 const MAX_CHUNK: usize = 4 * 1024 * 1024;
 
-static SOURCES: OnceLock<Mutex<std::collections::HashMap<String, PathBuf>>> = OnceLock::new();
-
-fn sources() -> &'static Mutex<std::collections::HashMap<String, PathBuf>> {
-    SOURCES.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+#[derive(Clone)]
+struct Selection {
+    scope: crate::WorkspaceContext,
+    revision: u64,
 }
+
+impl Selection {
+    fn consume(state: &crate::AppState, scope: crate::WorkspaceContext, purpose: &str, path: &str) -> Result<Self,String> {
+        let revision = crate::desktop_policy::revision(state,&scope)?;
+        crate::desktop_policy::consume(state,&scope,purpose,path)?;
+        Ok(Self {scope,revision})
+    }
+
+    fn check(&self,state:&crate::AppState) -> Result<(),String> {
+        if crate::desktop_policy::revision(state,&self.scope)? != self.revision {return Err("APP_LOCKED".into());}
+        Ok(())
+    }
+}
+
+struct Source {
+    file: File,
+    length: u64,
+    modified: std::time::SystemTime,
+}
+
+impl Source {
+    fn open(path:&str) -> Result<Self,String> {
+        let file=File::open(path).map_err(|e|e.to_string())?;
+        let meta=file.metadata().map_err(|e|e.to_string())?;
+        if !meta.is_file(){return Err("SOURCE_NOT_FILE".into());}
+        Ok(Self{file,length:meta.len(),modified:meta.modified().map_err(|e|e.to_string())?})
+    }
+    fn unchanged(&self) -> Result<(),String> {
+        let meta=self.file.metadata().map_err(|e|e.to_string())?;
+        if self.length!=meta.len() || meta.modified().ok()!=Some(self.modified) {return Err("SOURCE_CHANGED".into());}
+        Ok(())
+    }
+    fn read(&mut self,offset:u64,length:u32) -> Result<Vec<u8>,String> {
+        if length as usize>MAX_CHUNK {return Err("CHUNK_TOO_LARGE".into());}
+        if offset.checked_add(u64::from(length)).is_none_or(|end|end>self.length){return Err("INVALID_RANGE".into());}
+        self.unchanged()?;
+        self.file.seek(SeekFrom::Start(offset)).map_err(|e|e.to_string())?;
+        let mut bytes=vec![0u8;length as usize];
+        self.file.read_exact(&mut bytes).map_err(|e|e.to_string())?;
+        self.unchanged()?;
+        Ok(bytes)
+    }
+}
+
+type Sources=std::collections::HashMap<String,(Selection, std::sync::Arc<Mutex<Source>>)>;
+static SOURCES: OnceLock<Mutex<Sources>> = OnceLock::new();
+fn sources() -> &'static Mutex<Sources> { SOURCES.get_or_init(|| Mutex::new(Sources::new())) }
 
 pub fn deactivate() {
     if let Ok(mut items) = sources().lock() { items.clear(); }
@@ -34,26 +81,42 @@ pub struct SourceInfo {
 }
 
 #[tauri::command]
-pub fn optical_source_open(path: String) -> Result<SourceInfo, String> {
-    let path = PathBuf::from(path);
-    let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
-    if !metadata.is_file() { return Err("SOURCE_NOT_FILE".into()); }
-    let source_id = Uuid::new_v4().simple().to_string();
-    sources().lock().map_err(|_| "SOURCE_LOCK_FAILED")?.insert(source_id.clone(), path);
-    Ok(SourceInfo { source_id, size: metadata.len() })
+pub fn optical_source_open(state: tauri::State<'_, crate::AppState>, workspace_context: crate::WorkspaceContext, path: String) -> Result<SourceInfo, String> {
+    let selection=Selection::consume(&state,workspace_context,"optical_source_open",&path)?;
+    let source=Source::open(&path)?;
+    let size=source.length;
+    let source_id=Uuid::new_v4().simple().to_string();
+    selection.check(&state)?;
+    let mut items=sources().lock().map_err(|_|"SOURCE_LOCK_FAILED")?;
+    if items.len()>=4 {return Err("SOURCE_BUSY".into());}
+    items.insert(source_id.clone(),(selection,std::sync::Arc::new(Mutex::new(source))));
+    Ok(SourceInfo{source_id,size})
 }
 
 #[tauri::command]
-pub fn optical_source_read_range(source_id: String, offset: u64, length: u32) -> Result<Vec<u8>, String> {
-    let length = usize::try_from(length).map_err(|_| "INVALID_RANGE")?;
-    if length > MAX_CHUNK { return Err("CHUNK_TOO_LARGE".into()); }
-    let path = sources().lock().map_err(|_| "SOURCE_LOCK_FAILED")?.get(&source_id).cloned().ok_or_else(|| "SOURCE_NOT_FOUND".to_string())?;
-    let mut file = File::open(path).map_err(|error| error.to_string())?;
-    file.seek(SeekFrom::Start(offset)).map_err(|error| error.to_string())?;
-    let mut bytes = vec![0u8; length];
-    let count = file.read(&mut bytes).map_err(|error| error.to_string())?;
-    bytes.truncate(count);
+pub fn optical_source_read_range(state:tauri::State<'_,crate::AppState>,source_id:String,offset:u64,length:u32) -> Result<Vec<u8>,String> {
+    let (selection,source)=sources().lock().map_err(|_|"SOURCE_LOCK_FAILED")?.get(&source_id).cloned().ok_or("SOURCE_NOT_FOUND")?;
+    selection.check(&state)?;
+    let bytes=source.lock().map_err(|_|"SOURCE_LOCK_FAILED")?.read(offset,length)?;
+    selection.check(&state)?;
     Ok(bytes)
+}
+
+#[test]
+fn source_pins_open_file_and_rejects_out_of_range_or_changed_reads() {
+    let dir=tempfile::tempdir().unwrap();
+    let path=dir.path().join("input.bin");
+    std::fs::write(&path,b"123").unwrap();
+    let mut source=Source::open(path.to_str().unwrap()).unwrap();
+    assert_eq!(source.read(1,2).unwrap(),b"23");
+    assert!(source.read(3,0).unwrap().is_empty());
+    for (offset,length) in [(3,1),(4,0),(u64::MAX,2),(0,MAX_CHUNK as u32+1)] { assert!(source.read(offset,length).is_err()); }
+    let moved=dir.path().join("moved.bin");
+    std::fs::rename(&path,&moved).unwrap();
+    std::fs::write(&path,b"456").unwrap();
+    assert_eq!(source.read(0,3).unwrap(),b"123");
+    std::fs::write(moved,b"1").unwrap();
+    assert_eq!(source.read(0,1).unwrap_err(),"SOURCE_CHANGED");
 }
 
 #[tauri::command]
@@ -64,7 +127,7 @@ pub fn optical_source_close(source_id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn optical_cache_create(app: AppHandle, session_id: Option<String>) -> Result<String, String> {
-    let id = session_id.filter(|value| value.len() <= 96 && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')).unwrap_or_else(|| Uuid::new_v4().simple().to_string());
+    let id = session_id.filter(|value| !value.is_empty() && value.len() <= 96 && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')).unwrap_or_else(|| Uuid::new_v4().simple().to_string());
     let path = optical_root(&app)?.join("cache").join(&id);
     std::fs::create_dir_all(path.join("blocks")).map_err(|error| error.to_string())?;
     Ok(id)
@@ -101,7 +164,7 @@ pub fn optical_cache_write(app: AppHandle, cache_id: String, key: String, bytes:
     if bytes.len() > MAX_CHUNK { return Err("CHUNK_TOO_LARGE".into()); }
     let path = cache_path(&app, &cache_id, &key)?;
     if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
-    let temporary = path.with_extension("part");
+    let temporary = path.with_file_name(format!("{}.part",path.file_name().and_then(|name|name.to_str()).ok_or("INVALID_CACHE_KEY")?));
     std::fs::write(temporary, bytes).map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -109,7 +172,7 @@ pub fn optical_cache_write(app: AppHandle, cache_id: String, key: String, bytes:
 #[tauri::command]
 pub fn optical_cache_commit(app: AppHandle, cache_id: String, key: String) -> Result<(), String> {
     let path = cache_path(&app, &cache_id, &key)?;
-    let temporary = path.with_extension("part");
+    let temporary = path.with_file_name(format!("{}.part",path.file_name().and_then(|name|name.to_str()).ok_or("INVALID_CACHE_KEY")?));
     if !temporary.exists() { return Err("CACHE_PART_NOT_FOUND".into()); }
     std::fs::rename(temporary, path).map_err(|error| error.to_string())
 }

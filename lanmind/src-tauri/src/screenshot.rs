@@ -26,6 +26,7 @@ pub struct ScreenshotRuntime {
 }
 
 struct Session {
+    id: uuid::Uuid,
     image: RgbaImage,
     frame_url: String,
     ready: Option<oneshot::Sender<()>>,
@@ -180,6 +181,7 @@ pub async fn capture_chat_screenshot(
         .session
         .lock()
         .map_err(|_| "Screenshot session is unavailable")? = Some(Session {
+        id: uuid::Uuid::new_v4(),
         image,
         frame_url: format!(
             "data:image/png;base64,{}",
@@ -297,7 +299,7 @@ pub async fn finish_screenshot(
         }
     }
     let _guard = ActionGuard(&state.finishing);
-    let image = {
+    let (image, session_id) = {
         let session = state
             .session
             .lock()
@@ -306,7 +308,10 @@ pub async fn finish_screenshot(
         if session.reply.is_none() {
             return Err("Screenshot already completed".into());
         }
-        if let Some(ref data) = image_data {
+        let image = if let Some(ref data) = image_data {
+            if data.len() > 128 * 1024 * 1024 || !data.starts_with("data:image/png;base64,") {
+                return Err("Invalid screenshot PNG".into());
+            }
             let base64_str = if let Some(idx) = data.find(',') {
                 &data[idx + 1..]
             } else {
@@ -315,12 +320,25 @@ pub async fn finish_screenshot(
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(base64_str)
                 .map_err(|error| format!("Invalid image data: {error}"))?;
-            image::load_from_memory(&bytes)
+            let dimensions = image::ImageReader::with_format(Cursor::new(&bytes), ImageFormat::Png)
+                .into_dimensions().map_err(|e|e.to_string())?;
+            if dimensions != (region.width, region.height) || region.width > session.image.width() || region.height > session.image.height()
+                || u64::from(region.width) * u64::from(region.height) > 64 * 1024 * 1024 { return Err("Invalid screenshot dimensions".into()); }
+            image::load_from_memory_with_format(&bytes, ImageFormat::Png)
                 .map_err(|error| format!("Failed to parse image data: {error}"))?
                 .to_rgba8()
         } else {
             crop(&session.image, &region)?
+        };
+        (image,session.id)
+    };
+    let validate = move |app: &tauri::AppHandle| -> Result<(),String> {
+        let state = app.state::<ScreenshotRuntime>();
+        if crate::app_interface_locked(app) || state.cancelled.load(Ordering::Acquire)
+            || !state.session.lock().map_err(|_|"Screenshot unavailable")?.as_ref().is_some_and(|s|s.id==session_id && s.reply.is_some()) {
+            return Err("Screenshot session closed".into());
         }
+        Ok(())
     };
     match action {
         ScreenshotAction::Copy => {
@@ -335,6 +353,7 @@ pub async fn finish_screenshot(
                     *clipboard =
                         Some(arboard::Clipboard::new().map_err(|error| error.to_string())?);
                 }
+                validate(&app)?;
                 copy_image(clipboard.as_mut().unwrap(), &image)
             })
             .await
@@ -372,6 +391,7 @@ pub async fn finish_screenshot(
                 if path.extension().is_none() {
                     path.set_extension("png");
                 }
+                validate(&app)?;
                 save_png(&path, &image)?;
                 Ok::<_, String>(true)
             })
@@ -390,6 +410,7 @@ pub async fn finish_screenshot(
         .lock()
         .map_err(|_| "Screenshot session is unavailable")?
         .as_mut()
+        .filter(|s|s.id==session_id)
         .and_then(|session| session.reply.take())
     {
         let _ = reply.send(Ok(()));

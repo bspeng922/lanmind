@@ -54,6 +54,8 @@ import { isDefaultWorkspaceName } from '../../utils/workspacePresentation';
 import { invoke } from '../../services/api';
 import { visiblePolling } from '../../utils/refresh';
 
+interface WorkspaceSyncSummary { localOnly: number; pending: number; rejected: number }
+
 interface WorkspaceSettingsPanelProps {
   workspace: Workspace | null;
   users: User[];
@@ -396,8 +398,18 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
   );
 
 
+  const [summary, setSummary] = useState<WorkspaceSyncSummary | null>(null);
   const isOwner = workspace?.ownerId === currentUser.id;
   const visibleTab = activeTab === 'dissolve' && !isOwner ? 'general' : activeTab;
+  useEffect(() => {
+    setSummary(null);
+    if (!workspace?.id || visibleTab !== 'general') return;
+    let disposed = false;
+    void invoke<WorkspaceSyncSummary>('get_workspace_sync_summary').then(result => {
+      if (!disposed && result) setSummary(result);
+    }).catch(() => { /* The browser preview has no native sync feed. */ });
+    return () => { disposed = true; };
+  }, [visibleTab, workspace?.id, currentUser.id]);
   useEffect(() => {
     setDeliveries({});
     if (!canManage || !workspace?.id || visibleTab !== 'users') return;
@@ -597,11 +609,19 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                     <p className="leading-relaxed text-quiet">
                       {tr('settings:workspaceSettings.localFirstNote')}
                     </p>
+                    {summary && summary.localOnly > 0 && (
+                      <p role="status" className="leading-relaxed text-warning">
+                        {tr('settings:workspaceSettings.localHistory', { records: summary.localOnly })}
+                      </p>
+                    )}
+                    {summary && (summary.pending > 0 || summary.rejected > 0) && (
+                      <p role="status" className="leading-relaxed text-warning">
+                        {tr('settings:workspaceSettings.syncReview', { pending: summary.pending, rejected: summary.rejected })}
+                      </p>
+                    )}
                     <div className="flex items-center justify-between pt-1 border-t border-edge/60 text-caption text-quiet font-mono">
                       <span>{tr('settings:workspaceSettings.nodeIdentifier', { node: currentUser.deviceId || currentUser.ip || 'localhost' })}</span>
-                      <span className="text-success flex items-center gap-1">
-                        <Check className="h-2.5 w-2.5" /> {tr('settings:workspaceSettings.statusNormal')}
-                      </span>
+                      <span>{tr('settings:workspaceSettings.protocol')}</span>
                     </div>
                   </div>
                 </div>
@@ -676,6 +696,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
               units={localDirectory.units || []}
               orgMembers={localDirectory.members || []}
               canManage={canManage}
+              canChangeRoles={isOwner}
               onRoleChange={(userId, role) => void handleRoleChange(userId, role)}
               onOrgChange={(userId, unitId) => void handleMemberOrgChange(userId, unitId)}
               onRemoveMember={(userId, name) => void handleRemoveMember(userId, name)}
@@ -764,7 +785,7 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({
                 <ThemeSelect
                   portal
                   value={selectedAddRole}
-                  options={roleSelectOptions}
+                  options={isOwner ? roleSelectOptions : roleSelectOptions.filter(option => option.value !== 'admin')}
                   onChange={(val) => setSelectedAddRole(val as WorkspaceRole)}
                   ariaLabel="初始角色"
                 />

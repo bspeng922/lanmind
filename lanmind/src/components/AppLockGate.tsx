@@ -15,10 +15,13 @@ import { MacTitleBar } from './MacTitleBar';
 
 export const APP_LOCK_STATE_EVENT = 'app-lock://state';
 
-export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolean; desktop?: boolean; onReady?: (view: StartupLockView) => void }> = ({ children, primary = true, desktop = isTauri(), onReady }) => {
+export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolean; desktop?: boolean; deferUntilUnlock?: boolean; onReady?: (view: StartupLockView) => void }> = ({ children, primary = true, desktop = isTauri(), deferUntilUnlock = false, onReady }) => {
   useLocale();
   const { currentTheme } = useTheme();
   const nativeTitleBar = primary && isMacOSDesktop();
+  // Delay the first native bootstrap. Subsequent locks keep the mounted editor
+  // and its unsaved draft behind the inert overlay.
+  const [unlockedOnce, setUnlockedOnce] = useState(false);
   const [status, setStatus] = useState<AppLockStatus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [password, setPassword] = useState('');
@@ -38,6 +41,7 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
     // A delayed activity/poll reply must not undo a newer native lock event.
     if (statusRef.current && next.revision < statusRef.current.revision) return;
     statusRef.current = next;
+    if (!next.locked) setUnlockedOnce(true);
     setStatus((previous) => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
     setLoadError('');
   }, []);
@@ -146,7 +150,9 @@ export const AppLockGate: React.FC<{ children: React.ReactNode; primary?: boolea
   };
 
   return <>
-    <div className="contents" inert={blocked || undefined} aria-hidden={blocked || undefined}>{children}</div>
+    <div className="contents" inert={blocked || undefined} aria-hidden={blocked || undefined}>
+      {(!desktop || !deferUntilUnlock || unlockedOnce) && children}
+    </div>
     {blocked && createPortal(<div ref={overlayRef} data-theme={currentTheme.id} data-app-lock-initializing={initializing || undefined} className={`app-lock-gate fixed inset-0 flex min-h-0 flex-col text-main overflow-hidden select-none ${initializing && !primary ? 'bg-transparent' : 'bg-canvas'}`} style={{ zIndex: 2147483646 }} role={initializing ? undefined : 'dialog'} aria-modal={initializing ? undefined : true} aria-label={initializing ? undefined : tr("settings:appLockGate.applicationLock")} onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') event.preventDefault(); }}>
       {/* Ambient background glow layers */}
       {!(initializing && !primary) && (

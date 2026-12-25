@@ -341,6 +341,13 @@ fn encrypted_backup_roundtrip_and_file_change_detection() {
 fn csv_and_bitwarden_support_quoted_secrets_and_import_rollback() {
     let (dir, source, v) = runtime();
     source.execute("save",json!({"entry":{"name":"Comma, quote \" and newline\n","username":"user,1","password":"secret,\"\ntext"}}),v).unwrap();
+    let view = dir.path().join("view.csv");
+    assert!(source.export(json!({"path":view,"format":"csv-view","currentPassword":"wrong"}),v).is_err());
+    assert!(!view.exists());
+    source.export(json!({"path":view,"format":"csv-view","currentPassword":MASTER}),v).unwrap();
+    let text=std::fs::read_to_string(&view).unwrap();
+    assert!(!text.contains("secret") && !text.contains("password"));
+    assert!(text.contains("'user,1"));
     for format in ["csv", "bitwarden"] {
         let path = dir.path().join(format!("export.{format}"));
         source

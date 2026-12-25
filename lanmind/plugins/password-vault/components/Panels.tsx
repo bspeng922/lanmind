@@ -15,8 +15,6 @@ import {
   GeneratorPanel,
   PolicyFields,
   renderHighlightedPassword,
-  loadGeneratorHistory,
-  saveGeneratorHistory,
   type GeneratedPasswordRecord,
 } from './GeneratorPanel';
 
@@ -51,8 +49,6 @@ export {
   GeneratorPanel,
   PolicyFields,
   renderHighlightedPassword,
-  loadGeneratorHistory,
-  saveGeneratorHistory,
   type GeneratedPasswordRecord,
 } from './GeneratorPanel';
 
@@ -78,15 +74,11 @@ export function EditPanel({
 
   const handleCopyPassword = () => {
     if (!entry.password) return;
-    void client
-      .call('copyGenerated', { value: entry.password })
-      .catch(() => {
-        if (typeof navigator !== 'undefined' && navigator.clipboard) {
-          navigator.clipboard.writeText(entry.password).catch(() => {});
-        }
-      });
-    setCopiedPassword(true);
-    setTimeout(() => setCopiedPassword(false), 2000);
+    void run(async () => {
+      await client.call('copyGenerated', { value: entry.password });
+      setCopiedPassword(true);
+      setTimeout(() => setCopiedPassword(false), 2000);
+    });
   };
 
   const kindOptions = useMemo(() => [
@@ -648,6 +640,7 @@ export function TransferPanel({
   const formatOptions = useMemo(() => [
     { value: 'encrypted', label: tr('vault:encrypted') },
     { value: 'bitwarden', label: tr('vault:bitwarden') },
+    ...(direction === 'export' ? [{ value: 'csv-view', label: tr('vault:csvView') }] : []),
     { value: 'csv', label: tr('vault:csv') },
     ...(direction === 'export' && allowSshExport ? [{ value: 'ssh', label: tr('vault:sshExport') }] : []),
   ], [direction, allowSshExport]);
@@ -742,7 +735,7 @@ export function TransferPanel({
         {direction === 'export' && format !== 'encrypted' && (
           <>
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-500 font-medium">
-              {tr('vault:plainWarning')}
+              {tr(format === 'csv-view' ? 'vault:viewWarning' : 'vault:plainWarning')}
             </div>
             <Field label={tr('vault:currentPassword')} required>
               <input
@@ -774,7 +767,7 @@ export function TransferPanel({
             onClick={() => void run(async () => {
               const chosen = direction === 'import'
                 ? await open({ multiple: false, directory: false })
-                : await save({ defaultPath: `vault-${Date.now()}.${format === 'encrypted' ? 'lmvault' : format === 'ssh' ? 'key' : format === 'csv' ? 'csv' : 'json'}` });
+                : await save({ defaultPath: `vault-${Date.now()}.${format === 'encrypted' ? 'lmvault' : format === 'ssh' ? 'key' : format === 'csv-view' ? 'view.csv' : format === 'csv' ? 'csv' : 'json'}` });
               if (typeof chosen === 'string') {
                 setPath(chosen);
                 clearPreview();

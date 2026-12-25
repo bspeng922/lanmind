@@ -173,6 +173,20 @@ scenario!(n14_relay_third_peer, "原发送端不参与第二次会话，第二�
     wire(&bob,&charlie);
     assert!(stored_message(&charlie.lock().unwrap(),"relayed").is_some());
 });
+scenario!(n17_relay_preserves_only_authenticated_projections, "中继只携带已验证且内容一致的原作者证明", {
+    let (alice,bob)=peers();
+    let charlie=third(&alice,&bob);
+    let (alice,bob)=(Mutex::new(alice),Mutex::new(bob));
+    message(&alice.lock().unwrap(),"relay-proof","alice",None,None,json!({}));
+    wire(&alice,&bob);
+    let db=bob.lock().unwrap();
+    let mut item=record(&db,"relay-proof","create");
+    let (_,proofs)=outgoing_operations(&db,"charlie",vec![item.clone()]).unwrap();
+    assert_eq!(proofs.len(),1);
+    charlie.verify_device_message("alice",&signature_body("author",&(),&item).unwrap(),&proofs[0]).unwrap();
+    item.payload["content"]=json!("different projection");
+    assert!(outgoing_operations(&db,"charlie",vec![item]).unwrap().0.is_empty());
+});
 scenario!(n15_relay_no_private_disclosure, "中继不会把双人私聊转给第三台", {
     let (alice,bob)=peers();
     let charlie=third(&alice,&bob);
@@ -184,4 +198,54 @@ scenario!(n15_relay_no_private_disclosure, "中继不会把双人私聊转给第
 });
 scenario!(n16_online_access_changes_between_pages, "两次 TCP 会话间发生访问权限变化，旧历史按最新权限回放", {
     super::super::loopback_replays_a_private_project_after_permission_changes();
+});
+
+scenario!(n18_unknown_relay_author_waits_without_blocking_the_page,"未登记作者隔离，已知作者同页提交，登记后空页重试",{
+    let (alice,bob)=peers();
+    let charlie=third(&alice,&bob);
+    let (alice,bob,charlie)=(Mutex::new(alice),Mutex::new(bob),Mutex::new(charlie));
+    wire(&alice,&bob); wire(&alice,&charlie);
+    charlie.lock().unwrap().conn.execute("DELETE FROM workspace_known_devices WHERE user_id='alice'",[]).unwrap();
+    message(&alice.lock().unwrap(),"wait-for-key","alice",None,None,json!({}));
+    wire(&alice,&bob);
+    message(&bob.lock().unwrap(),"same-page-known","bob",None,None,json!({}));
+    wire(&bob,&charlie);
+    {
+        let db=charlie.lock().unwrap();
+        assert!(stored_message(&db,"wait-for-key").is_none());
+        assert!(stored_message(&db,"same-page-known").is_some());
+        assert!(pending(&db,"author")>0);
+        learn(&db,&alice.lock().unwrap());
+        db.set_feature_enabled("chat",false).unwrap();
+    }
+    wire(&bob,&charlie);
+    {
+        let db=charlie.lock().unwrap();
+        assert!(pending(&db,"author")>0);
+        db.set_feature_enabled("chat",true).unwrap();
+        assert!(stored_message(&db,"wait-for-key").is_none());
+    }
+    wire(&bob,&charlie);
+    assert!(stored_message(&charlie.lock().unwrap(),"wait-for-key").is_some());
+    assert_eq!(pending(&charlie.lock().unwrap(),"author"),0);
+    assert_eq!(wire(&bob,&charlie),(0,0));
+});
+scenario!(n19_frame_limits,"帧数与长度精确边界",{
+    for (count,bytes,ok) in [(0,0,true),(0,1,false),(1,0,false),(1,MAX_RECORD_BYTES,true),(1,MAX_RECORD_BYTES+1,false),(2,PAGE_BYTES as u64+1,false),(PAGE_OPERATIONS,PAGE_BYTES as u64,true),(PAGE_OPERATIONS+1,1,false)] {
+        assert_eq!(validate_body_size(count,bytes).is_ok(),ok);
+    }
+});
+
+scenario!(n20_pending_limits_are_inclusive_and_workspace_scoped,"挂起队列项数和字节上限、替换与回收",{
+    let db=database("alice");
+    let limit=128*1024*1024;
+    assert!(db.check_pending_capacity("new",limit).is_ok());
+    assert_eq!(db.check_pending_capacity("new",limit+1).unwrap_err(),"LAN_PENDING_LIMIT");
+    db.conn.execute("WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<10000)
+        INSERT INTO lan_sync_pending SELECT active_workspace_id(),i,'author','test','{}' FROM seq",[]).unwrap();
+    assert_eq!(db.check_pending_capacity("new",1).unwrap_err(),"LAN_PENDING_LIMIT");
+    assert!(db.check_pending_capacity("1",limit-9999*2).is_ok());
+    assert!(db.check_pending_capacity("1",limit-9999*2+1).is_err());
+    db.conn.execute("DELETE FROM lan_sync_pending WHERE operation_id='1'",[]).unwrap();
+    assert!(db.check_pending_capacity("new",2).is_ok());
 });
