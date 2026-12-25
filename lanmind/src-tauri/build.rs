@@ -38,6 +38,15 @@ fn main() {
     {
         println!("cargo:rustc-link-arg=/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
     }
-    tauri_build::build();
+    // Match the dynamic runtime used by native debug dependencies on Windows,
+    // including builds with the original Windows 10 SDK. Packaged releases
+    // retain Tauri's static VC runtime setting.
+    if cfg!(windows) && std::env::var("PROFILE").as_deref() == Ok("debug") {
+        let windows = tauri_build::WindowsAttributes::new().static_vc_runtime(false);
+        tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+            .expect("Tauri debug build");
+    } else {
+        tauri_build::build();
+    }
 }
 

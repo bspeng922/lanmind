@@ -214,6 +214,12 @@
 
 > 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
 
+### 应用内更新
+
+带更新公钥的桌面版在主窗口解锁后自动检查 GitHub 正式版，并在后台下载当前系统对应的安装包。支持 Windows x64（NSIS、MSI）、macOS（Apple 芯片或 Intel）及 Linux x86_64 AppImage。使用 DEB、RPM 时请通过系统包管理器升级。
+
+下载时显示进度，验签通过后提示新版本。保存编辑内容并完成文件传输，再选择「安装并重启」。选择「稍后提醒」可从「设置 → 关于」重新打开提示。GitHub 不可达或没有可用的更新清单时，更新入口自动隐藏，恢复联网后重试。应用不显示安装向导，系统可能要求授权写入受保护的安装位置。
+
 ### macOS 首次打开
 
 将 LanMind 拖入「应用程序」后，首次打开时，macOS 可能提示 Apple 无法验证 LanMind。确认安装包来自 LanMind 官方 GitHub Releases 后，可按以下步骤打开。
@@ -300,7 +306,7 @@ cd src-tauri && cargo test --locked --lib  # Rust 数据层、工作区、P2P、
 仓库内置多平台发版流水线 [`.github/workflows/release.yml`](.github/workflows/release.yml) 与质量检查流水线 [`.github/workflows/quality.yml`](.github/workflows/quality.yml)：
 
 - 完成版本核对与测试验收后推送新的 `v<version>` 标签（不可重复创建或覆盖已有标签），详细规范见 [发布指南](RELEASE.md)；
-- Release 流水线自动并行构建 `windows-latest` 与 `ubuntu-24.04` 产物并发布至 GitHub Releases（`*.exe`、`*.msi`、`*.deb`、`*.AppImage`、`*.rpm`）。
+- Release 流水线并行构建 Windows、macOS 及 Linux 安装包，统一发布签名、更新包和 `latest.json`。打标签前按发布指南配置更新签名。
 
 ---
 

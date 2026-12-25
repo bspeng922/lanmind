@@ -222,3 +222,11 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+
+@keyframes update-progress-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(177%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .update-progress-indeterminate { animation: update-progress-slide 1.15s ease-in-out infinite alternate; }
+}

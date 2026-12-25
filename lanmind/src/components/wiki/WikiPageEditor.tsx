@@ -185,12 +185,18 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   useEffect(() => {
     const flush = () => { editorRef.current?.getValue(); flushDraftCache(); };
     window.addEventListener('pagehide', flush);
+    const prepareUpdate = (event: Event) => {
+      flush();
+      if (isDirtyRef.current) event.preventDefault();
+    };
+    window.addEventListener('lanmind:prepare-update', prepareUpdate);
     window.addEventListener('beforeunload', flush);
     const visibility = () => { if (document.visibilityState === 'hidden') flush(); };
     document.addEventListener('visibilitychange', visibility);
     return () => {
       flush();
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener('lanmind:prepare-update', prepareUpdate);
       window.removeEventListener('beforeunload', flush);
       document.removeEventListener('visibilitychange', visibility);
     };

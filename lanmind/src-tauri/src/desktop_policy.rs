@@ -352,6 +352,8 @@ mod tests {
             "save_workspace_data",
             "clear_local_data",
             "select_native_path",
+            "check_app_update",
+            "install_app_update",
             "get_bootstrap",
         ] {
             assert!(!allowed("main", cmd, true));

@@ -109,7 +109,12 @@
     }
   },
   "plugins": {
-    "deep-link": { "desktop": { "schemes": ["lanmind"] } }
+    "deep-link": { "desktop": { "schemes": ["lanmind"] } },
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "quiet" }
+    }
   },
   "bundle": {
     "active": true,

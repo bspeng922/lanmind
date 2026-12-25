@@ -30,6 +30,7 @@ mod file_location;
 mod local_password;
 mod app_lock;
 mod desktop_policy;
+mod app_update;
 mod i18n;
 mod screenshot;
 mod ai_chat;
@@ -4812,6 +4813,8 @@ pub fn run() {
             if !urls.is_empty() { let _ = app.emit("deep-link://new-url", urls); }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(app_update::Updates::default())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -5382,6 +5385,8 @@ pub fn run() {
             save_file_to_path,
             show_item_in_folder,
             get_platform,
+            app_update::check_app_update,
+            app_update::install_app_update,
             set_global_shortcuts,
             main_window_ready,
             reveal_main_window,

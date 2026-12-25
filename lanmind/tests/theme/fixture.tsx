@@ -50,6 +50,7 @@ import QuickAddWindow from '../../src/QuickAddWindow';
 import type { GeneratedReport, Project, ProjectFile, ProjectFolder, Task, TaskComment, User, LanChatGroup, LanGroupAnnouncement, PageRequest, WorkItemState } from '../../src/types';
 import '../../src/index.css';
 import { docxUrl } from './document';
+import { UpdateFixture } from './updateFixture';
 import { AppLockFixture, StartupFixture, configureAppLockFixture } from './appLockFixture';
 import { configureWindowCloseFixture } from './windowCloseFixture';
 import { TaskCardsFixture } from './taskCardsFixture';
@@ -499,6 +500,7 @@ function Fixture() {
     case 'markdown': return <FilePreviewModal name="项目说明.md" dataUrl={markdownUrl} onClose={noop} />;
     case 'excel':
     case 'excel-large': return <FilePreviewModal name="项目安排.xlsx" dataUrl={excelUrl} onClose={noop} />;
+    case 'update': return <UpdateFixture />;
     case 'word-invalid': return <FilePreviewModal name="未完成.docx" dataUrl={docxUrl.slice(0, 96)} onClose={noop} />;
     case 'word': return <FilePreviewModal name="验收说明.docx" dataUrl={docxUrl} onClose={noop} />;
     case 'preview-error': return <FilePreviewModal name="未同步的资料.md" httpUrl="/tests/theme/missing-file" onClose={noop} />;

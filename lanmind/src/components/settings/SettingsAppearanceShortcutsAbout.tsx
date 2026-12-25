@@ -8,6 +8,7 @@
  */
 
 import React, { useId } from 'react';
+import { AboutUpdates } from '../AppUpdates';
 import {
   AlertCircle,
   Check,
@@ -316,6 +317,7 @@ export const SettingsAboutTab: React.FC<{ desktopAvailable: boolean; appVersion:
       </div>
     </div>
 
+    {desktopAvailable && <AboutUpdates />}
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
       <div className="settings-card p-3 bg-canvas/50 border border-edge/80 rounded-xl space-y-1">
         <div className="flex items-center space-x-2 text-success text-xs font-bold">

@@ -5,6 +5,7 @@ import { featureForView } from './modules/registry';
 import { tr, useLocale } from './i18n';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
+import { AppUpdates } from './components/AppUpdates';
 import { RefreshCw } from 'lucide-react';
 import type {
   User,
@@ -781,7 +782,11 @@ export default function App({ onStartupReady }: { onStartupReady?: () => void } 
       <AppLockGate deferUntilUnlock onReady={setLockView}>
         <PluginPermissionRequests />
         <SessionGate onReady={setSessionReady}>
-          {(initialUser) => <MainApp initialUser={initialUser} />}
+          {(initialUser) => (
+            <AppUpdates enabled={isTauri() && sessionReady && lockView === 'unlocked'}>
+              <MainApp initialUser={initialUser} />
+            </AppUpdates>
+          )}
         </SessionGate>
       </AppLockGate>
     </ThemeProvider>

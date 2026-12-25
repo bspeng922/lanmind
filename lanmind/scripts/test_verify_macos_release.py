@@ -32,8 +32,26 @@ CREDENTIALS = {
 
 
 class ReleaseChecks(unittest.TestCase):
-    def app(self, root):
-        app = root / "macos" / "LanMind.app"
+    def applications_link(self, mount):
+        link = mount / "Applications"
+        if os.name != "nt":
+            link.symlink_to("/Applications")
+        else:
+            # A Windows account may lack symlink privileges. Emulate only the
+            # link on the fake DMG, preserving the real filesystem elsewhere.
+            link.write_text("/Applications", encoding="utf-8")
+            is_link, read_link = Path.is_symlink, Path.readlink
+            for method, replacement in (
+                ("is_symlink", lambda p: p.is_file() if p == link else is_link(p)),
+                ("readlink", lambda p: Path(p.read_text(encoding="utf-8")) if p == link else read_link(p)),
+            ):
+                mock = patch.object(Path, method, replacement)
+                mock.start()
+                self.addCleanup(mock.stop)
+        return link
+
+    def app(self, root, *, mounted=False):
+        app = (root if mounted else root / "macos") / "LanMind.app"
         contents = app / "Contents"
         contents.mkdir(parents=True)
         with (contents / "Info.plist").open("wb") as stream:
@@ -73,11 +91,14 @@ class ReleaseChecks(unittest.TestCase):
             def command(*args):
                 if args[:2] == ("hdiutil", "attach"):
                     mount = args[-2]
-                    (mount / "Applications").symlink_to("/Applications")
-                    (mount / "LanMind.app").symlink_to(bundle / "macos" / "LanMind.app")
+                    self.applications_link(mount)
+                    self.app(mount, mounted=True)
                 elif args[:2] == ("hdiutil", "detach"):
                     (args[-1] / "Applications").unlink()
-                    (args[-1] / "LanMind.app").unlink()
+                    contents = args[-1] / "LanMind.app" / "Contents"
+                    (contents / "Info.plist").unlink()
+                    contents.rmdir()
+                    contents.parent.rmdir()
                 return self.command(*args)
 
             with patch.object(release, "run_command", side_effect=command) as commands:
@@ -127,8 +148,7 @@ class ReleaseChecks(unittest.TestCase):
             (bundle / "dmg" / "LanMind.dmg").write_bytes(b"test image")
             mount = bundle / "mount"
             mount.mkdir()
-            link = mount / "Applications"
-            link.symlink_to("/Applications")
+            link = self.applications_link(mount)
 
             def command(*args):
                 if args[:2] == ("hdiutil", "detach"):

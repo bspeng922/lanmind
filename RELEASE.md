@@ -53,6 +53,22 @@ cargo test --locked --lib
 
 提交前执行 `git status --short`、`git diff --check` 并审查暂存内容。保留源码、测试、语言包、当前架构与兼容说明和依赖锁文件；不要提交构建产物、本地数据库、凭据、测试截图、日志或一次性打包输出。目录规则见 [.gitignore](.gitignore)。
 
+## 桌面更新签名
+
+首次发布支持自动更新的版本前，在受控设备的 `lanmind/` 目录中运行 `npm run tauri -- signer generate -w <仓库外的私钥路径>`，设置密码并离线备份密钥对。已有发布密钥时继续使用原密钥。通过 GitHub 仓库「Settings → Secrets and variables → Actions」配置以下三项。
+
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Variable | `LANMIND_UPDATE_PUBLIC_KEY` | `.pub` 文件的完整单行内容 |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | 私钥文件内容，不能填写本机路径 |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 生成私钥时设置的密码 |
+
+发布工作流在构建时写入公钥并启用 Tauri 更新产物。公钥必须与用户已安装版本信任的密钥一致。私钥遗失时，旧客户端无法自动过渡到新公钥，需要手动安装新的可信版本。Apple 代码签名和公证独立配置。日常开发构建无须生产签名密钥，未内置公钥时不请求更新。
+
+所有平台上传完成后，发布作业按实际资产名称生成一次 `latest.json`。缺少平台、签名或签名版本不符会保留草稿。Windows 提供 NSIS 与 MSI，macOS 提供两个架构的 `.app.tar.gz`，Linux 提供 AppImage。清单和安装包分别限 256 KiB 和 256 MiB。自托管分支需同步调整原生更新源和发布资产地址。不要将签名私钥加入仓库或前端环境变量。
+
+发布后用上一版已配置相同公钥的客户端验证后台下载、稍后安装、断网隐藏和重启后的版本号。未内置更新器的客户端首次需手动安装。协议主版本不同的协作设备应协调升级并先备份数据。
+
 ## GitHub Actions 发布
 
 [release.yml](.github/workflows/release.yml) 接收 `v*` Tag，检查可选 Apple 凭据并创建 Release 草稿，再构建 Windows、Ubuntu 24.04、macOS Apple 芯片和 macOS Intel 安装包。所有构建和打包校验通过后才会公开 Release 草稿。完整应用单元测试、Playwright 和原生手工验收需在发布前完成。
