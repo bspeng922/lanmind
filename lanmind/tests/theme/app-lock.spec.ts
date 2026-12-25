@@ -154,6 +154,9 @@ test('auxiliary windows require unlocking in the main window', async ({ page }) 
 
 test('an IPC read failure shields the interface until a successful retry', async ({ page }) => {
   await open(page);
+  // Keep the one-second poll from completing recovery before the retry click.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(now + 5_000));
   await page.evaluate(() => { (window as any).__appLockFixture.failReads = true; });
   await page.clock.runFor(1_000);
   const dialog = page.getByRole('dialog', { name: '程序锁定' });

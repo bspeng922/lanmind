@@ -46,7 +46,7 @@
     "@raptorqr/fast-qr-wasm": "0.1.1",
     "@raptorqr/raptorq-wasm": "0.1.1",
     "@tailwindcss/vite": "^4.1.14",
-    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-autostart": "^2.5.1",
     "@tauri-apps/plugin-deep-link": "2.4.10",
     "@tauri-apps/plugin-dialog": "^2.4.0",
