@@ -263,7 +263,12 @@ test('task references copy HTML and paste into Markdown as a named task link', a
   await page.goto('/tests/theme/index.html?view=task-detail&theme=light');
   await row(page).getByRole('button', { name: '更多操作' }).click();
   await page.getByRole('menuitem', { name: '复制任务链接' }).click();
-  const clipboard = await page.evaluate(async () => { const items = await navigator.clipboard.read(); return { text: await (await items[0].getType('text/plain')).text(), html: await (await items[0].getType('text/html')).text() }; });
+  await expect(page.getByRole('status').filter({ hasText: '任务链接已复制' })).toBeVisible();
+  const clipboard = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const [text, html] = await Promise.all([item.getType('text/plain'), item.getType('text/html')]);
+    return { text: await text.text(), html: await html.text() };
+  });
   expect(clipboard.html).toContain('data-lanmind-task');
   expect(clipboard.html).toContain('整理项目资料');
   await taskView(page).locator('.theme-glow-card').filter({ has: page.getByRole('button', { name: '检查明亮主题', exact: true }) }).locator('.task-card-title').click();

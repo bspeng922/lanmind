@@ -1,6 +1,6 @@
 # 智域协同（LanMind）
 
-> 当前工程版本：**v0.2.5** · [最新安装包](https://github.com/bspeng922/lanmind/releases/latest) · Tauri 2 · React 19 · SQLite · Windows / macOS / Linux · [MIT License](LICENSE)
+> 当前工程版本：**v0.2.6** · [最新安装包](https://github.com/bspeng922/lanmind/releases/latest) · Tauri 2 · React 19 · SQLite · Windows / macOS / Linux · [MIT License](LICENSE)
 
 [核心能力](#核心能力概览) · [适用场景](#适用场景) · [界面预览](#界面预览) · [功能说明](#核心功能) · [产品架构](#产品架构) · [下载安装](#下载安装) · [本地构建与测试](#快速上手与开发构建) · [技术文档](#深入技术文档与项目规范)
 
@@ -212,7 +212,7 @@
 | **Linux (x86_64)** | `.x86_64.rpm` | 适用于 Fedora / RHEL 系发行版 |
 | **macOS（Apple 芯片 / Intel）** | `_aarch64.dmg`、`_x64.dmg` | 选择对应架构的镜像，将应用拖入“应用程序” |
 
-> 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
+> 升级前请先完全退出正在运行的应用并备份完整应用数据目录（含 SQLite 数据库与加密密钥）。v0.2.5 及更早版本需手动下载安装。局域网协议 v6 与 v5 不互通，请协调升级同一工作区的所有设备。应用启动后会自动完成工作区、任务状态与 AI 配置迁移；兼容边界见 [架构说明](docs/ARCHITECTURE.md)，发版流程见 [发布指南](RELEASE.md)。
 
 ### 应用内更新
 

@@ -71,6 +71,29 @@ After all formulas.`));
   });
 }
 
+test('Markmap preserves headings, formatting, numbered lists, nested items and folding', async ({ page }) => {
+  await page.goto('/tests/theme/rich.html');
+  await page.waitForFunction(() => (window as any).setRichContent);
+  const source = '# **Root**\n## ==Branch==\n4. Four\n   - Leaf\n5. Five <!-- markmap: fold -->\n   - Hidden child\n## Other';
+  await page.evaluate(value => (window as any).setRichContent(value), fence('markmap', source));
+  const map = page.getByTestId('ai').locator('[data-rich-kind="markmap"]');
+  await expect(map).toHaveAttribute('data-rich-state', 'ready');
+  await expect(map.locator('svg strong')).toHaveText('Root');
+  await expect(map.locator('svg mark')).toHaveText('Branch');
+  for (const label of ['4. Four', 'Leaf', '5. Five', 'Other']) await expect(map.locator('svg')).toContainText(label);
+  await expect(map.locator('svg')).not.toContainText('Hidden child');
+});
+
+test('an oversized or empty mind map keeps its source and leaves other diagrams usable', async ({ page }) => {
+  await page.goto('/tests/theme/rich.html');
+  await page.waitForFunction(() => (window as any).setRichContent);
+  const maps = ['- Entry\n'.repeat(1001), 'No outline', '# Valid\n- Child'];
+  await page.evaluate(value => (window as any).setRichContent(value), maps.map(source => fence('markmap', source)).join('\n\n'));
+  const article = page.getByTestId('ai');
+  await expect(article.locator('[data-rich-state="error"] pre')).toHaveCount(2);
+  await expect(article.locator('[data-rich-state="ready"] svg')).toContainText('Child');
+});
+
 test('invalid diagrams fail locally, preserve source and do not affect valid neighbors', async ({ page }) => {
   await page.goto('/tests/theme/rich.html'); await page.waitForFunction(() => (window as any).setRichContent);
   await page.evaluate(value => (window as any).setRichContent(value), fence('echarts', '{series:()=>alert(1)}') + '\n\n' + fence('mermaid', samples.mermaid));

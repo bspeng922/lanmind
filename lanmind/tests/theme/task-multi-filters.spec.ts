@@ -199,7 +199,7 @@ test('shared descending priority sorts within calendar days, timeline rows and k
   await expect(dialog.getByText('今日交付进行中', { exact: true })).toBeVisible();
   await dialog.getByRole('button', {name:'月',exact:true}).click();
   await view(page, '时间线');
-  await expect(page.locator('.timeline-grid > div > button[title]').first()).toHaveText('今日交付进行中');
+  await expect(page.locator('.timeline-task-cell .truncate').first()).toHaveText('今日交付进行中');
   await view(page, '看板');
   await expect(page.locator('[data-kanban-status="todo"] .theme-glow-card').first()).toContainText('完全未排期');
   await view(page, '列表');

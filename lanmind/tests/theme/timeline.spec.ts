@@ -17,10 +17,10 @@ test('personal timeline sorts and filters tasks using preferences shared with th
   await page.goto('/tests/theme/index.html?view=project-layout&theme=light');
   await page.getByRole('button', { name: '时间线', exact: true }).click();
   const timeline = page.locator('.timeline-view');
-  const rows = timeline.locator('.timeline-grid > div > button[title]');
+  const rows = timeline.locator('.timeline-task-cell .truncate');
   await expect(timeline).toContainText('本期 3 项');
-  await expect(timeline.getByRole('button', { name: '完成联调验证', exact: true })).toHaveCount(0);
-  await expect(timeline.getByRole('button', { name: '归档暂缓事项', exact: true })).toHaveCount(0);
+  await expect(timeline.getByTitle('完成联调验证', { exact: true })).toHaveCount(0);
+  await expect(timeline.getByTitle('归档暂缓事项', { exact: true })).toHaveCount(0);
   await timeline.getByRole('button', { name: '排序和过滤', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '任务排序和过滤', exact: true });
   await panel.getByRole('switch', { name: '显示已完成的任务' }).click();
@@ -69,9 +69,9 @@ test('timeline starts around today, clips overlapping tasks, and opens task deta
   await expect(timeline.locator('[data-timeline-date]')).toHaveCount(7);
   await expect(timeline).toContainText('2026-09-29 至 2026-10-05 · 本期 3 项 · 另有 2 项在本期外');
   await expect(timeline.locator('[aria-current="date"]')).toHaveAttribute('data-timeline-date', '2026-09-30');
-  await expect(timeline.getByRole('button', { name: '更早的排期', exact: true })).toHaveCount(0);
-  await expect(timeline.getByRole('button', { name: '后续交付', exact: true })).toHaveCount(0);
-  await expect(timeline.getByRole('button', { name: '待排期评估', exact: true })).toBeVisible();
+  await expect(timeline.getByTitle('更早的排期', { exact: true })).toHaveCount(0);
+  await expect(timeline.getByTitle('后续交付', { exact: true })).toHaveCount(0);
+  await expect(timeline.getByTitle('待排期评估', { exact: true })).toBeVisible();
   const before = timeline.getByRole('button', { name: '查看任务：跨月资料整理', exact: true });
   const after = timeline.getByRole('button', { name: '查看任务：持续联调验证', exact: true });
   await expect(before.getByLabel('开始于本期之前')).toBeVisible();
@@ -117,7 +117,7 @@ for (const theme of ['light', 'dark']) {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await scroll.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
-    const title = timeline.getByRole('button', { name: '今日交付节点', exact: true });
+    const title = timeline.getByTitle('今日交付节点', { exact: true });
     await expect.poll(() => title.evaluate((element) => {
       const scrollElement = element.closest('.timeline-scroll')!;
       const scrollBox = scrollElement.getBoundingClientRect();

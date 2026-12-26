@@ -1,5 +1,3 @@
-import { sanitizeRichHtml } from './sanitize';
-
 export interface DiagramDrawing { dispose(): void; resize?(): void }
 const empty = (): DiagramDrawing => ({ dispose() {} });
 let serial = 0;
@@ -125,13 +123,8 @@ export async function drawDiagram(kind: string, source: string, container: HTMLE
     return { dispose: () => chart.dispose(), resize: () => chart.resize() };
   }
   if (kind === 'markmap') {
-    const [{ Transformer }, { Markmap }] = await Promise.all([import('markmap-lib/no-plugins'), import('markmap-view')]); active();
-    const { root } = new Transformer().transform(source);
-    const clean = (node: typeof root) => {
-      const content = document.createElement('template'); content.innerHTML = sanitizeRichHtml(node.content);
-      content.content.querySelectorAll('img,svg,math').forEach(element => element.replaceWith(document.createTextNode(element.getAttribute('alt') || '')));
-      node.content = content.innerHTML; node.children?.forEach(clean);
-    }; clean(root);
+    const [{ markmapTree }, { Markmap }] = await Promise.all([import('./markmapTree'), import('markmap-view')]); active();
+    const root = markmapTree(source);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'rich-chart'); svg.style.height = '360px'; svg.style.width = '100%'; container.append(svg);
     svg.style.setProperty('--markmap-text-color', dark ? '#ededed' : '#171717');
